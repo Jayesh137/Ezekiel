@@ -1,14 +1,14 @@
 {
-  "computed_at": "2026-11-29T17:06:09.219932+00:00",
-  "deposit_cursor": 528610937,
-  "blocks_read": 17362,
-  "deposits_read": 90,
+  "computed_at": "2026-11-29T18:14:58.722003+00:00",
+  "deposit_cursor": 528624481,
+  "blocks_read": 13544,
+  "deposits_read": 56,
   "read_error": null,
-  "queue": 1977,
-  "attempted": 4,
-  "deferred_accounts": 1973,
-  "elapsed_s": 184.6,
-  "resolved": 4,
+  "queue": 1970,
+  "attempted": 5,
+  "deferred_accounts": 1965,
+  "elapsed_s": 176.0,
+  "resolved": 5,
   "unreadable_accounts": [],
   "retrying": 3,
   "findings": [],
@@ -76,7 +76,7 @@
       ]
     }
   ],
-  "cctp_seen_ts": 1795966818,
+  "cctp_seen_ts": 1795971277,
   "recent": [
     {
       "account": "0x4f0a01badaa24f762cee620883f16c4460c06be0",
@@ -122,27 +122,53 @@
           "chain": "hyperevm"
         }
       ],
-      "resolved_at": 1795971969
+      "resolved_at": 1795976098
     },
     {
-      "account": "0x8d8cc90fd2b2527a9b2b9bf73638ac3547532ba3",
-      "verdict": "unrelated",
-      "reason": "newborn",
+      "account": "0x7fdafde5cfb5465924316eced2d3715494c517d1",
+      "verdict": "unresolved",
+      "reason": "bridge2 deposit",
       "routes": [
-        "unit"
+        "bridge2",
+        "hl_send",
+        "hyperevm"
       ],
-      "usd": 872052.88,
+      "usd": 50430218.94,
       "hop1": [
         {
-          "address": "bc1qna8j6p3f3ppmlhtqkvtwhxrxmyhqwjyf6f6ma2",
-          "class": "unmeasured",
+          "address": "0x0d0707963952f2fba59dd06f2b425ace40b492fe",
+          "class": "exchange",
           "role": null,
           "family": null,
-          "usd": 872052.877778,
-          "chain": "bitcoin"
+          "usd": 13534848.48,
+          "chain": "hyperliquid"
+        },
+        {
+          "address": "0xf89d7b9c864f589bbf53a82105107622b35eaa40",
+          "class": "exchange",
+          "role": null,
+          "family": null,
+          "usd": 0.0,
+          "chain": "hyperevm"
+        },
+        {
+          "address": "0x0d0707963952f2fba59dd06f2b425ace40b492fe",
+          "class": "exchange",
+          "role": null,
+          "family": null,
+          "usd": 7015851.0,
+          "chain": "hyperliquid"
+        },
+        {
+          "address": "0x6448dbc9e99be98109c858c6624410c8f494346b",
+          "class": "quiet",
+          "role": null,
+          "family": null,
+          "usd": 0.0,
+          "chain": "hyperevm"
         }
       ],
-      "resolved_at": 1795971969
+      "resolved_at": 1795976098
     },
     {
       "account": "0xaeae3319f670f1f7aa18b42f9d5f3452f4ee69e6",
@@ -186,7 +212,7 @@
           "chain": "hyperevm"
         }
       ],
-      "resolved_at": 1795971969
+      "resolved_at": 1795976098
     },
     {
       "account": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
@@ -230,6 +256,70 @@
           "family": null,
           "usd": 0.0,
           "chain": "hyperevm"
+        }
+      ],
+      "resolved_at": 1795976098
+    },
+    {
+      "account": "0xaca2eaf50c89f630932c46dcf66df9e4fb5a5799",
+      "verdict": "unrelated",
+      "reason": "newborn",
+      "routes": [
+        "unit"
+      ],
+      "usd": 913730.38,
+      "hop1": [
+        {
+          "address": "bc1qu7r8r2asfqn273dg70x83zaem57m5l5gshf449",
+          "class": "unmeasured",
+          "role": null,
+          "family": null,
+          "usd": 179192.461226,
+          "chain": "bitcoin"
+        },
+        {
+          "address": "bc1q4rr6m29e4q7cua96ss8lmccm7menm7e5tmtgmf",
+          "class": "unmeasured",
+          "role": null,
+          "family": null,
+          "usd": 178679.462768,
+          "chain": "bitcoin"
+        },
+        {
+          "address": "bc1qygnv6j0ext0kddyr7z2s68f8n4zs7wr3mf0w2d",
+          "class": "unmeasured",
+          "role": null,
+          "family": null,
+          "usd": 160303.864464,
+          "chain": "bitcoin"
+        },
+        {
+          "address": "bc1qxuxqgt2z0ejzs58evr9tt54y8re4c35m0au8hw",
+          "class": "unmeasured",
+          "role": null,
+          "family": null,
+          "usd": 156529.667206,
+          "chain": "bitcoin"
+        }
+      ],
+      "resolved_at": 1795976098
+    },
+    {
+      "account": "0x8d8cc90fd2b2527a9b2b9bf73638ac3547532ba3",
+      "verdict": "unrelated",
+      "reason": "newborn",
+      "routes": [
+        "unit"
+      ],
+      "usd": 872052.88,
+      "hop1": [
+        {
+          "address": "bc1qna8j6p3f3ppmlhtqkvtwhxrxmyhqwjyf6f6ma2",
+          "class": "unmeasured",
+          "role": null,
+          "family": null,
+          "usd": 872052.877778,
+          "chain": "bitcoin"
         }
       ],
       "resolved_at": 1795971969
@@ -1582,106 +1672,17 @@
       "usd": 0,
       "hop1": [],
       "resolved_at": 1795880223
-    },
-    {
-      "account": "0x01e273fc08012db1b75e8ca93f8139bfac2ee977",
-      "verdict": "unrelated",
-      "reason": "circle deposit",
-      "routes": [
-        "bridge2",
-        "circle"
-      ],
-      "usd": 5017858.63,
-      "hop1": [
-        {
-          "address": "0x885327357a8d005c9dfb670583899df6e21f8249",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 1400765.03,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0x937897fe19f675c96a71078820f21ca9bd637180",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 111804.84,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0x88532278ae1d81ff258d06b3f276e74b6baf8249",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 0.0,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0x885327357a8d005c9dfb670583899df6e21f8249",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 1400765.03,
-          "chain": "arbitrum"
-        }
-      ],
-      "resolved_at": 1795876265
-    },
-    {
-      "account": "0x351574d133a0fb7f0e9491f4d11138d91deeef66",
-      "verdict": "unresolved",
-      "reason": "circle deposit",
-      "routes": [
-        "circle"
-      ],
-      "usd": 3526642.25,
-      "hop1": [
-        {
-          "address": "0x9046cc61ab2f533c381a24100831cbf33ed54f98",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 519507.15,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0x9046cc61ab2f533c381a24100831cbf33ed54f98",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 519507.15,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0x9046cc61ab2f533c381a24100831cbf33ed54f98",
-          "class": "unmeasured",
-          "role": null,
-          "family": null,
-          "usd": 519507.15,
-          "chain": "arbitrum"
-        },
-        {
-          "address": "0xce43851485f437005ef3c1821e250c4d3c53b946",
-          "class": "contract",
-          "role": null,
-          "family": null,
-          "usd": 399679.5,
-          "chain": "arbitrum"
-        }
-      ],
-      "resolved_at": 1795876265
     }
   ],
   "counts": {
-    "accounts_cached": 1003,
+    "accounts_cached": 1004,
     "findings": 0,
     "verdicts": {
       "touches_his_world": 0,
       "same_exchange": 203,
       "exchange": 91,
       "unresolved": 225,
-      "unrelated": 484
+      "unrelated": 485
     }
   }
 }
