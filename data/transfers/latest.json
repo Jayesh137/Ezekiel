@@ -1,7 +1,7 @@
 {
-  "computed_at": "2026-12-02T22:47:47.759965+00:00",
+  "computed_at": "2026-12-02T23:58:26.549068+00:00",
   "wallets": 1,
-  "records": 4,
+  "records": 3,
   "spam_suppressed": 5,
   "unpriced": 2,
   "spam_by_reason": {
@@ -10,11 +10,12 @@
     "lookalike": 1,
     "symbol_forgery": 1
   },
-  "calls": 34,
+  "calls": 33,
   "possible_gaps": 0,
   "incomplete": {},
   "degraded_sources": [
-    "base"
+    "base",
+    "optimism"
   ],
   "unsupported_sources": [
     "bsc"
@@ -98,17 +99,19 @@
           "reader": "blockscout"
         },
         "optimism": {
-          "records": 1,
+          "records": 0,
           "spam": 0,
-          "calls": 6,
+          "calls": 5,
           "cursor": 156416887,
           "gaps": [],
-          "truncated": false,
-          "error": null,
+          "truncated": true,
+          "error": "blockscout:ReadTimeout:HTTPSConnectionPool(host='explorer.optimism.io', port=443): Read timed out. (read timeout=20)",
           "probed_inactive": false,
           "unpriced": 0,
           "spam_by_reason": {},
-          "errors_by_kind": {},
+          "errors_by_kind": {
+            "erc20": "blockscout:ReadTimeout:HTTPSConnectionPool(host='explorer.optimism.io', port=443): Read timed out. (read timeout=20)"
+          },
           "cursor_by_kind": {
             "erc20": 156416887,
             "native": 0,
@@ -183,7 +186,8 @@
         }
       },
       "degraded_sources": [
-        "base"
+        "base",
+        "optimism"
       ],
       "unsupported_sources": [
         "bsc"
