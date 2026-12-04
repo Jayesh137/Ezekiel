@@ -1,7 +1,7 @@
 {
-  "computed_at": "2026-12-04T06:55:04.597975+00:00",
+  "computed_at": "2026-12-04T08:00:28.990475+00:00",
   "wallets": 1,
-  "records": 4,
+  "records": 3,
   "spam_suppressed": 5,
   "unpriced": 2,
   "spam_by_reason": {
@@ -10,11 +10,12 @@
     "lookalike": 1,
     "symbol_forgery": 1
   },
-  "calls": 34,
+  "calls": 31,
   "possible_gaps": 0,
   "incomplete": {},
   "degraded_sources": [
-    "base"
+    "base",
+    "monad"
   ],
   "unsupported_sources": [
     "bsc"
@@ -161,17 +162,21 @@
           "reader": "etherscan"
         },
         "monad": {
-          "records": 1,
+          "records": 0,
           "spam": 0,
-          "calls": 6,
+          "calls": 3,
           "cursor": 37671813,
           "gaps": [],
           "truncated": false,
-          "error": null,
+          "error": "Query Timeout occured. Please select a smaller result dataset",
           "probed_inactive": false,
           "unpriced": 0,
           "spam_by_reason": {},
-          "errors_by_kind": {},
+          "errors_by_kind": {
+            "erc20": "Query Timeout occured. Please select a smaller result dataset",
+            "native": "Query Timeout occured. Please select a smaller result dataset",
+            "internal": "Query Timeout occured. Please select a smaller result dataset"
+          },
           "cursor_by_kind": {
             "erc20": 0,
             "native": 0,
@@ -183,7 +188,8 @@
         }
       },
       "degraded_sources": [
-        "base"
+        "base",
+        "monad"
       ],
       "unsupported_sources": [
         "bsc"
