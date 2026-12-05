@@ -1,12 +1,12 @@
 {
-  "computed_at": "2026-12-04T22:49:41.808357+00:00",
+  "computed_at": "2026-12-05T00:26:02.783167+00:00",
   "dataset": {
     "start_block": 868700000,
     "start": "2026-01-21T15:59:49.885000+00:00",
-    "head": 1245482821,
-    "swept_to": 886623696,
-    "swept_to_ts": "2026-02-07T10:45:22.339000+00:00",
-    "behind_blocks": 358859125,
+    "head": 1245606454,
+    "swept_to": 886645985,
+    "swept_to_ts": "2026-02-07T11:16:03.111000+00:00",
+    "behind_blocks": 358960469,
     "backfill_segments_done": 0,
     "backfill_complete": false
   },
@@ -28,15 +28,15 @@
   "wallets": {
     "0x1419e75330c71ce463102e6a1eb62fe80b412d5f": {
       "address": "0x1419e75330c71ce463102e6a1eb62fe80b412d5f",
-      "actions": 71,
+      "actions": 73,
       "first": "2024-08-12T20:08:57.194000+00:00",
-      "last": "2026-08-21T01:56:02.623000+00:00",
+      "last": "2026-12-04T23:05:59.570000+00:00",
       "kinds": {
         "agentSetAbstraction": 1,
-        "approveAgent": 18,
+        "approveAgent": 19,
         "cDeposit": 3,
         "cWithdraw": 1,
-        "sendAsset": 10,
+        "sendAsset": 11,
         "spotSend": 14,
         "tokenDelegate": 6,
         "usdClassTransfer": 1,
@@ -189,6 +189,14 @@
           "last": 1787277277799,
           "approvals": 1,
           "signature_chain_id": "0xa4b1"
+        },
+        {
+          "address": "0xc3cf516f3db0d15a8d45432061d824e0490f743a",
+          "name": null,
+          "first": 1796425536331,
+          "last": 1796425536331,
+          "approvals": 1,
+          "signature_chain_id": "0xa4b1"
         }
       ],
       "builders": [],
@@ -199,12 +207,13 @@
     },
     "0x45d26f28196d226497130c4bac709d808fed4029": {
       "address": "0x45d26f28196d226497130c4bac709d808fed4029",
-      "actions": 25,
+      "actions": 28,
       "first": "2026-01-24T16:47:33.774000+00:00",
-      "last": "2026-11-20T16:56:02.184000+00:00",
+      "last": "2026-12-04T23:05:59.570000+00:00",
       "kinds": {
-        "approveAgent": 7,
-        "sendToEvmWithData": 9,
+        "approveAgent": 8,
+        "sendAsset": 1,
+        "sendToEvmWithData": 10,
         "withdraw3": 9
       },
       "failed": {},
@@ -262,6 +271,14 @@
           "name": null,
           "first": 1795193582963,
           "last": 1795193582963,
+          "approvals": 1,
+          "signature_chain_id": "0xa4b1"
+        },
+        {
+          "address": "0x9f781ab542df7d4129a1683c9a49fccb45639699",
+          "name": null,
+          "first": 1796425134735,
+          "last": 1796425134735,
           "approvals": 1,
           "signature_chain_id": "0xa4b1"
         }
@@ -325,6 +342,12 @@
             "amount": "8000000",
             "token": "USDC",
             "time": 1795193762184
+          },
+          {
+            "recipient": "0x45d26f28196d226497130c4bac709d808fed4029",
+            "amount": "9900000",
+            "token": "USDC",
+            "time": 1796425162649
           }
         ]
       },
@@ -432,13 +455,13 @@
     "VoteEthDepositAction": 1,
     "agentEnableDexAbstraction": 1,
     "agentSetAbstraction": 1,
-    "approveAgent": 28,
+    "approveAgent": 30,
     "approveBuilderFee": 1,
     "cDeposit": 3,
     "cWithdraw": 1,
     "l1ValidatorVoteBridgeDeposit": 21,
-    "sendAsset": 10,
-    "sendToEvmWithData": 9,
+    "sendAsset": 12,
+    "sendToEvmWithData": 10,
     "spotSend": 259,
     "tokenDelegate": 6,
     "usdClassTransfer": 1,
@@ -446,7 +469,7 @@
     "vaultTransfer": 11,
     "withdraw3": 13
   },
-  "agents_total": 28,
+  "agents_total": 30,
   "outside_total": 1,
   "agent_owner_readings": {
     "0x04b1fd1b9d25da533fc7fba34088046d2fccb03f": {
@@ -637,6 +660,20 @@
       "read_ok": true,
       "role": "missing",
       "owner": null
+    },
+    "0x9f781ab542df7d4129a1683c9a49fccb45639699": {
+      "approved_by": "0x45d26f28196d226497130c4bac709d808fed4029",
+      "checked_ms": 1796430361898,
+      "read_ok": true,
+      "role": "agent",
+      "owner": "0x45d26f28196d226497130c4bac709d808fed4029"
+    },
+    "0xc3cf516f3db0d15a8d45432061d824e0490f743a": {
+      "approved_by": "0x1419e75330c71ce463102e6a1eb62fe80b412d5f",
+      "checked_ms": 1796430361898,
+      "read_ok": true,
+      "role": "agent",
+      "owner": "0x1419e75330c71ce463102e6a1eb62fe80b412d5f"
     }
   },
   "agent_reused": [],
@@ -676,12 +713,12 @@
     "37": "xlayer"
   },
   "sweep": {
-    "head": 1245482821,
+    "head": 1245606454,
     "requests": 25,
     "overloads": 15,
     "rows": 0,
     "complete": false,
-    "from": 886602691,
-    "to": 886623696
+    "from": 886623697,
+    "to": 886645985
   }
 }
