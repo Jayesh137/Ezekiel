@@ -1,14 +1,14 @@
 {
   "wallet": "0x97f8219e401f07752a60ddb0a75efda96d1389d9",
-  "last_checked": "2026-12-06T07:53:15.718347+00:00",
+  "last_checked": "2026-12-06T10:37:52.976801+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-10-29T17:48:16.083287+00:00",
   "discovery_sources": [
     "bridge_depositor",
     "leaderboard"
   ],
-  "last_successful_read": "2026-12-06T07:53:15.718347+00:00",
-  "last_positive_evidence": "2026-12-06T07:52:56.192550+00:00",
+  "last_successful_read": "2026-12-06T10:37:52.976801+00:00",
+  "last_positive_evidence": "2026-12-06T10:37:45.370070+00:00",
   "observations": [
     {
       "status": "ok",
@@ -515,24 +515,47 @@
       "source": "bridge_depositor",
       "positive": true,
       "observed_at": "2026-12-06T07:52:56.192550+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796388919392,
+      "coverage": {
+        "start_ms": 1794739040736,
+        "end_ms": 1796553440736,
+        "pages": 3,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1794739040736,
+        "requested_start_ms": 1794739040736,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1796553440736,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-06T10:37:45.370070+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1794729140249,
-    "end_ms": 1796543540249,
+    "start_ms": 1794739040736,
+    "end_ms": 1796553440736,
     "pages": 3,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1794729140249,
-    "requested_start_ms": 1794729140249,
+    "fetched_start_ms": 1794739040736,
+    "requested_start_ms": 1794739040736,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_seen": "2026-12-06T07:53:15.718347+00:00",
-  "last_scored": "2026-12-06T07:53:15.718347+00:00",
+  "last_seen": "2026-12-06T10:37:52.976801+00:00",
+  "last_scored": "2026-12-06T10:37:52.976801+00:00",
   "best_score": 0.5131,
-  "latest_score": 0.5131,
+  "latest_score": 0.4911,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
@@ -541,7 +564,7 @@
       "Shares rare HIP-3 markets: xyz:SP500",
       "Matching trade frequency and cadence",
       "Similar scaling/TWAP/clip-size habits",
-      "xyz:SP500: traded by ~12.6% of scanned wallets \u2014 too common to be evidence (no bonus)"
+      "xyz:SP500: traded by ~13.4% of scanned wallets \u2014 too common to be evidence (no bonus)"
     ],
     "warnings": [
       "Weak asset overlap"
@@ -576,15 +599,15 @@
       "classification": {
         "xyz:SP500": "COMMON"
       },
-      "description": "xyz:SP500 (common, ~12.6% of wallets)",
+      "description": "xyz:SP500 (common, ~13.4% of wallets)",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.5131,
+      "score_without_bonus": 0.4911,
       "explanations": [
-        "xyz:SP500: traded by ~12.6% of scanned wallets \u2014 too common to be evidence (no bonus)"
+        "xyz:SP500: traded by ~13.4% of scanned wallets \u2014 too common to be evidence (no bonus)"
       ],
       "frequencies": {
-        "xyz:SP500": 0.12639
+        "xyz:SP500": 0.13383
       }
     },
     "episodes": {
@@ -861,11 +884,6 @@
         "fill::BTC:1795571098118:175094043271800",
         "fill::BTC:1795571098118:279342800171927"
       ]
-    },
-    "tooling": {
-      "requests": 2508.0,
-      "cum_volume_usd": 225062849.65,
-      "requests_per_1k_usd": 0.0111
     }
   },
   "score_history": [
@@ -1288,9 +1306,30 @@
         "loss_handling": 0.0767
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-06T10:37:52.976801+00:00",
+      "score": 0.4911,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.616,
+        "timing_profile": null,
+        "leverage_profile": 0.75,
+        "entry_exit_style": 0.6709,
+        "hold_duration": 0.5492,
+        "account_size": 0.3383,
+        "trade_sequencing": 0.6639,
+        "position_sizing": 0.1261,
+        "order_profile": null,
+        "activity": 0.949,
+        "direction_bias": 0.0,
+        "position_management": 0.9644,
+        "loss_handling": 0.0767
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.4043,
+  "recent_avg_score": 0.4198,
   "last_investigated_ms": 1794930438653
 }
