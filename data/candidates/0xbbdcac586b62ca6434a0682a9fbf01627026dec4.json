@@ -1,13 +1,13 @@
 {
   "wallet": "0xbbdcac586b62ca6434a0682a9fbf01627026dec4",
-  "last_checked": "2026-12-04T14:59:07.424212+00:00",
+  "last_checked": "2026-12-07T10:40:03.480402+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-11-15T10:50:25.918768+00:00",
   "discovery_sources": [
     "bridge_depositor"
   ],
-  "last_successful_read": "2026-12-04T14:59:07.424212+00:00",
-  "last_positive_evidence": "2026-12-04T14:58:49.631960+00:00",
+  "last_successful_read": "2026-12-07T10:40:03.480402+00:00",
+  "last_positive_evidence": "2026-12-07T10:39:39.956393+00:00",
   "observations": [
     {
       "status": "ok",
@@ -238,57 +238,81 @@
       "source": "bridge_depositor",
       "positive": true,
       "observed_at": "2026-12-04T14:58:49.631960+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796447478689,
+      "coverage": {
+        "start_ms": 1794825567123,
+        "end_ms": 1796639967123,
+        "pages": 2,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1794825567123,
+        "requested_start_ms": 1794825567123,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1796639967123,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-07T10:39:39.956393+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1794581918273,
-    "end_ms": 1796396318273,
-    "pages": 1,
+    "start_ms": 1794825567123,
+    "end_ms": 1796639967123,
+    "pages": 2,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1794581918273,
-    "requested_start_ms": 1794581918273,
+    "fetched_start_ms": 1794825567123,
+    "requested_start_ms": 1794825567123,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1794740477906,
-  "last_seen": "2026-12-04T14:59:07.424212+00:00",
-  "last_scored": "2026-12-04T14:59:07.424212+00:00",
-  "best_score": 0.2811,
-  "latest_score": 0.2811,
+  "last_seen": "2026-12-07T10:40:03.480402+00:00",
+  "last_scored": "2026-12-07T10:40:03.480402+00:00",
+  "best_score": 0.4426,
+  "latest_score": 0.4426,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
-      "Matching long/short bias"
+      "Similar market/limit execution style",
+      "Matching trade frequency and cadence",
+      "Matching long/short bias",
+      "Similar scaling/TWAP/clip-size habits"
     ],
     "warnings": [
-      "Weak asset overlap",
-      "Too few position episodes to compare holding style"
+      "Weak asset overlap"
     ],
     "vetoes": [],
     "asset_overlap": {
-      "overlap": [],
+      "overlap": [
+        "BTC"
+      ],
       "target_only": [
+        "@107",
         "DOGE",
-        "GRAM",
-        "TIA",
-        "XRP",
+        "LIT",
         "xyz:ANT",
         "xyz:SP500"
       ],
       "candidate_only": [
-        "@107",
         "@142",
         "@151",
-        "@156",
-        "BTC"
+        "@156"
       ],
-      "overlap_count": 0,
+      "overlap_count": 1,
       "rare_overlap": [],
-      "jaccard": 0.0
+      "jaccard": 0.1111
     },
     "market_rarity": {
       "shared_markets": [],
@@ -297,29 +321,27 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.2811,
+      "score_without_bonus": 0.4426,
       "explanations": [],
       "frequencies": {}
     },
     "episodes": {
-      "status": "research",
+      "status": "insufficient_data",
       "promotable": false,
-      "similarity": 0.2878,
+      "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.2723,
+        "relative_size_dispersion": 0.0057,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
-        "round_100_fraction": 0.1666,
+        "round_100_fraction": 0.4452,
         "maker_share": 0.0
       },
-      "independent_sessions": 5,
+      "independent_sessions": 4,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
       ],
       "parent_event_ids": [
-        "fill::@107:1794661676799:65903353224437",
-        "fill::@107:1794661676799:872751943838617",
         "fill::@142:1795190601359:547618166699899",
         "fill::@142:1795190602592:742949202758497",
         "fill::@142:1795190605814:452684656295557",
@@ -573,13 +595,15 @@
         "fill::@151:1796277623308:576010652959238",
         "fill::@151:1796277623308:583282226189580",
         "fill::@151:1796277623308:584911331568941",
-        "fill::@151:1796277623308:812212820293747"
+        "fill::@151:1796277623308:812212820293747",
+        "fill::@151:1796278169646:428877408136594",
+        "fill::@151:1796278169646:50648832457114"
       ]
     },
     "tooling": {
-      "requests": 3261.0,
-      "cum_volume_usd": 19809407.19,
-      "requests_per_1k_usd": 0.1646
+      "requests": 4818.0,
+      "cum_volume_usd": 56602708.28,
+      "requests_per_1k_usd": 0.0851
     }
   },
   "score_history": [
@@ -664,6 +688,27 @@
         "direction_bias": 1.0,
         "position_management": 0.702,
         "loss_handling": null
+      },
+      "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-07T10:40:03.480402+00:00",
+      "score": 0.4426,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.1111,
+        "timing_profile": null,
+        "leverage_profile": 0.6667,
+        "entry_exit_style": 0.8541,
+        "hold_duration": 0.645,
+        "account_size": 0.4007,
+        "trade_sequencing": 0.6805,
+        "position_sizing": 0.1568,
+        "order_profile": 0.7194,
+        "activity": 0.8611,
+        "direction_bias": 1.0,
+        "position_management": 0.9457,
+        "loss_handling": 0.2424
       },
       "scoring_schema": "2026-09-26.2"
     }
