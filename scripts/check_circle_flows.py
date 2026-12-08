@@ -45,12 +45,36 @@ ETHERSCAN_MAX_PAGES = 10
 MAX_CHUNKS = 30
 READ_SECONDS = 120.0
 PACE_SECONDS = 0.35
+# SQD's public portal serves HyperEVM keyless (dataset `hyperliquid-mainnet`),
+# filtered by address and topic over wide ranges. Measured 2026-12-08: the
+# week-long gap Etherscan's refusal left (from block 52,719,995) came back
+# 214K blocks and 44,932 Circle logs in 3 requests, 3.4 s, before a 529.
+SQD_PORTAL = "https://portal.sqd.dev/datasets/hyperliquid-mainnet"
+SQD_TIMEOUT = (10, 90)
+SQD_MAX_REQUESTS = 40
+SQD_MAX_OVERLOADS = 6
+SQD_MIN_NARROW_BLOCKS = 2_000
 KEEP_FINDINGS = 200
 KEEP_ALERTED = 2_000
 # A forwarder-burned withdrawal whose withdrawer could not be read is held and
 # retried; past this many runs it is judged as unresolved rather than dropped.
 HOLD_RUNS = 12
+# The USDC system address's ledger runs at ~1,140 rows an hour (24,000 rows
+# spanned 21.1 h, measured 2026-12-08). It is read from the oldest burn being
+# judged to the present - never from a fixed look-back: a 36 h look-back capped at
+# 8 pages covered 36 h -> 22 h ago and never reached the burns it judged (all 9
+# stored "unattributed" findings were his own sends). Burns older than
+# RECENT_LEDGER_HOURS (a catch-up) are settled from HIS accounts' own ledgers.
 SYSTEM_LEDGER_HOURS = 36.0
+LEDGER_ROWS_PER_HOUR = 1_140
+RECENT_LEDGER_HOURS = 6.0
+# A burn without a HyperEVM time (none since 2026-12-08: every source gives one)
+# is taken to be this recent.
+UNTIMED_LOOKBACK_HOURS = 2.0
+OWN_LEDGER_PAGES = 4
+# One-page system-ledger reads at the time of an old burn that paid his address
+# without a matching send of his: each names an outsider who paid him.
+TARGETED_READS_PER_RUN = 10
 
 
 class RpcError(RuntimeError):
@@ -80,10 +104,15 @@ def rpc(method: str, params: list, *, post=None, sleep=time.sleep, tries: int = 
     raise RpcError(f"{method} failed after {tries} tries: {last}")
 
 
-def system_sends_since(hours: float, *, post=None, pages: int = 8) -> tuple[list, bool]:
+def system_sends_since(hours: float, *, post=None, pages: int = 8,
+                       to_present: bool = False) -> tuple[list, bool]:
     """Sends into the USDC system address over the last `hours`. (rows, readable).
 
     Strict: a read that fails is `readable=False`, never an empty ledger (rule 5).
+    With `to_present`, a read the page cap stopped short of the present is
+    unreadable too - a caller judging the NEWEST burns would otherwise take a
+    send it never read for one that does not exist. Boundary attribution reads
+    forward from an old mint and needs only the start, so it leaves this off.
     """
     from src.cctp_feed import strict_post
     post = post or (lambda body: strict_post(body, timeout=30, retries=2))
@@ -99,21 +128,129 @@ def system_sends_since(hours: float, *, post=None, pages: int = 8) -> tuple[list
             if len(page) < 2000:
                 break
             cursor = int(page[-1].get("time") or cursor) + 1
+        else:
+            # Every page was full: the ledger runs on past what was read, so a
+            # send after the last row would look absent. Not a whole ledger.
+            if to_present:
+                return [], False
     except Exception:  # noqa: BLE001 - unreadable; the caller holds the row
         return [], False
     return cf.system_sends(ledger), True
 
 
-def resolve_forwarded(rows: list, held: list) -> tuple[list, list]:
+def ledger_pages(hours: float) -> int:
+    """Pages for `hours` of system ledger: twice the measured rate, bounded."""
+    need = hours * LEDGER_ROWS_PER_HOUR * 2 / 2000
+    return max(2, min(16, int(need) + 1))
+
+
+def own_sends_since(accounts, start_ms: int, *, post=None) -> tuple[list, bool]:
+    """Sends into the USDC system address made by `accounts` since `start_ms`,
+    from each account's OWN ledger: a few rows where the system address's own
+    ledger holds ~27,000 a day. Strict: unreadable or cut off is (`[]`, False)."""
+    from src.cctp_feed import strict_post
+    post = post or (lambda body: strict_post(body, timeout=30, retries=2))
+    out: list = []
+    try:
+        for account in sorted({(a or "").lower() for a in accounts or ()} - {""}):
+            cursor = int(start_ms)
+            for _ in range(OWN_LEDGER_PAGES):
+                page = post({"type": "userNonFundingLedgerUpdates", "user": account,
+                             "startTime": cursor})
+                if not isinstance(page, list):
+                    return [], False
+                out += [s for s in cf.system_sends(page) if s["user"] == account]
+                if len(page) < 2000:
+                    break
+                cursor = int(page[-1].get("time") or cursor) + 1
+            else:
+                return [], False
+    except Exception:  # noqa: BLE001 - unreadable; the caller holds the rows
+        return [], False
+    return out, True
+
+
+def system_sends_at(start_ms: int, *, until_ms: int, post=None) -> tuple[list, bool]:
+    """One page of the system ledger from `start_ms`. Readable only if it reaches
+    `until_ms` (a short page, or a full one whose last row is past it)."""
+    from src.cctp_feed import strict_post
+    post = post or (lambda body: strict_post(body, timeout=30, retries=2))
+    try:
+        page = post({"type": "userNonFundingLedgerUpdates", "user": cf.SYSTEM_USDC,
+                     "startTime": int(start_ms)})
+    except Exception:  # noqa: BLE001
+        return [], False
+    if not isinstance(page, list):
+        return [], False
+    if len(page) >= 2000 and int(page[-1].get("time") or 0) < until_ms:
+        return [], False
+    return cf.system_sends(page), True
+
+
+def _resolve_old(rows: list, his_accounts, pays_him) -> list:
+    """Burns older than RECENT_LEDGER_HOURS (a catch-up), settled without reading
+    days of the system ledger. Only two questions can raise a finding about a
+    forwarder burn: did one of HIS accounts make it, and did it pay HIS address.
+    His own ledgers answer the first exactly; a burn that paid him without a send
+    of his gets one targeted page of the system ledger at its time to name who
+    did. Any other burn is a stranger's withdrawal to a stranger: judged, with no
+    account, which classify reads as nothing."""
+    start = min(cf.burn_ts(r) for r in rows) - cf.PAIR_BEFORE_MS - 1_000
+    own, own_ok = own_sends_since(his_accounts, start)
+    if not own_ok:
+        return [{**r, "hl_account": None, "hl_account_basis": "unreadable"} for r in rows]
+    index = cf.time_index(own)
+    budget = TARGETED_READS_PER_RUN
+    out = []
+    for r in rows:
+        account, _basis = cf.resolve_withdrawer(r, own, _index=index)
+        if account:
+            out.append({**r, "hl_account": account, "hl_account_basis": "own_ledger"})
+            continue
+        if not pays_him(r):
+            out.append({**r, "hl_account": None, "hl_account_basis": "not_his"})
+            continue
+        if budget <= 0:
+            out.append({**r, "hl_account": None, "hl_account_basis": "unreadable"})
+            continue
+        budget -= 1
+        burn = cf.burn_ts(r)
+        sends, ok = system_sends_at(burn - cf.PAIR_BEFORE_MS - 1_000,
+                                    until_ms=burn + cf.PAIR_AFTER_MS)
+        account, basis = cf.resolve_withdrawer(r, sends, readable=ok)
+        out.append({**r, "hl_account": account, "hl_account_basis": basis})
+    return out
+
+
+def resolve_forwarded(rows: list, held: list, *, his_accounts=(), pays_him=None,
+                      now_ms: int | None = None) -> tuple[list, list]:
     """(rows to judge, rows to hold). Forwarder-burned withdrawals get their
-    account from the USDC system ledger (src/circle_flows.resolve_withdrawer)."""
+    account from the USDC system ledger (src/circle_flows.resolve_withdrawer),
+    read from the oldest recent burn to the present; older burns go to
+    `_resolve_old`. `pays_him(row)` says whether a row's recipient is his."""
     forwarded = [r for r in rows if r.get("direction") == "out"
                  and (r.get("message_sender") or "").lower() == cf.FORWARDER]
     if not forwarded and not held:
         return rows, []
     fwd_ids = {id(r) for r in forwarded}
-    sends, readable = system_sends_since(hours=SYSTEM_LEDGER_HOURS)
-    resolved = cf.apply_withdrawers(forwarded + held, sends, readable=readable)
+    now_ms = now_ms or int(time.time() * 1000)
+    horizon = now_ms - int(RECENT_LEDGER_HOURS * 3.6e6)
+    recent, old = [], []
+    for r in forwarded + held:
+        ts = cf.burn_ts(r)
+        (old if ts is not None and ts < horizon else recent).append(r)
+    resolved = []
+    if recent:
+        stamps = [cf.burn_ts(r) for r in recent if cf.burn_ts(r) is not None]
+        start = min(stamps) - cf.PAIR_BEFORE_MS - 1_000 if stamps else now_ms
+        if len(stamps) < len(recent):
+            start = min(start, now_ms - int(UNTIMED_LOOKBACK_HOURS * 3.6e6))
+        hours = max(0.01, (now_ms - start) / 3.6e6)
+        sends, readable = system_sends_since(hours=hours, pages=ledger_pages(hours),
+                                             to_present=True)
+        resolved += cf.apply_withdrawers(recent, sends, readable=readable)
+    if old:
+        resolved += _resolve_old(old, his_accounts, pays_him or (lambda r: False))
     judge, hold = [], []
     for r in resolved:
         if r["hl_account_basis"] != "unreadable":
@@ -158,13 +295,32 @@ def his_identities(config: dict) -> tuple[set, set, set]:
     return evm, raw, cluster
 
 
+def decode_timed(log: dict) -> dict | None:
+    """`cf.decode`, plus the log's HyperEVM block time as `hyperevm_ts_ms` when the
+    source gives one (Etherscan `timeStamp`, an RPC's `blockTimestamp`, SQD's block
+    header). A forwarder burn is paired with its system send by this time
+    (cf.PAIR_BEFORE_MS); decode itself stays time-free because boundary
+    attribution decodes Arbitrum MINT logs, whose time is not the burn's."""
+    row = cf.decode(log)
+    if row is None:
+        return None
+    raw = log.get("timeStamp")
+    if raw in (None, "", "0x"):
+        raw = log.get("blockTimestamp")
+    try:
+        seconds = int(raw, 16) if isinstance(raw, str) and raw.startswith("0x") else int(raw)
+    except (TypeError, ValueError):
+        return row
+    return {**row, "hyperevm_ts_ms": seconds * 1000} if seconds > 0 else row
+
+
 def read_window(start: int, end: int, *, call=rpc) -> list[dict]:
     logs = call("eth_getLogs", [{
         "fromBlock": hex(start), "toBlock": hex(end),
         "address": cf.MESSAGE_TRANSMITTER_V2,
         "topics": [[cf.TOPIC_MESSAGE_RECEIVED, cf.TOPIC_MESSAGE_SENT]],
     }])
-    return [row for row in (cf.decode(log) for log in logs or []) if row]
+    return [row for row in (decode_timed(log) for log in logs or []) if row]
 
 
 def etherscan_logs(from_block: int, to_block: int, topic: str, *, get=None) -> list:
@@ -220,12 +376,116 @@ def walk_etherscan(previous: dict | None, *, get=None, clock=time.monotonic,
         except Exception as exc:                      # noqa: BLE001 - stop, never skip
             error = f"{type(exc).__name__}: {exc}"
             break
-        rows.extend(row for row in (cf.decode(log) for log in logs) if row)
+        rows.extend(row for row in (decode_timed(log) for log in logs) if row)
         cursor, start, chunks = end, end + 1, chunks + 1
     return rows, {"head_block": head, "last_block": cursor, "windows_read": chunks,
                   "blocks_read": (int(cursor) - first + 1) if chunks else 0,
                   "lag_blocks": head - int(cursor or head), "error": error,
                   "source": "etherscan"}
+
+
+def sqd_head(*, get=None) -> int:
+    """SQD's current HyperEVM block. RAISES when it cannot be read."""
+    get = get or (lambda url: requests.get(url, timeout=SQD_TIMEOUT))
+    r = get(f"{SQD_PORTAL}/head")
+    if getattr(r, "status_code", None) != 200:
+        raise RpcError(f"sqd head answered {getattr(r, 'status_code', '?')}")
+    number = int(r.json()["number"])
+    if number <= 0:
+        raise RpcError(f"sqd head is {number}")
+    return number
+
+
+def _sqd_log(block: dict, log: dict) -> dict:
+    """An SQD log in the shape Etherscan and the RPC give, so `cf.decode` reads
+    it unchanged and its `event_id` - the key the alerted set is held by - is
+    the same whichever source read it (SQD gives `logIndex` as an int, the other
+    two as hex)."""
+    index = log.get("logIndex")
+    header = block["header"]
+    out = {**log, "blockNumber": hex(int(header["number"])),
+           "logIndex": hex(index) if isinstance(index, int) else index}
+    if isinstance(header.get("timestamp"), int):
+        out["timeStamp"] = hex(header["timestamp"])   # seconds, measured 2026-12-08
+    return out
+
+
+def walk_sqd(previous: dict | None, *, get=None, post=None, sleep=time.sleep,
+             clock=time.monotonic, seconds=READ_SECONDS,
+             max_requests=SQD_MAX_REQUESTS) -> tuple[list, dict]:
+    """Read forward from the cursor through SQD's portal. Same contract as the
+    other walks: the cursor only ever moves past blocks read in full, a failed
+    request stops the walk, and an overloaded portal (529) is narrowed and then
+    waited on - never skipped (src/fills_feed.py measured the convention)."""
+    post = post or (lambda url, body: requests.post(url, json=body, timeout=SQD_TIMEOUT))
+    head = sqd_head(get=get)
+    cursor = (previous or {}).get("last_block")
+    start = (int(cursor) + 1) if cursor else max(0, head - FIRST_RUN_BLOCKS)
+    first = start
+    deadline = clock() + seconds
+    selector = {"address": [cf.MESSAGE_TRANSMITTER_V2],
+                "topic0": [cf.TOPIC_MESSAGE_RECEIVED, cf.TOPIC_MESSAGE_SENT]}
+    rows, requests_made, overloads, error, narrow = [], 0, 0, None, None
+    last = None
+    while start <= head and requests_made < max_requests and clock() < deadline:
+        stop = head if narrow is None else min(head, start + narrow)
+        body = {"type": "evm", "fromBlock": start, "toBlock": stop,
+                "fields": {"block": {"number": True, "timestamp": True},
+                           "log": {"address": True, "topics": True, "data": True,
+                                   "transactionHash": True, "logIndex": True}},
+                "logs": [selector]}
+        try:
+            r = post(f"{SQD_PORTAL}/stream", body)
+        except Exception as exc:                      # noqa: BLE001 - stop, never skip
+            error = f"{type(exc).__name__}: {exc}"
+            break
+        requests_made += 1
+        status = getattr(r, "status_code", None)
+        if status == 529:
+            if stop - start + 1 > SQD_MIN_NARROW_BLOCKS:
+                narrow = max(SQD_MIN_NARROW_BLOCKS, (stop - start + 1) // 2)
+                continue
+            overloads += 1
+            if overloads > SQD_MAX_OVERLOADS:
+                error = f"sqd overloaded {overloads} times; cursor held"
+                break
+            try:
+                wait = int((getattr(r, "headers", {}) or {}).get("retry-after", 10))
+            except (TypeError, ValueError):
+                wait = 10
+            sleep(max(1, min(60, wait)))
+            continue
+        if status != 200:
+            error = f"sqd stream answered {status}: {str(getattr(r, 'text', ''))[:120]}"
+            break
+        page_last = None
+        try:
+            page = []
+            for line in r.text.splitlines():
+                if not line.strip():
+                    continue
+                block = json.loads(line)
+                number = (block.get("header") or {}).get("number")
+                if not isinstance(number, int):
+                    continue
+                page_last = number
+                page.extend(row for row in (decode_timed(_sqd_log(block, log))
+                                            for log in block.get("logs") or []) if row)
+        except (ValueError, TypeError, KeyError) as exc:
+            error = f"sqd page unreadable: {type(exc).__name__}: {exc}"
+            break
+        if page_last is None:
+            break  # nothing more for this range
+        rows.extend(page)
+        last = page_last
+        start = page_last + 1
+        if narrow is not None:
+            narrow = narrow * 2 if narrow * 2 < head - start else None
+    held = last if last is not None else cursor
+    return rows, {"head_block": head, "last_block": held, "windows_read": requests_made,
+                  "blocks_read": (int(last) - first + 1) if last is not None else 0,
+                  "lag_blocks": head - int(held if held is not None else head),
+                  "error": error, "source": "sqd"}
 
 
 def walk(previous: dict | None, *, call=rpc, clock=time.monotonic, sleep=time.sleep,
@@ -253,6 +513,37 @@ def walk(previous: dict | None, *, call=rpc, clock=time.monotonic, sleep=time.sl
                   "lag_blocks": head - int(cursor or head), "error": error, "source": "rpc"}
 
 
+def read_sources(previous: dict | None) -> tuple[list, dict | None, dict]:
+    """Walk the first source that reads; (rows, summary, {source: why refused}).
+
+    Until 2026-12-08 the source was chosen by whether a KEY existed, not by
+    whether it worked: with ETHERSCAN_API_KEY set the public RPC was never
+    asked, so when Etherscan dropped chainid 999 from its free plan (2026-12-01)
+    every run printed "HyperEVM unreadable" and returned, and the feed was
+    silent for a week. Now a source that cannot start, or starts and reads
+    nothing before failing, hands over to the next one. SQD comes first: it is
+    keyless, complete and wide. A source that read SOME blocks and then failed
+    keeps what it read - the next run resumes from its cursor.
+    """
+    import os
+    order = [("sqd", walk_sqd)]
+    if os.environ.get("ETHERSCAN_API_KEY"):
+        order.append(("etherscan", walk_etherscan))
+    order.append(("rpc", walk))
+    refused: dict = {}
+    for name, walker in order:
+        try:
+            rows, summary = walker(previous)
+        except Exception as exc:                      # noqa: BLE001 - next source
+            refused[name] = f"{type(exc).__name__}: {str(exc)[:160]}"
+            continue
+        if summary.get("error") and not summary.get("blocks_read"):
+            refused[name] = str(summary["error"])[:160]
+            continue
+        return rows, summary, refused
+    return [], None, refused
+
+
 def main() -> int:
     from scripts.check_deposit_sentinels import hl_state
     from src.alerts import alert_circle_flow
@@ -266,20 +557,21 @@ def main() -> int:
         previous = {}
     his_evm, his_raw, cluster = his_identities(config)
 
-    import os
-    try:
-        if os.environ.get("ETHERSCAN_API_KEY"):
-            rows, summary = walk_etherscan(previous)
-        else:
-            rows, summary = walk(previous)
-    except Exception as exc:                          # noqa: BLE001 - head unreadable
-        print(f"[circle] HyperEVM unreadable: {type(exc).__name__}: {exc} — cursor kept")
+    rows, summary, refused = read_sources(previous)
+    if summary is None:
+        print(f"[circle] HyperEVM unreadable from every source {refused} — cursor kept")
         return 0
+    summary["sources_refused"] = refused
+    if refused:
+        print(f"[circle] sources refused this run: {refused}")
 
     # A forwarder-burned withdrawal names the forwarder, not the account
     # (src/circle_flows.py, measured on his own 2026-09-15 withdrawal). Resolve
     # it before anything judges it; an unreadable ledger holds it for later.
-    rows, pending = resolve_forwarded(rows, list(previous.get("pending_resolution") or []))
+    rows, pending = resolve_forwarded(
+        rows, list(previous.get("pending_resolution") or []), his_accounts=cluster,
+        pays_him=lambda r: ((r.get("counterparty") or "").lower() in his_evm
+                            or (r.get("counterparty_raw") or "").lower() in his_raw))
 
     # Persist all decoded observations before advancing the JSON cursor. Small
     # and non-cluster deposits can become useful when a later source leg joins.
