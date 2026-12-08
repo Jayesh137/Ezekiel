@@ -241,9 +241,61 @@ def did_no_work(s: requests.Session, repo: str, row: dict) -> bool:
     return _no_work_cache[run_id]
 
 
-def newest_run(s: requests.Session, repo: str, wf: str, exclude_run_id: int | None = None):
+# A run GitHub accepted and never started. Measured 2026-12-07: a watch and a
+# keeper dispatch (19:12 and 19:27 UTC) stayed `queued` with NO jobs for 17
+# hours, and cancel, force-cancel and delete were all refused. As each
+# workflow's newest run they read as busy for ever, so every watch cron stepped
+# aside and the keeper's hourly cron took the chain for alive: nothing was
+# dispatched until a person did it by hand. Concurrency sits on the JOB in every
+# workflow here, so a run really waiting for its group has started - its gate
+# job ran and its work job is listed as queued. A ghost lists no jobs at all.
+# Half an hour is far longer than GitHub takes to create a started run's jobs,
+# and far shorter than the blackout a ghost caused.
+GHOST_MINUTES = 30
+NOT_STARTED = {"queued", "requested", "pending", "waiting"}
+_ghost_cache: dict[int, bool] = {}
+
+
+def is_ghost(s: requests.Session, repo: str, row: dict, now: datetime) -> bool:
+    """A run that never started, is older than GHOST_MINUTES, and lists no jobs.
+
+    Unreadable counts as NOT a ghost - the run stays busy, which is the old
+    behaviour - so a failed read can delay a dispatch but never double one.
+    """
+    if row.get("status") not in NOT_STARTED:
+        return False
+    try:
+        created = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+    except (KeyError, TypeError, ValueError):
+        return False
+    if (now - created).total_seconds() < GHOST_MINUTES * 60:
+        return False
+    run_id = row.get("id")
+    if run_id in _ghost_cache:
+        return _ghost_cache[run_id]
+    try:
+        r = s.get(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs",
+                  timeout=(10, 30))
+        r.raise_for_status()
+        jobs = r.json().get("jobs")
+    except (requests.RequestException, ValueError) as exc:
+        print(f"[keeper] run {run_id}: could not read jobs ({exc})")
+        return False
+    if not isinstance(jobs, list):
+        return False
+    _ghost_cache[run_id] = not jobs
+    if not jobs:
+        print(f"[keeper] run {run_id}: {row.get('status')} since {row.get('created_at')} "
+              f"with no jobs - a ghost GitHub never started; not counted as busy")
+    return _ghost_cache[run_id]
+
+
+def newest_run(s: requests.Session, repo: str, wf: str, exclude_run_id: int | None = None,
+               now: datetime | None = None):
     """The newest run of `wf` that did work (or is still going), NEVER if it
-    has none in the last LOOKBACK, None if unreadable."""
+    has none in the last LOOKBACK, None if unreadable. A ghost (see
+    GHOST_MINUTES) is passed over like an evicted run."""
+    now = now or datetime.now(UTC)
     try:
         r = s.get(f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/runs",
                   params={"per_page": LOOKBACK}, timeout=(10, 30))
@@ -256,6 +308,8 @@ def newest_run(s: requests.Session, repo: str, wf: str, exclude_run_id: int | No
         return None
     for row in rows:
         if row.get("id") == exclude_run_id or did_no_work(s, repo, row):
+            continue
+        if is_ghost(s, repo, row, now):
             continue
         created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
         return {"status": row["status"], "created_at": created}

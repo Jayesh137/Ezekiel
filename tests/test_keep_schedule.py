@@ -262,3 +262,68 @@ def test_the_study_is_dispatched_on_its_own_clock_while_data_commit_is_busy():
     busy = {"collect.yml": run(2, "in_progress")}
     assert plan(fresh(**busy, **{"study.yml": run(361)}), NOW).dispatch == ["study.yml"]
     assert plan(fresh(**busy, **{"study.yml": run(359)}), NOW).dispatch == []
+
+
+# --- ghost runs ------------------------------------------------------------------
+# 2026-12-07 19:12 and 19:27 UTC: GitHub accepted a watch and a keeper dispatch
+# and never created a job for either. Both stayed `queued` with no jobs for 17
+# hours, refused cancel, force-cancel and delete, and as each workflow's NEWEST
+# run they read as "busy" for ever: every watch cron stepped aside (the close
+# watch was dead) and the keeper's hourly cron thought the chain was alive, so
+# nothing was dispatched at all. Concurrency is on the JOB here, so a run really
+# waiting for its group has started and lists its jobs; a ghost lists none.
+
+
+def test_a_ghost_queued_run_with_no_jobs_is_not_the_newest_run():
+    ks._ghost_cache.clear()
+    s = _Session([_row(42, 17 * 60, status="queued", conclusion=None), _row(41, 18 * 60)],
+                 jobs={42: []})
+    newest = ks.newest_run(s, "o/r", "watch.yml", now=NOW)
+    assert newest["status"] == "completed"
+    assert newest["created_at"] == NOW - timedelta(minutes=18 * 60)
+
+
+def test_a_freshly_queued_run_with_no_jobs_yet_still_counts_as_busy():
+    ks._ghost_cache.clear()
+    s = _Session([_row(52, 2, status="queued", conclusion=None), _row(51, 60)], jobs={52: []})
+    assert ks.newest_run(s, "o/r", "watch.yml", now=NOW)["status"] == "queued"
+
+
+def test_a_long_queued_run_waiting_for_its_group_still_counts_as_busy():
+    # Its gate job ran; the work job waits for the concurrency group.
+    ks._ghost_cache.clear()
+    s = _Session([_row(62, 70, status="queued", conclusion=None), _row(61, 200)],
+                 jobs={62: [{"name": "gate", "conclusion": "success"},
+                            {"name": "trace", "status": "queued", "conclusion": None}]})
+    assert ks.newest_run(s, "o/r", "trace.yml", now=NOW)["status"] == "queued"
+
+
+def test_an_unreadable_job_list_never_makes_a_run_a_ghost():
+    ks._ghost_cache.clear()
+
+    class _Broken(_Session):
+        def get(self, url, **kw):
+            if url.endswith("/jobs"):
+                raise ks.requests.ConnectionError("down")
+            return super().get(url, **kw)
+
+    s = _Broken([_row(72, 17 * 60, status="queued", conclusion=None), _row(71, 18 * 60)])
+    assert ks.newest_run(s, "o/r", "watch.yml", now=NOW)["status"] == "queued"
+
+
+def test_a_ghost_is_read_once():
+    ks._ghost_cache.clear()
+    s = _Session([_row(82, 17 * 60, status="queued", conclusion=None), _row(81, 18 * 60)],
+                 jobs={82: []})
+    ks.newest_run(s, "o/r", "watch.yml", now=NOW)
+    ks.newest_run(s, "o/r", "watch.yml", now=NOW)
+    assert s.job_reads == 1
+
+
+def test_a_ghost_no_longer_blocks_the_cron_gate():
+    # The gate reads through newest_run, so the watch cron runs again.
+    ks._ghost_cache.clear()
+    s = _Session([_row(92, 17 * 60, status="queued", conclusion=None), _row(91, 18 * 60)],
+                 jobs={92: []})
+    runs = {"watch.yml": ks.newest_run(s, "o/r", "watch.yml", now=NOW)}
+    assert ks.gate("watch.yml", runs, NOW) == (True, "group idle and due")
