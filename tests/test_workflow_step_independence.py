@@ -223,3 +223,18 @@ def test_every_job_ceiling_covers_the_steps_it_holds():
                 name = job.split(":", 1)[0].strip()
                 short.append(f"{path.name}:{name} ceiling {ceiling.group(1)} < {need}")
     assert not short, f"job ceilings below the steps they hold: {short}"
+
+
+def test_the_heartbeat_closes_its_issue_when_collection_recovers():
+    """#439 was opened on 2026-12-08 and stayed open after collection recovered:
+    the heartbeat opened its issue but nothing closed it, and it opens one only
+    when none is open, so a stale issue swallowed the next outage's. Every
+    other workflow re-arms through scripts/pipeline_status.py on success."""
+    text = (ROOT / ".github" / "workflows" / "heartbeat.yml").read_text(encoding="utf-8")
+    checkout = text.split("sparse-checkout: |", 1)[1].split("- uses:", 1)[0]
+    assert "scripts/pipeline_status.py" in checkout, "the close step's script is not checked out"
+    close = dict(_steps("heartbeat.yml")).get("Close stale-collection issue")
+    assert close, "no step closes the stale-collection issue"
+    assert "steps.freshness.outcome == 'success'" in close
+    assert "--outcome success" in close and '"[pipeline] data collection is stale"' in close
+    assert "GH_TOKEN" in close
