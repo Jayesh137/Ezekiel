@@ -1,16 +1,17 @@
 {
   "wallet": "0xc8b527864ef2ad6dc49de7e99943a3a76ad48891",
   "first_seen": "2026-08-04T01:59:26.909169+00:00",
-  "last_seen": "2026-12-05T07:09:41.896745+00:00",
-  "best_score": 0.3147,
-  "latest_score": 0.2906,
+  "last_seen": "2026-12-09T15:56:52.860328+00:00",
+  "best_score": 0.4371,
+  "latest_score": 0.4371,
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
       "Shares rare HIP-3 markets: xyz:ANT",
+      "Matching trade frequency and cadence",
       "Similar scaling/TWAP/clip-size habits",
-      "xyz:ANT: traded by ~32.7% of scanned wallets \u2014 too common to be evidence (no bonus)"
+      "xyz:ANT: traded by ~31.8% of scanned wallets \u2014 too common to be evidence (no bonus)"
     ],
     "warnings": [
       "Weak asset overlap",
@@ -19,17 +20,16 @@
     "vetoes": [],
     "asset_overlap": {
       "overlap": [
+        "BTC",
         "xyz:ANT"
       ],
       "target_only": [
+        "@107",
         "DOGE",
-        "GRAM",
-        "TIA",
-        "XRP",
+        "LIT",
         "xyz:SP500"
       ],
       "candidate_only": [
-        "BTC",
         "ETH",
         "xyz:GOOGL",
         "xyz:INTC",
@@ -37,11 +37,11 @@
         "xyz:SKHX",
         "xyz:SNDK"
       ],
-      "overlap_count": 1,
+      "overlap_count": 2,
       "rare_overlap": [
         "xyz:ANT"
       ],
-      "jaccard": 0.0769
+      "jaccard": 0.1667
     },
     "market_rarity": {
       "shared_markets": [
@@ -51,29 +51,29 @@
       "classification": {
         "xyz:ANT": "COMMON"
       },
-      "description": "xyz:ANT (common, ~32.7% of wallets)",
+      "description": "xyz:ANT (common, ~31.8% of wallets)",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.2906,
+      "score_without_bonus": 0.4371,
       "explanations": [
-        "xyz:ANT: traded by ~32.7% of scanned wallets \u2014 too common to be evidence (no bonus)"
+        "xyz:ANT: traded by ~31.8% of scanned wallets \u2014 too common to be evidence (no bonus)"
       ],
       "frequencies": {
-        "xyz:ANT": 0.32707
+        "xyz:ANT": 0.31783
       }
     },
     "episodes": {
-      "status": "research",
+      "status": "insufficient_data",
       "promotable": false,
-      "similarity": 0.2715,
+      "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.2763,
+        "relative_size_dispersion": 0.005,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
-        "round_100_fraction": 0.081,
+        "round_100_fraction": 0.2116,
         "maker_share": 0.0
       },
-      "independent_sessions": 5,
+      "independent_sessions": 4,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -339,25 +339,6 @@
     }
   },
   "score_history": [
-    {
-      "scan_time": "2026-08-07T08:06:09.203807+00:00",
-      "score": 0.1402,
-      "tier": "BACKGROUND",
-      "dimensions": {
-        "asset_preferences": 0.0,
-        "timing_profile": null,
-        "leverage_profile": 0.0,
-        "entry_exit_style": 0.3659,
-        "hold_duration": null,
-        "account_size": 0.6003,
-        "trade_sequencing": 0.5376,
-        "position_sizing": 0.5,
-        "activity": 0.5033,
-        "direction_bias": 0.0,
-        "position_management": 0.8016,
-        "loss_handling": null
-      }
-    },
     {
       "scan_time": "2026-08-07T09:49:29.313360+00:00",
       "score": 0.1402,
@@ -2264,12 +2245,33 @@
         "loss_handling": null
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-09T15:56:52.860328+00:00",
+      "score": 0.4371,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.5631,
+        "timing_profile": null,
+        "leverage_profile": null,
+        "entry_exit_style": 0.4189,
+        "hold_duration": 0.269,
+        "account_size": 0.1713,
+        "trade_sequencing": 0.5884,
+        "position_sizing": 0.5,
+        "order_profile": null,
+        "activity": 0.7549,
+        "direction_bias": 0.8314,
+        "position_management": 0.8241,
+        "loss_handling": 0.1962
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.2821,
-  "last_checked": "2026-12-09T14:02:47.248120+00:00",
-  "last_read_status": "partial",
+  "recent_avg_score": 0.3072,
+  "last_checked": "2026-12-09T15:56:52.860328+00:00",
+  "last_read_status": "ok",
   "discovery_sources": [
     "leaderboard",
     "tape_handoff"
@@ -2596,6 +2598,29 @@
       "source": "leaderboard",
       "positive": true,
       "observed_at": "2026-12-05T07:09:38.638356+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796752633251,
+      "coverage": {
+        "start_ms": 1795017380616,
+        "end_ms": 1796831780616,
+        "pages": 2,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796400151761,
+        "requested_start_ms": 1795017380616,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1796831780616,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-09T15:56:44.124604+00:00"
     },
     {
       "status": "partial",
@@ -3159,20 +3184,20 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795010504823,
-    "end_ms": 1796824904823,
-    "pages": 6,
-    "complete_available_window": false,
+    "start_ms": 1795017380616,
+    "end_ms": 1796831780616,
+    "pages": 2,
+    "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796093111758,
-    "requested_start_ms": 1795010504823,
+    "fetched_start_ms": 1796400151761,
+    "requested_start_ms": 1795017380616,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1794681741168,
-  "last_successful_read": "2026-12-05T07:09:41.896745+00:00",
-  "last_positive_evidence": "2026-12-05T07:09:38.638356+00:00",
-  "last_scored": "2026-12-05T07:09:41.896745+00:00",
+  "last_successful_read": "2026-12-09T15:56:52.860328+00:00",
+  "last_positive_evidence": "2026-12-09T15:56:44.124604+00:00",
+  "last_scored": "2026-12-09T15:56:52.860328+00:00",
   "latest_scoring_schema": "2026-09-26.2"
 }
