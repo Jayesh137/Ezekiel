@@ -115,9 +115,14 @@ def test_every_wallet_of_his_world_is_protected_whatever_its_shape(tmp_path, mon
     spec.loader.exec_module(mod)
 
     watched, suspect, lead = "0x" + "a" * 40, "0x" + "b" * 40, "0x" + "c" * 40
+    bot = "0x" + "d" * 40
     (tmp_path / "casebook").mkdir()
     (tmp_path / "casebook" / "latest.json").write_text(json.dumps(
-        {"cases": [{"address": suspect.upper().replace("0X", "0x")}, {"address": None}]}))
+        {"cases": [{"address": suspect.upper().replace("0X", "0x")}, {"address": None},
+                   # The casebook's own verdict that a case is a service (or a
+                   # forgery) is not suspicion: 0xf70da978..., a bot with 6.28M
+                   # records, sat there and the first dry run kept them all.
+                   {"address": bot, "excluded": "service: global activity: 397,742 txs"}]}))
     (tmp_path / "roster").mkdir()
     (tmp_path / "roster" / "latest.json").write_text(json.dumps(
         {"wallets": [{"wallet": lead, "tier": "POSSIBLE"}]}))
@@ -128,5 +133,6 @@ def test_every_wallet_of_his_world_is_protected_whatever_its_shape(tmp_path, mon
         "watch_wallets": [{"address": watched.upper().replace("0X", "0x"), "why": "x"}, "0x" + "3" * 40]})
     assert {watched, suspect, lead, "0x" + "1" * 40, "0x" + "2" * 40, "0x" + "3" * 40} <= got
     assert "" not in got and None not in got
+    assert bot not in got
     # The two files this test did not write are reported, so main() stops.
     assert sorted(unreadable) == ["deposit_sentinels/latest.json", "perimeter/latest.json"]
