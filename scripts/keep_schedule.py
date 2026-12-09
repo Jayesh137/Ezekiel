@@ -39,10 +39,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 
 import requests
 
@@ -116,6 +118,10 @@ def plan(runs: dict, now: datetime) -> Plan:
             due.append((float("inf"), job))
             continue
         if newest["status"] != "completed":
+            # Said out loud: a tape run GitHub lost read as "running" for 14
+            # hours (2026-12-08) and this skip left no line in the log.
+            result.notes.append(f"{wf}: {newest['status']} since "
+                                f"{newest['created_at']:%Y-%m-%d %H:%M} UTC - not due")
             continue
         age = (now - newest["created_at"]).total_seconds()
         interval = job["minutes"] * 60
@@ -290,11 +296,80 @@ def is_ghost(s: requests.Session, repo: str, row: dict, now: datetime) -> bool:
     return _ghost_cache[run_id]
 
 
+# A run GitHub started and then lost. Measured 2026-12-08: tape run 48138248000
+# started its work job at 19:07 and stayed `in_progress` for 14 hours against
+# a 40-minute ceiling; cancel and force-cancel were both refused. The keeper
+# read the tape group as busy - silently - and the crons' gates stepped aside,
+# so tape did no work at all. GitHub kills a job still running past its
+# ceiling, so a job running well past it is lost. The ceiling is the workflow's
+# own (the longest job-level timeout-minutes in its file); GitHub's limit for a
+# hosted job stands in when the file says nothing.
+HOSTED_JOB_MAX_MINUTES = 360
+LOST_MARGIN_MINUTES = 30
+WORKFLOWS_DIR = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+_lost_cache: dict[int, bool] = {}
+
+
+def job_ceiling_minutes(wf: str) -> int:
+    """The longest job-level timeout-minutes in `wf`, or GitHub's own limit."""
+    try:
+        text = (WORKFLOWS_DIR / wf).read_text(encoding="utf-8")
+    except OSError:
+        return HOSTED_JOB_MAX_MINUTES
+    found = [int(m) for m in re.findall(r"^    timeout-minutes:\s*(\d+)", text, re.MULTILINE)]
+    return max(found) if found else HOSTED_JOB_MAX_MINUTES
+
+
+def is_lost(s: requests.Session, repo: str, row: dict, now: datetime, wf: str) -> bool:
+    """A started run whose running job began more than its ceiling (plus
+    LOST_MARGIN_MINUTES) ago. Unreadable counts as NOT lost - the run stays
+    busy, the old behaviour - so a failed read can delay a dispatch but never
+    double one."""
+    if row.get("status") != "in_progress":
+        return False
+    limit = (job_ceiling_minutes(wf) + LOST_MARGIN_MINUTES) * 60
+    try:
+        created = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+    except (KeyError, TypeError, ValueError):
+        return False
+    if (now - created).total_seconds() <= limit:
+        return False                      # too young for any job of it to be lost
+    run_id = row.get("id")
+    if _lost_cache.get(run_id):
+        return True                       # lost is for good; not-lost is re-asked
+    try:
+        r = s.get(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs",
+                  timeout=(10, 30))
+        r.raise_for_status()
+        jobs = r.json().get("jobs")
+    except (requests.RequestException, ValueError) as exc:
+        print(f"[keeper] run {run_id}: could not read jobs ({exc})")
+        return False
+    if not isinstance(jobs, list):
+        return False
+    lost = False
+    for job in jobs:
+        if job.get("status") != "in_progress":
+            continue
+        try:
+            started = datetime.fromisoformat(str(job["started_at"]).replace("Z", "+00:00"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (now - started).total_seconds() > limit:
+            lost = True
+            print(f"[keeper] run {run_id}: job {job.get('name')} running since "
+                  f"{job['started_at']}, past {wf}'s {job_ceiling_minutes(wf)}-minute "
+                  f"ceiling - lost by GitHub; not counted as busy")
+    if lost:
+        _lost_cache[run_id] = True
+    return lost
+
+
 def newest_run(s: requests.Session, repo: str, wf: str, exclude_run_id: int | None = None,
                now: datetime | None = None):
     """The newest run of `wf` that did work (or is still going), NEVER if it
     has none in the last LOOKBACK, None if unreadable. A ghost (see
-    GHOST_MINUTES) is passed over like an evicted run."""
+    GHOST_MINUTES) or a lost one (is_lost) is passed over like an evicted run."""
     now = now or datetime.now(UTC)
     try:
         r = s.get(f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/runs",
@@ -309,7 +384,7 @@ def newest_run(s: requests.Session, repo: str, wf: str, exclude_run_id: int | No
     for row in rows:
         if row.get("id") == exclude_run_id or did_no_work(s, repo, row):
             continue
-        if is_ghost(s, repo, row, now):
+        if is_ghost(s, repo, row, now) or is_lost(s, repo, row, now, wf):
             continue
         created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
         return {"status": row["status"], "created_at": created}

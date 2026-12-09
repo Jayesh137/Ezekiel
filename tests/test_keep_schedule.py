@@ -248,8 +248,8 @@ def test_a_cron_run_that_worked_counts():
 
 def test_a_running_run_counts_and_the_gate_excludes_its_own():
     s = _Session([_row(32, 0, status="in_progress", conclusion=None), _row(31, 50)])
-    assert ks.newest_run(s, "o/r", "trace.yml")["status"] == "in_progress"
-    assert ks.newest_run(s, "o/r", "trace.yml", exclude_run_id=32)["status"] == "completed"
+    assert ks.newest_run(s, "o/r", "trace.yml", now=NOW)["status"] == "in_progress"
+    assert ks.newest_run(s, "o/r", "trace.yml", exclude_run_id=32, now=NOW)["status"] == "completed"
 
 
 def test_the_study_runs_every_six_hours_in_its_own_group():
@@ -334,3 +334,95 @@ def test_a_running_prune_holds_the_data_commit_group():
     # prune.yml rewrites data/transfers in the data-commit group (2026-12-08).
     runs = fresh(**{"collect.yml": run(30), "prune.yml": run(5, "in_progress")})
     assert plan(runs, NOW).dispatch == []
+
+
+# --- lost runs -------------------------------------------------------------------
+# 2026-12-08 19:07 UTC: tape run 48138248000 started its work job on runner
+# "GitHub Actions 1000041922" and was never heard from again. It stayed
+# `in_progress` for 14 hours against a 40-minute job ceiling; cancel answered
+# "Cannot cancel a workflow run that is completed" and force-cancel "not in
+# progress". The cron runs' gates stepped aside for it and the keeper read the
+# tape group as busy - without a line in its log - so the tape census, the fill
+# feed, co-firing and the script screen did no work at all. GitHub would have
+# killed a job still running past its ceiling, so one is lost, not busy.
+
+
+def _job(name, status, started_minutes_ago=None, conclusion=None):
+    job = {"name": name, "status": status, "conclusion": conclusion}
+    if started_minutes_ago is not None:
+        job["started_at"] = (NOW - timedelta(minutes=started_minutes_ago)
+                             ).isoformat().replace("+00:00", "Z")
+    return job
+
+
+def _lost_session(run_minutes_ago, job_started_minutes_ago):
+    return _Session(
+        [_row(48138248000, run_minutes_ago, status="in_progress", conclusion=None),
+         _row(48100000000, run_minutes_ago + 30)],
+        jobs={48138248000: [_job("gate", "completed", run_minutes_ago, "skipped"),
+                            _job("tape", "in_progress", job_started_minutes_ago)]})
+
+
+def test_a_run_whose_job_outlived_its_ceiling_is_lost_not_busy():
+    ks._lost_cache.clear()
+    s = _lost_session(14 * 60, 14 * 60)
+    newest = ks.newest_run(s, "o/r", "tape.yml", now=NOW)
+    assert newest["status"] == "completed", "a lost run held the tape group"
+    runs = {"tape.yml": newest}
+    assert ks.gate("tape.yml", runs, NOW)[0] is True
+
+
+def test_a_job_still_inside_its_ceiling_is_busy():
+    ks._lost_cache.clear()
+    ceiling = ks.job_ceiling_minutes("tape.yml")
+    s = _lost_session(ceiling + 60, ceiling)  # waited an hour for its group, then ran
+    assert ks.newest_run(s, "o/r", "tape.yml", now=NOW)["status"] == "in_progress"
+
+
+def test_the_ceiling_is_the_workflows_own():
+    assert ks.job_ceiling_minutes("tape.yml") >= 34
+    assert ks.job_ceiling_minutes("trace.yml") >= 125
+    assert ks.job_ceiling_minutes("no-such-workflow.yml") == ks.HOSTED_JOB_MAX_MINUTES
+
+
+def test_an_unreadable_job_list_never_makes_a_run_lost():
+    ks._lost_cache.clear()
+
+    class _Broken(_Session):
+        def get(self, url, **kw):
+            if url.endswith("/jobs"):
+                raise ks.requests.ConnectionError("down")
+            return super().get(url, **kw)
+
+    s = _Broken([_row(5, 14 * 60, status="in_progress", conclusion=None), _row(4, 15 * 60)])
+    assert ks.newest_run(s, "o/r", "tape.yml", now=NOW)["status"] == "in_progress"
+
+
+def test_a_lost_run_is_read_once_and_a_young_one_not_at_all():
+    ks._lost_cache.clear()
+    s = _lost_session(14 * 60, 14 * 60)
+    ks.newest_run(s, "o/r", "tape.yml", now=NOW)
+    ks.newest_run(s, "o/r", "tape.yml", now=NOW)
+    assert s.job_reads == 1
+    young = _Session([_row(7, 5, status="in_progress", conclusion=None), _row(6, 60)])
+    assert ks.newest_run(young, "o/r", "tape.yml", now=NOW)["status"] == "in_progress"
+    assert young.job_reads == 0
+
+
+def test_every_keeper_checkout_can_read_the_ceilings():
+    """keep_schedule reads each workflow's job ceiling from its file; a sparse
+    checkout without .github/workflows would judge every run on GitHub's
+    six-hour limit instead."""
+    from pathlib import Path
+    missing = []
+    for path in sorted((Path(ks.__file__).resolve().parent.parent / ".github" / "workflows").glob("*.yml")):
+        for block in path.read_text(encoding="utf-8").split("sparse-checkout: |")[1:]:
+            body = block.split("sparse-checkout-cone-mode", 1)[0]
+            if "scripts/keep_schedule.py" in body and ".github/workflows" not in body:
+                missing.append(path.name)
+    assert not missing, f"keeper checkouts that cannot read the ceilings: {missing}"
+
+
+def test_a_workflow_held_by_a_running_run_says_so():
+    runs = fresh(**{"tape.yml": run(14 * 60, "in_progress")})
+    assert any(n.startswith("tape.yml: in_progress since") for n in plan(runs, NOW).notes)
