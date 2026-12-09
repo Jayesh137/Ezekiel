@@ -28,7 +28,9 @@ def _workflow_commands(name):
     text = (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
     out = []
     for line in text.splitlines():
-        m = re.search(r"run:\s*(python|pip)\b(.*)", line.strip())
+        # `exec python x` runs x exactly as `python x` does; the exec only makes
+        # python the step's own process so its timeout reaches it (2026-12-09).
+        m = re.search(r"run:\s*(?:exec\s+)?(python|pip)\b(.*)", line.strip())
         if not m:
             continue
         rest = m.group(2)
