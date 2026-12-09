@@ -1,5 +1,5 @@
 {
-  "computed_at": "2026-12-09T05:47:10.700682+00:00",
+  "computed_at": "2026-12-09T07:03:17.030792+00:00",
   "wallets": 1,
   "records": 4,
   "spam_suppressed": 5,
@@ -9,13 +9,12 @@
     "zero_value": 2,
     "lookalike": 1
   },
-  "calls": 34,
+  "calls": 32,
   "possible_gaps": 0,
   "incomplete": {},
-  "degraded_sources": [
-    "base"
-  ],
+  "degraded_sources": [],
   "unsupported_sources": [
+    "base",
     "bsc"
   ],
   "per_wallet": [
@@ -74,24 +73,18 @@
         "base": {
           "records": 0,
           "spam": 0,
-          "calls": 3,
-          "cursor": 48761019,
+          "calls": 1,
+          "cursor": 0,
           "gaps": [],
           "truncated": true,
-          "error": "blockscout:HTTPError:403 Client Error: Forbidden for url: https://base.blockscout.com/api/v2/addresses/0x45d26f28196d226497130c4bac709d808fed4029/internal-transactions",
+          "error": "blockscout:ReaderRefused:public reader refused access (http 403)",
           "probed_inactive": false,
           "unpriced": 0,
           "spam_by_reason": {},
           "errors_by_kind": {
-            "erc20": "blockscout:HTTPError:403 Client Error: Forbidden for url: https://base.blockscout.com/api/v2/addresses/0x45d26f28196d226497130c4bac709d808fed4029/token-transfers?type=ERC-20",
-            "native": "blockscout:HTTPError:403 Client Error: Forbidden for url: https://base.blockscout.com/api/v2/addresses/0x45d26f28196d226497130c4bac709d808fed4029/transactions",
-            "internal": "blockscout:HTTPError:403 Client Error: Forbidden for url: https://base.blockscout.com/api/v2/addresses/0x45d26f28196d226497130c4bac709d808fed4029/internal-transactions"
+            "erc20": "blockscout:ReaderRefused:public reader refused access (http 403)"
           },
-          "cursor_by_kind": {
-            "erc20": 48761019,
-            "native": 39308638,
-            "internal": 0
-          },
+          "cursor_by_kind": {},
           "incomplete_kinds": {},
           "unverified_kinds": {},
           "reader": "blockscout"
@@ -181,10 +174,9 @@
           "reader": "etherscan"
         }
       },
-      "degraded_sources": [
-        "base"
-      ],
+      "degraded_sources": [],
       "unsupported_sources": [
+        "base",
         "bsc"
       ]
     },
