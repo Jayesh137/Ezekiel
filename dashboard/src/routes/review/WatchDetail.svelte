@@ -29,7 +29,7 @@
 				<dd class:bad={big}>{ratio(w.size_ratio)}{#if big} · outgrew him{/if}</dd>
 			</div>
 			<div><dt>Last fill</dt><dd title={formatTime(w.last_fill_ms)}>{ago(w.last_fill_ms, now)}</dd></div>
-			<div><dt>Watched because</dt><dd>{w.source === 'config' ? 'you named it' : w.source === 'roster' ? 'roster tier' : w.source || '—'}</dd></div>
+			<div><dt>Watched because</dt><dd>{w.source === 'config' ? 'you named it' : w.source === 'config:known_self' ? 'his wallet (config: known_self_wallets)' : w.source === 'roster' ? 'roster tier' : w.source || '—'}</dd></div>
 		</dl>
 
 		<h3>Agents <span class="n">{agents.length}</span></h3>

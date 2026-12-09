@@ -90,10 +90,16 @@ def _ratio(value, target):
 # and took 60-73s for one, against an 8-minute job ceiling and a 10-minute
 # dispatch interval. A wallet's first L1 sweep can spend the full
 # SWEEP_SECONDS=45 budget; afterwards it resumes from a cursor and costs
-# ~20-30s. Six is therefore about three minutes in the steady state and stays
-# inside the ceiling even on a run where several wallets are swept for the
-# first time — while being twice what the roster grades highly today.
-MAX_WATCHED = 6
+# ~20-30s. Measured 2026-12-09 on the runner: three wallets in 4.6 minutes
+# under a 15-minute step cap. Eight is the five wallets config calls his plus
+# the operator's question plus ROSTER_QUESTION_SLOTS.
+MAX_WATCHED = 8
+
+# The roster's open questions keep this many slots however many wallets config
+# already names as his. On 2026-12-09 three rulings took config to five known
+# wallets beside the operator's question: with the old cap of six and known
+# wallets admitted first, the watch would have read no roster question at all.
+ROSTER_QUESTION_SLOTS = 2
 
 # Tiers worth a per-run read, strongest first. POSSIBLE is deliberately out:
 # there are 140 of them and the tier is an inference from a single weak vector,
@@ -117,6 +123,13 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
     observation, never ground truth, and nothing here may leak into
     `known_self_wallets` or the cluster.
 
+    Every wallet config names as his (`known_self_wallets`) is read too, as a
+    settled wallet, straight after the operator's list. Until 2026-12-09 they
+    reached the watch only through the roster's ranking, so a ruling did not
+    by itself put a wallet under watch. Config entries are never capped: the
+    operator bounds that list. The roster fills what is left of
+    MAX_WATCHED, and never fewer than ROSTER_QUESTION_SLOTS.
+
     The target himself is never included — the collector reads him every run,
     and watching him too would put a second writer on `data/actions/`.
     """
@@ -137,6 +150,18 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
             seen.add(address)
             out.append({**entry, "address": address,
                         "settled": address in known_self})
+
+    rulings = (config or {}).get("casebook_rulings") or {}
+    for address in sorted(known_self):
+        if not address or address == target or address in seen:
+            continue
+        seen.add(address)
+        note = ((rulings.get(address) or {}).get("note") or "").strip()
+        out.append({"address": address, "source": "config:known_self", "settled": True,
+                    "why": "config: known_self_wallets" + (f" - ruled his: {note}" if note else "")})
+
+    fixed = len(out)
+    limit = fixed + max(MAX_WATCHED - fixed, ROSTER_QUESTION_SLOTS)
 
     rows = (roster or {}).get("wallets")
     candidates = []
@@ -171,7 +196,7 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
     # `roster.evidence_strength` was written to fix, left standing here.
     from src.roster import rank_key
     for row in sorted(candidates, key=rank_key):
-        if len(out) >= MAX_WATCHED:
+        if len(out) >= limit:
             break
         if _grouped_under_another(row):
             continue
@@ -188,7 +213,7 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
                     "tier": tier,
                     "settled": tier == "CONFIRMED" or address in known_self})
 
-    return out[:MAX_WATCHED]
+    return out[:limit]
 
 
 def snapshot(address: str, *, account_value=None, last_fill_ms=None,

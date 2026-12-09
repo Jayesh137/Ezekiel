@@ -158,6 +158,14 @@ def test_alert_module_builds_no_address_url_by_hand():
 SVELTE_FILES = sorted(DASHBOARD.rglob("*.svelte"))
 JS_FILES = sorted(DASHBOARD.rglob("*.js"))
 
+# The Connected view (2026-12-09) lists every wallet tied to him on ANY chain,
+# with every explorer for each, as the operator asked: Hypurrscan cannot show a
+# Solana wallet or an Ethereum-only one. Its one link builder is the only
+# exception, and it keeps the rule's guarantees (pinned below and in
+# connected.test.js): links are built from the full address only, Hypurrscan
+# comes first for an EVM address, and a shortened address gets no link at all.
+MULTI_EXPLORER = {DASHBOARD / "lib" / "connected.js", DASHBOARD / "lib" / "connected.test.js"}
+
 
 def test_no_wallet_href_points_at_another_explorer():
     """No source file may send an ADDRESS anywhere but Hypurrscan."""
@@ -167,10 +175,20 @@ def test_no_wallet_href_points_at_another_explorer():
         r"app\.hyperliquid\.xyz/explorer/address|blockscan\.com/address|"
         r"debank\.com/profile|zapper\.[a-z]+/account)", re.I)
     for f in [*SVELTE_FILES, *JS_FILES, *(ROOT / "src").rglob("*.py")]:
+        if f in MULTI_EXPLORER:
+            continue
         for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
                 offenders.append(f"{f.relative_to(ROOT)}:{i}")
     assert not offenders, f"non-Hypurrscan wallet links: {offenders}"
+
+
+def test_the_multi_explorer_builder_keeps_the_rules_guarantees():
+    src = (DASHBOARD / "lib" / "connected.js").read_text(encoding="utf-8")
+    tests = (DASHBOARD / "lib" / "connected.test.js").read_text(encoding="utf-8")
+    assert "const out = [{ label: 'Hypurrscan'" in src, "Hypurrscan must stay first for an EVM address"
+    assert "explorerLinks('0x45d2...4029'), []" in tests, "a shortened address must get no link"
+    assert "l.url.endsWith(P160F)" in tests, "every link must carry the full address"
 
 
 def test_routes_do_not_hand_build_address_anchors():

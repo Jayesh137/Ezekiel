@@ -487,3 +487,50 @@ def test_main_walks_the_substrate_once_for_every_wallet(monkeypatch, tmp_path):
     monkeypatch.setattr(check, "save", lambda report: None)
     assert check.main() == 0
     assert walks == [{T, A, B}] and singles == []
+
+
+# --- 2026-12-09: a wallet new to his set is a payee baseline, not news --------
+
+def test_payees_seeded_reads_the_record_or_migrates_from_the_last_reading():
+    A = "0x" + "a" * 40
+    assert check.payees_seeded({"l1_seeded": [A.upper().replace("0X", "0x")]}, T) == {A}
+    assert check.payees_seeded({"l1_seen": [], "wallets": [{"address": A}]}, T) == {T, A}
+    assert check.payees_seeded({}, T) == {T}
+
+
+def test_a_newly_settled_wallet_is_a_payee_baseline_then_checked(monkeypatch, tmp_path):
+    """Three rulings on 2026-12-09 made P160F and two others settled watched
+    wallets. Checked against `l1_seen` on their first run, every address they
+    ever paid would have paged as a payee never seen before."""
+    from src import utils
+    from src import watchlist as wl
+
+    A = "0x" + "a" * 40
+    (tmp_path / "watchlist").mkdir()
+    (tmp_path / "watchlist" / "latest.json").write_text(json.dumps(
+        {"wallets": [], "l1_seen": ["0x" + "e" * 40], "l1_seeded": [T]}))
+    monkeypatch.setattr(utils, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(check, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(wl, "WATCHLIST_DIR", tmp_path / "watchlist")
+    monkeypatch.setattr(check, "WATCHLIST_DIR", tmp_path / "watchlist")
+    monkeypatch.setattr(check, "records_by_wallet", lambda ws: {w: [] for w in ws})
+    monkeypatch.setattr(check, "load_config", lambda: {"target_wallet": T, "known_self_wallets": [A]})
+    monkeypatch.setattr(check, "_roster", lambda: {})
+    monkeypatch.setattr(check, "target_world", lambda cfg: {})
+    monkeypatch.setattr(check, "sweep", lambda a, c, **kw: None)
+    monkeypatch.setattr(check, "target_account_value", lambda c: 1.0)
+    monkeypatch.setattr(check, "busy_flags", lambda hits: {})
+    monkeypatch.setattr(check, "notify_positions", lambda books, config: None)
+    monkeypatch.setattr(check, "read_wallet", lambda a, c, target_value=None, **kw: (
+        wl.snapshot(a, account_value=1.0), []))
+    checked = []
+    monkeypatch.setattr(check, "check_new_payees",
+                        lambda address, *a, **k: checked.append(address) or set())
+
+    check.main()
+    saved = json.loads((tmp_path / "watchlist" / "latest.json").read_text())
+    assert checked == [], "its first run is a baseline"
+    assert saved["l1_seeded"] == sorted({A, T})
+
+    check.main()
+    assert checked == [A], "from its second run it is checked like any wallet of his"

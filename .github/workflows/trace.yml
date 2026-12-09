@@ -126,6 +126,7 @@ jobs:
     #   tracer 21 (of its 390s budget: nothing new to trace that run)
     #   overlap 19   co-movement 16   checkout+pip 28   push 8
     #   withdrawals / solana / vaults / hyperevm probe   ~4 together
+    #   (solana moved to watch.yml on 2026-12-09)
     #
     # The tracer is the one that can swing hardest: 21s on a quiet run against
     # a 390s budget when the target has moved money to many destinations. That
@@ -163,8 +164,9 @@ jobs:
     # 75, so a run with several slow steps was cancelled with its commit
     # skipped. Runs measured 60-71 minutes while the graph step failed at its
     # cap; the steps bound the run, and this only has to outlast them
-    # (tests/test_workflow_step_independence.py pins the sum).
-    timeout-minutes: 125
+    # (tests/test_workflow_step_independence.py pins the sum). 129 since the
+    # connected-wallets view (4 min) joined on 2026-12-09.
+    timeout-minutes: 129
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -221,16 +223,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 4          # observed 2s; resolves unpaired ones on Etherscan
         run: exec python scripts/check_withdrawals.py
-      # One public-RPC call per cluster Solana address (the CCTP recipient of
-      # $22.75M of his). Solana reaches Hyperliquid through Circle too.
-      - name: Watch cluster Solana addresses
-        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
-        env:
-          BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
-          BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
-          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: exec python scripts/check_solana.py
+      # The Solana watch moved to watch.yml on 2026-12-09 (one writer of
+      # data/solana/). Do not re-add it here.
       # `check_hyperevm.py` and `check_watchlist.py` USED to run here as well.
       # They were moved out when watch.yml was split off, and removed from this
       # job on 2026-09-12 so that those two scripts have exactly ONE writer.
@@ -489,6 +483,15 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 6
         run: exec python scripts/update_casebook.py
+      # Every wallet tied to him on any chain, and how his book is hedged, for
+      # the Connected page and the phone's Linked tab (src/connected.py). The
+      # only writer of data/connected/. After the casebook, whose cases and
+      # probes it reads. Its hedge reads (public RPC, strict Hyperliquid) run
+      # under a 150s budget: lookups (8, 20)s < budget < this step < the job.
+      - name: Build the connected-wallets view
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        timeout-minutes: 4
+        run: exec python scripts/build_connected.py
       # Crosswise freshness: this job reports the close watch's feeds (watch.yml
       # reports everyone else's). A dead watch writes the same nothing as a
       # quiet target (src/feed_health.py).

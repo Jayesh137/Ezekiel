@@ -9,6 +9,8 @@ Measured over their history, new EOA payees are rare (the treasury: none in six
 new destinations; `0xf078969e…`: 10 EOAs of 181), so each one is news.
 """
 
+import pytest
+
 import scripts.check_watchlist as check
 from src import watchlist as wl
 
@@ -129,9 +131,14 @@ def test_the_first_run_seeds_history_and_alerts_nothing(monkeypatch):
     assert {OLD, FRESH, ROUTER} <= set(saved[0]["l1_seen"])
 
 
-def test_a_later_run_checks_settled_wallets_and_keeps_held_payees_unseen(monkeypatch):
+# A later run's document says the wallet's payees were already folded in:
+# `l1_seeded` since 2026-12-09, or a row in `wallets` before it. Without either
+# the wallet is new to his set and its first run is a baseline (payees_seeded).
+@pytest.mark.parametrize("folded", [{"l1_seeded": [HIS]}, {"wallets": [{"address": HIS}]}],
+                         ids=["l1_seeded", "legacy_wallet_row"])
+def test_a_later_run_checks_settled_wallets_and_keeps_held_payees_unseen(monkeypatch, folded):
     monkeypatch.setattr(check, "check_new_payees", lambda address, seen, cluster, readings, **kw: {FRESH})
-    saved = _main(monkeypatch, {"l1_seen": [OLD]}, {HIS: [rec(OLD), rec(FRESH)]})
+    saved = _main(monkeypatch, {"l1_seen": [OLD], **folded}, {HIS: [rec(OLD), rec(FRESH)]})
     assert check.main() == 0
     assert FRESH not in saved[0]["l1_seen"], "a held payee was marked seen and would never be retried"
     assert saved[0]["l1_pending"] == [FRESH]

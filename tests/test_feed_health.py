@@ -223,3 +223,15 @@ def test_bridge_destinations_are_blind_when_their_reads_fail():
     assert check({"transfers": 458, "decoded": 456, "unreadable": 2, "lookups_spent": 15}) is None
     assert check({"transfers": 3, "unreadable": 3, "lookups_spent": 3}) is None  # too few to judge
     assert check({"transfers": 458, "decoded": 458, "lookups_spent": 0}) is None
+
+
+def test_the_relay_and_solana_feeds_report_blindness():
+    """2026-12-09: two new watch feeds. ~300 deposits an hour cross into
+    Hyperliquid on Arbitrum, so a quarter hour with none read is blind."""
+    assert fh._relays({"read_ok": True, "blocks_read": 14_400, "deposits_read": 305}) is None
+    assert "0 deposits" in fh._relays({"read_ok": True, "blocks_read": 14_400, "deposits_read": 0})
+    assert "reads failing" in fh._relays({"read_ok": False, "error": "no host answered"})
+    assert fh._relays({"read_ok": True, "blocks_read": 100, "deposits_read": 0}) is None
+    assert fh._solana({"wallets": [{"read_ok": True}, {"read_ok": False}]}) is None
+    assert "every one of 2" in fh._solana({"wallets": [{"read_ok": False}, {"read_ok": False}]})
+    assert "held unread" in fh._solana({"wallets": [{"read_ok": True}], "pending": [{}] * 5})

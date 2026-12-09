@@ -27,7 +27,10 @@
   ],
   "known_self_wallets": [
     "0x1419e75330c71ce463102e6a1eb62fe80b412d5f",
-    "0xf078969e55cabf9ae3f26afeb5ec627b4430f19e"
+    "0xf078969e55cabf9ae3f26afeb5ec627b4430f19e",
+    "0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b",
+    "0x793a3e8a1f0e19719bfa39288436958bcd475dc4",
+    "0x41ba52eedc421bea6a3f59b6473edddd6caa6080"
   ],
   "hl_transfer": {
     "min_usdc_alert": 50000,
@@ -159,5 +162,24 @@
     }
   ],
   "study_wallets": [],
-  "study": {"max_wallets": 40}
+  "study": {
+    "max_wallets": 40
+  },
+  "casebook_rulings": {
+    "0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b": {
+      "verdict": "him",
+      "note": "6 two-key relays into his HL account <80s (Aug-Sep 2026, $20.4M); two-way with his Solana wallet; $131M/$107M two-way with target; paid 0x793a3e8a's gas for a shared REZ claim",
+      "at": "2026-12-09T20:08:05.888953+00:00"
+    },
+    "0x793a3e8a1f0e19719bfa39288436958bcd475dc4": {
+      "verdict": "him",
+      "note": "P160F paid its Base gas 18s before both claimed REZ (2025-05-09); gassed+funded his Aster wallet 0x734c9213 with F078; shares P160F's Binance deposit 0x373d7f33",
+      "at": "2026-12-09T20:08:06.241563+00:00"
+    },
+    "0x41ba52eedc421bea6a3f59b6473edddd6caa6080": {
+      "verdict": "him",
+      "note": "Two-way with the target ($2.5M in, $5.12M out, 300 movements); 29 deposits into P160F's Binance deposit address 0x373d7f33: two independent vectors",
+      "at": "2026-12-09T20:08:06.589077+00:00"
+    }
+  }
 }

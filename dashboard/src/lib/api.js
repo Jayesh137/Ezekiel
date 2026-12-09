@@ -924,3 +924,12 @@ export async function fetchCase(address) {
 	if (!/^0x[0-9a-f]{40}$/.test(a)) return null;
 	return fetchJSON(`data/casebook/cases/${a}.json`);
 }
+
+/**
+ * Every wallet tied to him on any chain, with evidence and links, and how his
+ * book is hedged (scripts/build_connected.py, trace.yml). Null when unreadable:
+ * the Connected page and the phone's Linked tab say so rather than look empty.
+ */
+export async function fetchConnected() {
+	return fetchJSON('data/connected/latest.json');
+}

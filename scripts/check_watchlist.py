@@ -177,6 +177,26 @@ def _previous_doc() -> dict:
         return {}
 
 
+def payees_seeded(doc: dict, target: str) -> set:
+    """Wallets whose payees are already folded into `l1_seen`.
+
+    A wallet new to his set (a ruling, a roster promotion) has a history no run
+    has folded in: checked against `l1_seen` on its first run, every address it
+    ever paid reads as a payee never seen before. Measured 2026-12-09, P160F
+    alone has paid hundreds of addresses. So its first run is a baseline, as the
+    watch's own first run is. Before `l1_seeded` was recorded, every wallet the
+    previous run read had been folded in every run, so those and the target
+    are seeded.
+    """
+    if isinstance(doc.get("l1_seeded"), list):
+        return {str(a).lower() for a in doc["l1_seeded"] if a}
+    seeded = {target} if target else set()
+    for row in doc.get("wallets") or []:
+        if isinstance(row, dict) and row.get("address"):
+            seeded.add(str(row["address"]).lower())
+    return seeded
+
+
 def check_new_payees(address: str, seen: set, cluster: set, readings, *,
                      records=None, hl_reader=None, alert=None) -> set:
     """A settled wallet's payments to addresses no cluster wallet has touched.
@@ -549,6 +569,7 @@ def main() -> int:
     payee_readings = Readings(doc.get("l1_readings") or {})
     held_payees: set = set()
     target = (config.get("target_wallet") or "").lower()
+    seeded = payees_seeded(doc, target)
     his = {target} | {(w or "").lower() for w in config.get("known_self_wallets") or []}
     his |= {w["address"] for w in wallets if w.get("settled")}
     his.discard("")
@@ -587,8 +608,12 @@ def main() -> int:
             books[address] = snap["book"]
 
         if entry.get("settled") and not seeding:
-            held_payees |= check_new_payees(address, seen_payees, his, payee_readings,
-                                            records=rows_by_wallet.get(address, []))
+            if address in seeded:
+                held_payees |= check_new_payees(address, seen_payees, his, payee_readings,
+                                                records=rows_by_wallet.get(address, []))
+            else:
+                print("[watchlist]   first reading of its payees — its history is "
+                      "recorded as seen, nothing alerted")
 
         seen = contacts(counterparties, world, wallet=address)
         hits, infra = shared_infrastructure(seen, busy_flags(seen))
@@ -642,6 +667,7 @@ def main() -> int:
         seen_payees |= counterparties_of(rows_by_wallet.get(wallet, []), wallet) - held_payees
     report = build_report(snapshots, {"changes": found_changes, "contacts": found_contacts})
     report["l1_seen"] = sorted(seen_payees)
+    report["l1_seeded"] = sorted(his)
     report["l1_pending"] = sorted(held_payees)
     report["l1_readings"] = payee_readings.own
     if seeding:
