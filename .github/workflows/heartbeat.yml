@@ -60,6 +60,7 @@ jobs:
             data/state
             config.json
             requirements.txt
+            scripts/pipeline_status.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v6
         with:
@@ -90,3 +91,15 @@ jobs:
             gh issue create --title "$title" \
               --body "Collection has stopped producing fresh data. Check the 'Collect Trading Data' workflow. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
+      # And close it when a reading is fresh again. Nothing did: #439 (opened
+      # 2026-12-08) stayed open after collection recovered, and since the step
+      # above opens an issue only when none is open, a stale one swallowed the
+      # next outage's. The phone alert comes from src/heartbeat.py itself, so
+      # only the close goes through pipeline_status (standard library only).
+      - name: Close stale-collection issue
+        if: always() && steps.freshness.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/pipeline_status.py --outcome success
+          --title "[pipeline] data collection is stale"
