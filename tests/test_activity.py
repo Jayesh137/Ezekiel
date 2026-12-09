@@ -198,3 +198,81 @@ def test_an_rpc_eoa_reads_its_nonce_and_a_failure_is_none():
 
 def test_measurable_chains_include_the_rpc_only_ones():
     assert "monad" in act.MEASURABLE_CHAINS and "arbitrum" in act.MEASURABLE_CHAINS
+
+
+# --- Blockscout gated (2026-12-08) -------------------------------------------------
+# arbitrum.blockscout.com, base.blockscout.com and polygon.blockscout.com answer
+# 403 behind Cloudflare to every client (measured with three user agents), and
+# api.blockscout.com asks for a key (402). Every reading on those chains had
+# failed since 2026-10-06, so a new payee of his on Arbitrum was held as
+# "unmeasured" for ever and could never alert.
+
+
+class _Gate:
+    def __init__(self, status):
+        self.status_code = status
+
+    def json(self):
+        return {}
+
+
+def test_a_gated_blockscout_host_falls_back_to_the_chains_public_rpc():
+    asked = []
+
+    def post(url, json=None, timeout=None):
+        asked.append(url)
+        return _Resp(200, [{"id": 1, "result": "0x"}, {"id": 2, "result": "0x2af"}])
+
+    got = act.fetch_activity("0xAAA", "arbitrum", get=lambda *a, **k: _Gate(403), post=post)
+    assert got == {"is_contract": False, "txs": 687, "token_transfers": 0, "name": None,
+                   "source": "rpc"}
+    assert asked and "arbitrum" in asked[0]
+
+
+def test_a_transient_blockscout_failure_is_not_replaced_by_a_thinner_reading():
+    def post(url, json=None, timeout=None):
+        raise AssertionError("an RPC reading replaced a 503")
+    assert act.fetch_activity("0xAAA", "arbitrum", get=lambda *a, **k: _Gate(503), post=post) is None
+
+
+def test_every_gated_chain_has_a_fallback():
+    for chain in ("arbitrum", "base", "polygon"):
+        assert chain in act.RPC_FALLBACK
+
+
+def test_a_contracts_nonce_says_nothing_about_how_busy_it_is():
+    # SocketGateway over RPC: code, nonce 1. Read as "quiet" it would become a
+    # private deposit address shared by everyone who ever bridged.
+    router = {"is_contract": True, "txs": 1, "token_transfers": 0, "source": "rpc"}
+    assert act.is_busy(router) is None
+    assert act.is_busy({**router, "is_contract": False}) is False
+    assert act.is_busy({**router, "is_contract": False, "txs": 25_000}) is True
+    # A Blockscout reading of a contract counts every transaction: a real answer.
+    assert act.is_busy({"is_contract": True, "txs": 3, "token_transfers": 0}) is False
+
+
+def test_a_re_reading_never_lowers_what_was_counted(tmp_path):
+    from datetime import UTC, datetime, timedelta
+    path = tmp_path / "a.json"
+    stale = (datetime.now(UTC) - timedelta(days=act.REFRESH_DAYS + 1)).isoformat()
+    key = act.ActivityCache.key("0xAAA", "arbitrum")
+    path.write_text(json.dumps({key: {"is_contract": False, "txs": 40, "token_transfers": 600_000,
+                                      "name": "Hot Wallet", "checked_at": stale}}))
+    cache = act.ActivityCache(path, fetcher=lambda a, c: {"is_contract": False, "txs": 41,
+                                                          "token_transfers": 0, "name": None,
+                                                          "source": "rpc"},
+                              sleep=lambda s: None)
+    got = cache.get("0xAAA", "arbitrum")
+    assert act.is_busy(got) is True, "an exchange wallet turned quiet on a nonce-only re-read"
+    assert got["txs"] == 41 and got["token_transfers"] == 600_000 and got["name"] == "Hot Wallet"
+    assert got["checked_at"] != stale
+
+
+def test_the_cache_counts_readings_it_could_not_take(tmp_path):
+    from src.chain.activity import ActivityCache
+    answers = iter([None, {"txs": 5, "token_transfers": 0}, None])
+    cache = ActivityCache(tmp_path / "a.json", fetcher=lambda a, c: next(answers),
+                          max_lookups=10, sleep=lambda s: None)
+    for i in range(3):
+        cache.get(f"0x{i:040x}", "arbitrum")
+    assert (cache.lookups, cache.failed) == (3, 2)

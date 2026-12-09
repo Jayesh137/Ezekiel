@@ -38,7 +38,7 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/keep_schedule.py --gate scan.yml
+        run: exec python scripts/keep_schedule.py --gate scan.yml
 
   scan:
     runs-on: ubuntu-latest
@@ -54,7 +54,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-    timeout-minutes: 45          # steps sum past 40; the checkpoint may now take up to 4
+    timeout-minutes: 50          # step caps sum to 44, + checkout/pip/push (2026-12-09)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -71,15 +71,15 @@ jobs:
         timeout-minutes: 5
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/discovery_artifacts.py restore
+        run: exec python scripts/discovery_artifacts.py restore
       - name: Discover public market participants
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.discovery_state.conclusion == 'success' }}
         timeout-minutes: 3
-        run: python scripts/collect_market_discovery.py --once --max-markets 12
+        run: exec python scripts/collect_market_discovery.py --once --max-markets 12
       - name: Join funding routes and historical authority
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.discovery_state.conclusion == 'success' }}
         timeout-minutes: 3
-        run: python scripts/index_discovery_routes.py --resolve-sources
+        run: exec python scripts/index_discovery_routes.py --resolve-sources
       # Fresh accounts from the leaderboard's own window volumes, before the
       # sweep, so the newest large accounts become priority targets. The
       # top-500-by-size sweep cannot see a migrated wallet until it has grown.
@@ -90,7 +90,7 @@ jobs:
           BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_newborn.py
+        run: exec python scripts/check_newborn.py
       # Human-chosen names (leaderboard display names, vault names) searched
       # for the target's naming family. A hit is a reason to look, not a finding.
       - name: Search human-chosen names
@@ -100,8 +100,8 @@ jobs:
           BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_names.py
-      - run: python src/scanner.py
+        run: exec python scripts/check_names.py
+      - run: exec python src/scanner.py
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.discovery_state.conclusion == 'success' }}
         timeout-minutes: 22
         env:
@@ -112,11 +112,11 @@ jobs:
       - name: Rank successor investigations from observed history
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.discovery_state.conclusion == 'success' }}
         timeout-minutes: 3
-        run: python scripts/check_successor_hypotheses.py
+        run: exec python scripts/check_successor_hypotheses.py
       - name: Publish discovery quality and coverage
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 2
-        run: python scripts/evaluate_discovery.py --quality-only
+        run: exec python scripts/evaluate_discovery.py --quality-only
       - name: Prepare discovery checkpoint
         id: discovery_snapshot
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.discovery_state.conclusion == 'success' }}
@@ -125,7 +125,7 @@ jobs:
         # snapshot_within_budget, at most 8 rounds) instead of failing the run
         # and freezing discovery, as it did from 2026-10-03.
         timeout-minutes: 4
-        run: python scripts/discovery_artifacts.py snapshot --kind state
+        run: exec python scripts/discovery_artifacts.py snapshot --kind state
       - uses: actions/upload-artifact@v6
         id: checkpoint_upload
         if: ${{ !cancelled() && steps.discovery_snapshot.conclusion == 'success' && steps.discovery_snapshot.outputs.artifact_path != '' }}
@@ -141,7 +141,7 @@ jobs:
         timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/discovery_artifacts.py cleanup --artifact-id '${{ steps.checkpoint_upload.outputs.artifact-id }}'
+        run: exec python scripts/discovery_artifacts.py cleanup --artifact-id '${{ steps.checkpoint_upload.outputs.artifact-id }}'
       # ALWAYS: a step that failed costs its own reading, not the whole run's.
       # Every writer rewrites its own file whole, so a file not updated this
       # run keeps the previous value. (Job CANCELLATION still skips this — only

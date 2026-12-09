@@ -37,6 +37,8 @@ The decoded hook names an instructed recipient; credit confirmation needs a
 forwarding event or HyperCore ledger observation. Historical indexing can lag.
 """
 
+import bisect
+
 MESSAGE_TRANSMITTER_V2 = "0x81d40f21f12a8f0e3252bccb954d722d4c464b64"
 TOPIC_MESSAGE_RECEIVED = "0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c"
 TOPIC_MESSAGE_SENT = "0x8c5261668696ce22758910d05bab8f186d6eb247ceac2af2e82c7dc17669b036"
@@ -207,8 +209,38 @@ def system_sends(ledger_rows) -> list[dict]:
     return out
 
 
-def resolve_withdrawer(row: dict, sends, *, readable: bool = True) -> tuple:
-    """Who withdrew: the message sender, unless the forwarder burned it. Pure."""
+# The send behind a forwarder burn lands beside it. Measured 2026-12-08 over 4,850
+# burns against the USDC system ledger: 1,514 same-amount pairs fell in [-1 s, +1 s]
+# of the burn (median 0.79 s) and every second-wide bucket beyond +/-2 s held one or
+# two, the background of other people's same-amount sends. A burn whose HyperEVM
+# time is known is paired only inside this window (send at most 5 s before the burn,
+# at most 2 s after it for clock skew); one without a time keeps the amount match.
+PAIR_BEFORE_MS = 5_000
+PAIR_AFTER_MS = 2_000
+
+
+def burn_ts(row: dict) -> int | None:
+    try:
+        ts = row.get("hyperevm_ts_ms")
+        return int(ts) if ts is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def time_index(sends) -> tuple[list, list]:
+    ordered = sorted((s for s in sends or [] if s.get("ts_ms") is not None),
+                     key=lambda s: int(s["ts_ms"]))
+    return [int(s["ts_ms"]) for s in ordered], ordered
+
+
+def resolve_withdrawer(row: dict, sends, *, readable: bool = True, _index=None) -> tuple:
+    """Who withdrew: the message sender, unless the forwarder burned it. Pure.
+
+    A forwarder burn is paired with the system-ledger send of the same amount;
+    when the row carries its HyperEVM time (`hyperevm_ts_ms`) only a send inside
+    the measured window beside it counts. `_index` is apply_withdrawers' sorted
+    view of `sends`, so a large batch costs a bisect per row.
+    """
     if row.get("direction") != "out" or (row.get("message_sender") or "").lower() != FORWARDER:
         return row.get("hl_account"), "message_sender"
     if not readable:
@@ -217,7 +249,14 @@ def resolve_withdrawer(row: dict, sends, *, readable: bool = True) -> tuple:
         amount = float(row.get("amount_usd"))
     except (TypeError, ValueError):
         return None, "unresolved"
-    users = {s["user"] for s in sends or []
+    burn = burn_ts(row)
+    candidates = sends or []
+    if burn is not None:
+        times, ordered = _index if _index is not None else time_index(sends)
+        lo = bisect.bisect_left(times, burn - PAIR_BEFORE_MS)
+        hi = bisect.bisect_right(times, burn + PAIR_AFTER_MS)
+        candidates = ordered[lo:hi]
+    users = {s["user"] for s in candidates
              if abs(float(s["amount"]) - amount) <= AMOUNT_MATCH_USD}
     if len(users) == 1:
         return next(iter(users)), "system_ledger"
@@ -229,9 +268,10 @@ def resolve_withdrawer(row: dict, sends, *, readable: bool = True) -> tuple:
 
 def apply_withdrawers(rows, sends, *, readable: bool) -> list[dict]:
     """Rows with `hl_account` resolved for every forwarder-burned withdrawal. Pure."""
+    index = time_index(sends)
     out = []
     for row in rows or []:
-        account, basis = resolve_withdrawer(row, sends, readable=readable)
+        account, basis = resolve_withdrawer(row, sends, readable=readable, _index=index)
         out.append({**row, "hl_account": account, "hl_account_basis": basis})
     return out
 
@@ -276,7 +316,8 @@ def classify(row: dict, his_evm: set, his_raw: set, cluster_accounts: set) -> st
         return KIND_FUNDED_OUTSIDE
     if row.get("direction") == "out" and theirs_is_his and not account_is_his:
         return KIND_OUTSIDE_PAID_HIM
-    if row.get("direction") == "out" and account_is_his and not theirs_is_his             and (row.get("counterparty") or row.get("counterparty_raw")):
+    if (row.get("direction") == "out" and account_is_his and not theirs_is_his
+            and (row.get("counterparty") or row.get("counterparty_raw"))):
         return KIND_HIS_ACCOUNT_WITHDREW_OUTSIDE
     return None
 

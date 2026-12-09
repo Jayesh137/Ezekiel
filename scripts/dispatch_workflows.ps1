@@ -124,7 +124,7 @@ $Schedule = @(
 # script never dispatches. Any of them running means a dispatch into that
 # group would queue rather than start.
 $DataCommitWorkflows = @("collect.yml", "trace.yml", "scan.yml", "analyze.yml",
-                         "backfill.yml", "substrate-backfill.yml")
+                         "backfill.yml", "substrate-backfill.yml", "prune.yml")
 
 $LogDir = Join-Path $env:LOCALAPPDATA "Ezekiel"
 if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir | Out-Null }

@@ -178,3 +178,48 @@ def test_repricing_stays_gated_on_the_quarantine_that_protects_it():
     assert "steps.quarantine.conclusion == 'success'" in body, (
         "Reprice stored transfers must not run after a failed quarantine: it "
         "prices by symbol and would book counterfeit tokens as real money")
+
+
+def test_a_capped_python_step_execs_so_its_timeout_reaches_python():
+    """2026-12-08: a step `timeout-minutes` signals the shell the runner
+    started, and a bare `run: python x.py` leaves python as that shell's
+    child. The graph step was cancelled at its cap while its python kept
+    the runner's memory, and the steps after it ran beside it. `exec`
+    makes python the step's own process, so the cap reaches it."""
+    bare = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for name, body in _steps(path.name):
+            # A job's last step runs on into the next job's keys; stop there.
+            body = re.split(r"^ {0,3}\S", body, maxsplit=1, flags=re.MULTILINE)[0]
+            if not re.search(r"^\s*timeout-minutes:", body, re.MULTILINE):
+                continue
+            if re.search(r"^\s*(?:-\s*)?run:\s*python3?\s", body, re.MULTILINE):
+                bare.append(f"{path.name}: {name}")
+    assert not bare, f"capped steps whose python is a child of the shell: {bare}"
+
+
+# Checkout of this repository, pip, and a push that may rebase and retry are
+# uncapped and take minutes between them (checkout alone measured 101 s on
+# 2026-12-09).
+UNCAPPED_STEP_MINUTES = 5
+
+
+def test_every_job_ceiling_covers_the_steps_it_holds():
+    """A JOB timeout cancels the run and skips its commit, so every reading is
+    lost; a STEP cap loses one step (2026-10-27). Found 2026-12-09: trace's caps
+    summed to 116 minutes under a 75-minute ceiling, the watch's to 40 under 39,
+    the scan's to 44 under 45 and the tape's to 34 under 34."""
+    short = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        jobs = re.split(r"^  (?=[A-Za-z][\w-]*:\s*$)", text.split("\njobs:", 1)[-1], flags=re.M)
+        for job in jobs:
+            ceiling = re.search(r"^    timeout-minutes:\s*(\d+)", job, re.M)
+            caps = [int(m) for m in re.findall(r"^        timeout-minutes:\s*(\d+)", job, re.M)]
+            if not ceiling or not caps:
+                continue
+            need = sum(caps) + UNCAPPED_STEP_MINUTES
+            if int(ceiling.group(1)) < need:
+                name = job.split(":", 1)[0].strip()
+                short.append(f"{path.name}:{name} ceiling {ceiling.group(1)} < {need}")
+    assert not short, f"job ceilings below the steps they hold: {short}"

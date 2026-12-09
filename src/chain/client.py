@@ -55,6 +55,14 @@ EMPTY_MESSAGES = ("no transactions found", "no records found")
 # never read as an absence of money.
 PLAN_REFUSAL_MARKER = "free api access is not supported for this chain"
 
+# The keyless reader's equivalent: a public Blockscout host that refuses access
+# outright (401/402/403). base.blockscout.com has answered 403 behind
+# Cloudflare to every client since about 2026-10-06 (measured 2026-12-08 with
+# three user agents). Like a plan refusal it is settled once per run and
+# reported in `unsupported_sources`, never retried wallet by wallet - and like
+# one it is re-asked on the next run, so access that returns is noticed.
+READER_GATE_MARKER = "public reader refused access"
+
 
 def unsupported_for_plan(error: str | None) -> bool:
     """Whether this error means the chain is off our API plan entirely.
@@ -63,7 +71,8 @@ def unsupported_for_plan(error: str | None) -> bool:
     limit, a bad key or an exhausted budget are all retryable and must return
     False — only the plan refusal is forever.
     """
-    return PLAN_REFUSAL_MARKER in str(error or "").lower()
+    text = str(error or "").lower()
+    return PLAN_REFUSAL_MARKER in text or READER_GATE_MARKER in text
 
 
 def _rows_or_error(payload: dict) -> tuple[list[dict], str | None]:

@@ -70,12 +70,12 @@ def _count_substrate_reads(monkeypatch, tmp_path, swept):
     # a CONSTANT number of passes and is not what this test measures.
     monkeypatch.setattr(lk, "swept_wallets", lambda cfg: set(swept))
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": None, "out_addrs": {"0xdeposit"}})
+                        lambda t, records=None: {"first_funder": None, "out_addrs": {"0xdeposit"}})
     monkeypatch.setattr(lk, "load_first_funders", dict)
     monkeypatch.setattr(lk, "high_fanin_addresses", lambda threshold=25: set())
     monkeypatch.setattr(lk, "activity_exclusions",
                         lambda addrs, chains, cache: (set(), []))
-    monkeypatch.setattr(lk, "outbound_chains", lambda t: ["arbitrum"])
+    monkeypatch.setattr(lk, "outbound_chains", lambda t, records=None: ["arbitrum"])
     monkeypatch.setattr(lk, "activity_cache",
                         lambda max_lookups=0, seconds=0: {})
     monkeypatch.setattr(labels, "load_registry", lambda path: {})
@@ -183,3 +183,41 @@ def test_high_fanin_remembers_at_most_threshold_senders(monkeypatch, tmp_path):
     collect.clear_record_cache()
     assert lk.high_fanin_addresses(threshold=25) == {"0xhot"}
     assert lk.high_fanin_addresses(threshold=3) == {"0xhot", "0xquiet"}
+
+
+def test_the_whole_linkage_phase_is_one_walk(monkeypatch, tmp_path):
+    """2026-12-08: the phase made FOUR walks (the target's rows twice, fan-in,
+    destinations) and took 520 s of a 20-minute step over 17.8M records. With
+    the real profile and chain helpers - nothing stubbed but the network - each
+    substrate file is read exactly once and records_for is never asked."""
+    import src.chain.collect as collect
+    import src.chain.labels as labels
+    import src.linkage as lk
+
+    root = tmp_path / "transfers"
+    files = _write_substrate(root)
+    monkeypatch.setattr(collect, "TRANSFERS_DIR", root)
+    monkeypatch.setattr(collect, "_FILE_CACHE", {})
+    reads = []
+    real_load = collect._load_cached
+    monkeypatch.setattr(collect, "_load_cached",
+                        lambda path: (reads.append(str(path)), real_load(path))[1])
+
+    def no_walk(*a, **k):
+        raise AssertionError("records_for walked the substrate again")
+    monkeypatch.setattr(collect, "records_for", no_walk)
+    swept = [f"0x{i:040x}" for i in range(1, 5)]
+    monkeypatch.setattr(lk, "swept_wallets", lambda cfg: set(swept) | {"0xtarget"})
+    monkeypatch.setattr(lk, "get_first_funder", lambda w: None)
+    monkeypatch.setattr(lk, "load_first_funders", dict)
+    monkeypatch.setattr(lk, "load_config", lambda: config)
+    monkeypatch.setattr(lk, "activity_exclusions", lambda addrs, chains, cache: (set(), []))
+    monkeypatch.setattr(lk, "activity_cache", lambda max_lookups=0, seconds=0: {})
+    monkeypatch.setattr(labels, "load_registry", lambda path: {})
+    monkeypatch.setattr(labels, "service_addresses", lambda registry, categories=None: set())
+    config = {"excluded_addresses": [], "known_self_wallets": [],
+              "known_service_addresses": [], "hl_bridge_contract": "0xbridge",
+              "target_wallet": "0xtarget"}
+    lk.substrate_linkage("0xtarget", swept, config=config)
+    assert sorted(reads) == sorted(set(reads)) and len(reads) == files, \
+        f"{len(reads)} file reads over a {files}-file substrate"

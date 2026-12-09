@@ -140,3 +140,186 @@ def test_an_unattributed_withdrawal_alerts_high_not_critical(monkeypatch):
            "hl_account_basis": "unresolved"}
     assert alerts.alert_circle_flow(cf.KIND_UNATTRIBUTED_PAID_HIM, row, None)
     assert alerts._severity_of(captured[0]) == "HIGH" and "Nobody Can Attribute" in captured[0]
+
+
+# --- a burn is paired with the send that made it, in time (2026-12-08) ---------------
+# The withdrawer was matched on AMOUNT alone against 36 h of system sends. Measured
+# over 4,850 forwarder burns on 2026-12-08: the send behind a burn lands within one
+# second of it (1,514 pairs in [-1 s, +1 s], median 0.79 s), while a same-amount
+# send by someone else hours away was a "unique" match often enough to matter, and
+# a week of backlog read at once (the SQD catch-up) would have been judged against
+# a ledger covering only its last day and a half.
+
+BURN_MS = 1_796_700_000_000
+
+
+def _timed_burn():
+    return {**cf.decode_sent(_as_sent(_received())), "hyperevm_ts_ms": BURN_MS}
+
+
+def test_a_timed_burn_is_paired_only_with_a_send_beside_it():
+    far = [{"user": OUT, "amount": 6_000_000.0, "ts_ms": BURN_MS - 10 * 3_600_000, "hash": "far"}]
+    assert cf.resolve_withdrawer(_timed_burn(), far) == (None, "unresolved"), \
+        "a same-amount send ten hours away was taken for the withdrawer"
+    near = far + [{"user": T, "amount": 6_000_000.0, "ts_ms": BURN_MS - 700, "hash": "near"}]
+    assert cf.resolve_withdrawer(_timed_burn(), near) == (T, "system_ledger")
+
+
+def test_the_pairing_window_is_the_measured_one():
+    def at(offset_ms):
+        return [{"user": T, "amount": 6_000_000.0, "ts_ms": BURN_MS - offset_ms, "hash": "x"}]
+    assert cf.resolve_withdrawer(_timed_burn(), at(5_000))[0] == T       # send 5 s before
+    assert cf.resolve_withdrawer(_timed_burn(), at(-2_000))[0] == T      # clock skew 2 s
+    assert cf.resolve_withdrawer(_timed_burn(), at(6_000))[0] is None
+    assert cf.resolve_withdrawer(_timed_burn(), at(-3_000))[0] is None
+
+
+def test_apply_withdrawers_pairs_a_large_batch_by_time():
+    sends = [{"user": "0x" + f"{i:040x}", "amount": 100.0, "ts_ms": BURN_MS + i * 60_000, "hash": str(i)}
+             for i in range(5_000)]
+    rows = [{**_timed_burn(), "amount_usd": 100.0, "hyperevm_ts_ms": BURN_MS + i * 60_000 + 400}
+            for i in range(0, 5_000, 7)]
+    out = cf.apply_withdrawers(rows, sends, readable=True)
+    assert all(r["hl_account"] == "0x" + f"{(r['hyperevm_ts_ms'] - BURN_MS) // 60_000:040x}" for r in out)
+
+
+def test_the_system_ledger_is_read_from_the_oldest_recent_burn_to_the_present(monkeypatch):
+    # Until 2026-12-08 the read began 36 h back and stopped after 8 pages: 36 h of
+    # the system ledger is ~41,000 rows (1,140 an hour, measured), so it covered
+    # 36 h -> 22 h ago and never reached the burns it was judging - all 9 stored
+    # "unattributed withdrawal paid his address" findings were his own sends.
+    import scripts.check_circle_flows as script
+    asked = []
+    monkeypatch.setattr(script, "system_sends_since",
+                        lambda hours, **kw: asked.append((hours, kw)) or ([], True))
+    now = BURN_MS + 20 * 60_000
+    script.resolve_forwarded([_timed_burn()], [], now_ms=now)
+    hours, kw = asked[-1]
+    assert 20 / 60 <= hours <= 21 / 60, hours
+    assert kw["to_present"] is True and kw["pages"] >= 2
+
+
+def _own_env(monkeypatch, own, system=None, own_ok=True):
+    import scripts.check_circle_flows as script
+    calls = {"system": 0, "own": 0, "at": 0}
+
+    def system_since(hours, **kw):
+        calls["system"] += 1
+        return [], True
+
+    def own_since(accounts, start_ms, **kw):
+        calls["own"] += 1
+        return (own, True) if own_ok else ([], False)
+
+    def at(start_ms, **kw):
+        calls["at"] += 1
+        return system or [], True
+    monkeypatch.setattr(script, "system_sends_since", system_since)
+    monkeypatch.setattr(script, "own_sends_since", own_since)
+    monkeypatch.setattr(script, "system_sends_at", at)
+    return script, calls
+
+
+WEEK = 7 * 86_400_000
+
+
+def _pays_him(r):
+    return (r.get("counterparty") or "").lower() == T
+
+
+def test_an_old_burn_paying_him_is_settled_by_his_own_ledger(monkeypatch):
+    own = [{"user": T, "amount": 6_000_000.0, "ts_ms": BURN_MS - 400, "hash": "h"}]
+    script, calls = _own_env(monkeypatch, own)
+    judged, held = script.resolve_forwarded([_timed_burn()], [], now_ms=BURN_MS + WEEK,
+                                            his_accounts={T}, pays_him=_pays_him)
+    assert held == [] and judged[0]["hl_account"] == T and judged[0]["hl_account_basis"] == "own_ledger"
+    assert calls == {"system": 0, "own": 1, "at": 0}, "a week of the system ledger was read"
+    assert cf.classify(judged[0], {T}, set(), {T}) is None, "his own round trip raised a finding"
+
+
+def test_an_old_burn_his_account_made_to_an_outsider_is_found(monkeypatch):
+    own = [{"user": T, "amount": 6_000_000.0, "ts_ms": BURN_MS - 400, "hash": "h"}]
+    script, _ = _own_env(monkeypatch, own)
+    row = {**_timed_burn(), "counterparty": OUT, "mint_recipient": OUT}
+    judged, _ = script.resolve_forwarded([row], [], now_ms=BURN_MS + WEEK,
+                                         his_accounts={T}, pays_him=_pays_him)
+    assert cf.classify(judged[0], {T}, set(), {T}) == cf.KIND_HIS_ACCOUNT_WITHDREW_OUTSIDE
+
+
+def test_an_old_strangers_burn_is_judged_without_reading_anything_more(monkeypatch):
+    script, calls = _own_env(monkeypatch, [])
+    row = {**_timed_burn(), "counterparty": OUT, "mint_recipient": OUT}
+    judged, held = script.resolve_forwarded([row], [], now_ms=BURN_MS + WEEK,
+                                            his_accounts={T}, pays_him=_pays_him)
+    assert held == [] and judged[0]["hl_account"] is None
+    assert cf.classify(judged[0], {T}, set(), {T}) is None
+    assert calls["at"] == 0
+
+
+def test_an_old_burn_paying_him_that_he_did_not_send_is_named_from_the_ledger_at_its_time(monkeypatch):
+    system = [{"user": OUT, "amount": 6_000_000.0, "ts_ms": BURN_MS - 300, "hash": "x"}]
+    script, calls = _own_env(monkeypatch, [], system=system)
+    judged, held = script.resolve_forwarded([_timed_burn()], [], now_ms=BURN_MS + WEEK,
+                                            his_accounts={T}, pays_him=_pays_him)
+    assert calls["at"] == 1 and judged[0]["hl_account"] == OUT
+    assert cf.classify(judged[0], {T}, set(), {T}) == cf.KIND_OUTSIDE_PAID_HIM
+
+
+def test_his_ledgers_unreadable_holds_the_old_burns(monkeypatch):
+    script, _ = _own_env(monkeypatch, [], own_ok=False)
+    judged, held = script.resolve_forwarded([_timed_burn()], [], now_ms=BURN_MS + WEEK,
+                                            his_accounts={T}, pays_him=_pays_him)
+    assert len(held) == 1 and all(r.get("message_sender") != cf.FORWARDER for r in judged)
+
+
+def test_targeted_reads_are_budgeted_and_the_rest_wait(monkeypatch):
+    script, calls = _own_env(monkeypatch, [])
+    monkeypatch.setattr(script, "TARGETED_READS_PER_RUN", 2)
+    rows = [{**_timed_burn(), "tx_hash": f"0x{i}", "hyperevm_ts_ms": BURN_MS + i} for i in range(5)]
+    judged, held = script.resolve_forwarded(rows, [], now_ms=BURN_MS + WEEK,
+                                            his_accounts={T}, pays_him=_pays_him)
+    assert calls["at"] == 2 and len(held) == 3
+
+
+def test_the_ledger_at_a_time_covers_the_window_or_says_it_did_not():
+    import scripts.check_circle_flows as script
+
+    def send(ts):
+        return {"time": ts, "delta": {"type": "send", "user": OUT, "destination": cf.SYSTEM_USDC,
+                                      "amount": "1"}}
+    short = [send(BURN_MS)]
+    assert script.system_sends_at(BURN_MS - 6_000, until_ms=BURN_MS + 2_000, post=lambda b: short)[1]
+    full_early = [send(BURN_MS - 6_000 + i) for i in range(2_000)]
+    assert not script.system_sends_at(BURN_MS - 6_000, until_ms=BURN_MS + 2_000,
+                                      post=lambda b: full_early)[1]
+
+
+def test_a_ledger_cut_off_by_the_page_cap_is_not_complete():
+    import scripts.check_circle_flows as script
+    full = [{"time": i, "delta": {"type": "send", "user": OUT, "destination": cf.SYSTEM_USDC,
+                                  "amount": "1"}} for i in range(2_000)]
+    sends, readable = script.system_sends_since(hours=1, post=lambda body: full, pages=2, to_present=True)
+    assert readable is False, "a ledger truncated at the page cap read as the whole ledger"
+    # Boundary attribution reads forward from an old mint and needs only the start.
+    sends, readable = script.system_sends_since(hours=1, post=lambda body: full, pages=2)
+    assert readable is True and len(sends) == 4_000
+
+
+def test_resolve_forwarded_asks_for_a_ledger_that_reaches_the_present(monkeypatch):
+    import scripts.check_circle_flows as script
+    asked = []
+    monkeypatch.setattr(script, "system_sends_since",
+                        lambda hours, **kw: asked.append({**kw, "hours": hours}) or ([], True))
+    script.resolve_forwarded([cf.decode_sent(_as_sent(_received()))], [])
+    kw = asked[-1]
+    assert kw["to_present"] is True
+    assert kw["pages"] * 2000 >= 1.5 * kw["hours"] * script.LEDGER_ROWS_PER_HOUR,         "the pages allowed cannot hold the hours asked for"
+
+
+def test_the_walks_stamp_each_row_with_its_hyperevm_time():
+    import scripts.check_circle_flows as script
+    log = {**_as_sent(_received()), "timeStamp": hex(BURN_MS // 1000)}
+    assert script.decode_timed(log)["hyperevm_ts_ms"] == BURN_MS
+    assert script.decode_timed({**log, "timeStamp": None, "blockTimestamp": BURN_MS // 1000}
+                               )["hyperevm_ts_ms"] == BURN_MS
+    assert "hyperevm_ts_ms" not in script.decode_timed({**log, "timeStamp": None})

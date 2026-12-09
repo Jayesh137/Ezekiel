@@ -163,3 +163,25 @@ def test_inferred_and_bridge_edges_carry_no_value_here():
     a = "0x" + "d" * 40
     edge = {**_edge(a, T, usd=1_000_000.0), "inferred": True}
     assert tg.value_ranked_unmeasured([edge], set(), {}, cache=_EmptyCache(), skip={T}) == []
+
+
+def test_verify_fan_services_reports_what_it_could_not_measure(monkeypatch, tmp_path):
+    """2026-12-08: every reading refused and the graph's health silent. The
+    counts it records are what feed health judges the reader on."""
+    from src.chain.activity import ActivityCache
+
+    senders = _wallets(60, "5")
+    edges = [_edge(s, HUB) for s in senders] + [_edge(T, HUB, usd=1.0)]
+    monkeypatch.setattr(tg, "persons_on_record", set)
+    monkeypatch.setattr(tg, "busy_on_record", dict)
+    monkeypatch.setattr(tg, "load_config",
+                        lambda: {"chains": [{"name": "arbitrum", "chain_id": 42161,
+                                             "native": "ETH", "enabled": True, "priority": 0}]})
+    cache = ActivityCache(tmp_path / "a.json", fetcher=lambda a, c: None,
+                          max_lookups=50, sleep=lambda s: None)
+    stats: dict = {}
+    busy, _persons = tg.verify_fan_services(
+        edges, set(), {"service_fanout": 25, "service_fanin": 25}, cache=cache,
+        skip={T}, stats=stats)
+    assert stats["lookups"] >= 1 and stats["failed"] == stats["lookups"]
+    assert stats["measured"] == 0 and stats["unmeasured"] >= 1

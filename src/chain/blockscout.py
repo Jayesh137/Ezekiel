@@ -7,14 +7,24 @@ from datetime import datetime
 import requests
 
 from src.chain.bridges import HOSTS
+from src.chain.client import READER_GATE_MARKER
 from src.chain.pagination import WalkResult, default_row_key
 
 PATHS = {"erc20": "token-transfers", "native": "transactions", "internal": "internal-transactions"}
 
 
+GATED_STATUSES = (401, 402, 403)
+
+
+class ReaderRefused(RuntimeError):
+    """The host refuses access outright: a coverage gap, never a failed read."""
+
+
 def _get(url, params):
     time.sleep(.35)
     response = requests.get(url, params=params, timeout=(10, 20))
+    if response.status_code in GATED_STATUSES:
+        raise ReaderRefused(f"{READER_GATE_MARKER} (http {response.status_code})")
     response.raise_for_status()
     return response.json()
 

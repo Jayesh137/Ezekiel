@@ -3182,3 +3182,133 @@ the sweeps shortens them instead of failing the run.
 **Rule.** A step whose GOOD runs use 85% of its cap is already failing; it
 just has not had a bad day yet. Read the successful runs' durations, not only
 the failures.
+
+## 2026-12-08 — trace failing for two weeks: a walk that swept services, and three blind readers
+
+Issue #366 ("trace workflow failing") opened 2026-11-25 and collected 48
+comments. From 12-03 every trace run that did work failed. The only runs
+marked green were cron runs that the gate skipped. Every failure sampled
+(four, 12-03 to 12-08) was the same step, **Rebuild transfer graph**, at its
+20-minute cap. Issue #439
+("data collection is stale") opened the same morning for a different reason.
+Five causes, each measured.
+
+**1. The walk swept services, and the substrate tripled.** The graph step's
+own log, run by run:
+
+| run (date) | edges loaded | expansion | linkage | peak RSS |
+|---|---|---|---|---|
+| 44943728335 (11-21) | 11.23M | 246 s | 276 s | 8,672 MB |
+| 46545035430 (12-01) | 14.85M | 296 s | 465 s | 10,953 MB |
+| 48013582995 (12-08) | 16.69M | 403 s | 520 s | 13,052 MB |
+
+On 12-08 the substrate held 17.84M records, against 6.23M on 2026-11-13.
+8.86M of them were held only because a definitive service had been swept:
+measured busy or carrying bytecode, and touching nothing of his.
+6.28M of those came from one bot, `0xf70da978…`. On 11-21 and 12-01 it was
+itself a frontier lookup ("lookup 3/40 … depth 2").
+
+Measured-busy addresses and cached contracts joined the walk's services only
+AFTER the walk had run, so the walk swept them and the refresh slice re-swept
+them. The frontier was also rebuilt from every child of every explored wallet,
+services included: 6,774,851 queued entries were ranked on 12-08 to keep
+2,000.
+
+Fixes:
+- `transfer_graph.walk_services` (known ∪ busy on record ∪ cached contracts,
+  minus his cluster) is handed to the walk.
+- `_ledger_children` skips a service parent.
+- The refresh slice skips every definitive service, including one with no
+  edge left.
+- `scripts/prune_substrate.py` (`src/chain/prune.py`, `prune.yml`, daily,
+  `data-commit` group) removes what was already stored. A record goes only if
+  every swept side is a definitive service, no side is his (config, watched,
+  sentinels, perimeter, roster leads), and no other side is anchored by a
+  record kept on its own merits. The anchoring is what keeps deposit
+  inference whole: a forward into a hot wallet is kept when the deposit
+  address appears anywhere else.
+- Only sealed `.jsonl.gz` days are rewritten. One unreadable file stops the
+  whole prune before anything is written. The manifest
+  (`data/state/substrate_prune.json`) names the commit the records can be
+  recovered from.
+- Dry run on production: 8,858,107 of 17,840,558 records (50%) pruned;
+  3,128,949 service records kept for an anchored side.
+- Review before shipping (2026-12-09) found two holes in the protected set.
+  `watch_wallets` entries are `{"address", "why"}` dicts, and a string-only
+  filter protected none of them, `0xdd53c529…` included. Casebook suspects
+  were not protected at all. Both are protected now, and an unreadable
+  protection file stops the prune instead of being skipped: the wallets it
+  names would otherwise lose their protection (rule 5).
+
+**2. The linkage phase walked the substrate four times.** It read the target's
+rows twice (profile, destination chains), every sender of every destination
+(fan-in), and every scored wallet's destinations. `linkage.substrate_pass`
+answers all four in one walk. A test with the real profile and chain helpers
+asserts each file is read once and `records_for` never.
+
+**3. A step timeout did not reach Python.** Run 48058202999's graph step was
+cancelled at 12:58:51, yet `data/transfer_graph/latest.json` on main is
+stamped 13:03:55. The `python` that was a child of the step's shell went on
+working beside the steps after it, holding the runner's memory. Every capped
+single-command step now runs `exec python`, and a test fails on any
+`timeout-minutes` step whose run is a bare `python`.
+
+**4. Smaller costs.** These are found by reading the step, not by failure:
+- `build_graph` scanned every edge for every node, O(N×E). It now reads each
+  node's edges from the adjacency it had already built, and counts a
+  self-loop once.
+- A wallet whose sweeps always end partial has no `last_successful_read`, so
+  any edge at all pulled it due on every run and its hour-long backoff never
+  held. New activity is now measured against the last attempt.
+
+**5. Three readers went blind and nothing said so.**
+- *Blockscout* answers 403 (Cloudflare, to every user agent) on the arbitrum,
+  base and polygon hosts; eth and optimism answer 200.
+  - Activity readings on those chains fall back to batched public RPC (`eth_getCode` + nonce). A nonce cannot measure a contract's use, so an RPC reading of a contract below the busy bar is unmeasured, never quiet. A re-read never lowers a count (`merge_readings`).
+  - A gated host's transfer read is refused like a plan (`ReaderRefused`, `READER_GATE_MARKER`), settled once per run, and not retried as degraded. Base transfer reads are therefore an unsupported gap until another reader exists.
+  - The graph now records `activity_readings` (asked, measured, lookups, failed). Feed health calls it blind when half of ≥10 lookups fail.
+- *HyperEVM.* Etherscan dropped chainid 999 from its free plan on 2026-12-01.
+  With a key set the RPC was never asked, so Circle flows was blind for a week
+  behind a `computed_at` that kept moving. SQD's keyless portal is now the
+  first source; a source that reads nothing hands over to the next (commit
+  b2b661924a).
+  - The forwarder-burn resolver read the system ledger forward from 36 h ago
+    for 8 pages and called it complete. That covered 36 h → 22 h ago and never
+    reached the burns it judged.
+  - All 9 stored "unattributed withdrawal paid his address" findings were his
+    own sends: false HIGHs.
+  - A burn now pairs only with a same-amount send within [−5 s, +2 s]. 1,514
+    genuine pairs were measured within ±1 s.
+- *The keeper* (#439). Two dispatches stayed queued with no jobs for 17 hours
+  and refused cancel, force-cancel and delete. As the newest runs they read as
+  a busy group for ever, so nothing was dispatched. A run older than 30
+  minutes that never started and lists no jobs is now passed over (commit
+  ef0c0d29c3).
+- *Bridge destinations* (2026-12-09). Calldata was read only from Blockscout.
+  Arbitrum's host refuses, Monad has none, and an index hole answers 404, so
+  his 15 newest Circle burns ($59M+, 2026-09-23 to 11-13: 6 on Arbitrum, 9 on
+  Monad) were `unreadable` on every run. Feed health did not watch the file,
+  so nothing paged.
+  - A transaction Blockscout cannot serve is now read from its receipt and
+    calldata over public RPC (`bridges.fetch_rpc_transaction`). Both halves
+    are required; a rate limit is paced and retried.
+  - TokenMessenger's `DepositForBurn` (v1 `0x2fa9ca89…`, v2 `0x0c8c1cbd…`)
+    names the domain, the mint recipient and the hook. A hooked burn is read
+    as the extension, judged on its account and never on its forwarder.
+  - Backtested on the 79 burns Blockscout had decoded: 79 identical. Read
+    live, all 15 land on his own wallets (5 into his HL account through the
+    extension, 10 to `0xf078969e…` on Arbitrum and Ethereum). That is a
+    measured no, not an assumed one.
+  - Feed health now calls the feed blind when half of ≥5 reads fail. The step
+    read the substrate once per wallet (5m17s of its 8-minute cap) and now
+    reads it once in all.
+
+**Rules.**
+- A walk must be told what NOT to sweep before it runs. A classification
+  applied afterwards costs the sweep it was meant to prevent, every run, and
+  the store grows from it.
+- A reader that refuses is not a reader with nothing to report. Count the
+  refusals where feed health can see them.
+- A step cap reaches Python only if Python is the step's process.
+- A reader of last resort is not a reader. When one host is the only way a
+  vector reads, its refusal blinds the vector; give it a second source.

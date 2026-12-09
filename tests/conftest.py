@@ -171,3 +171,20 @@ def _fail_if_the_real_data_dir_was_touched():
             f"a test wrote to the real {p} — redirect DATA_DIR instead. "
             f"Production {label} must never come from a test run."
         )
+
+
+@pytest.fixture(autouse=True)
+def _no_live_sqd_hyperevm(monkeypatch):
+    """scripts/check_circle_flows.py asks SQD's keyless portal FIRST (2026-12-08),
+    so a test of main() that mocks only the RPC walk would stream live HyperEVM
+    logs - it did, once, while this was written. Unless a test hands walk_sqd its
+    own get/post (or replaces it), the SQD source refuses like a dead portal and
+    the walk hands over to the next source, which the test controls."""
+    from scripts import check_circle_flows as ccf
+    real = ccf.walk_sqd
+
+    def offline(previous, *, get=None, post=None, **kw):
+        if get is None or post is None:
+            raise ccf.RpcError("tests are network-free: hand walk_sqd its own get/post")
+        return real(previous, get=get, post=post, **kw)
+    monkeypatch.setattr(ccf, "walk_sqd", offline)

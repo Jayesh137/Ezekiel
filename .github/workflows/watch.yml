@@ -68,7 +68,7 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/keep_schedule.py --gate watch.yml
+        run: exec python scripts/keep_schedule.py --gate watch.yml
 
   watch:
     runs-on: ubuntu-latest
@@ -89,8 +89,10 @@ jobs:
     # the boundary-attribution step keeps it inside 30 (8 + 3 + 5 + 4 + 4 + 2 + 2 = 28),
     # and the digest step (2) lifts it to 32. The watchlist step's cap went
     # 8 -> 15 on 2026-10-27 (three wallets at ~7s per Hyperliquid call on the
-    # runner overran 8 on most runs), which lifts this to 39.
-    timeout-minutes: 39
+    # runner overran 8 on most runs), which lifts this to 39. 45 since
+    # 2026-12-09: later steps took the caps to 40, past the ceiling, and
+    # checkout, pip and the push are uncapped (tests pin the sum).
+    timeout-minutes: 45
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -124,7 +126,7 @@ jobs:
         # reads are now made side by side and the substrate walked once, but
         # the cap is set from the measurement, not the hope.
         timeout-minutes: 15
-        run: python scripts/check_watchlist.py
+        run: exec python scripts/check_watchlist.py
       # The tripwire that cannot be reconstructed after the fact: HyperEVM
       # history is unsweepable, so a nonce that moves has to be caught live.
       - name: Watch HyperEVM
@@ -137,7 +139,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         # A few nonce reads; bounded so a hung RPC costs only this step.
         timeout-minutes: 3
-        run: python scripts/check_hyperevm.py
+        run: exec python scripts/check_hyperevm.py
       # His private exchange deposit addresses, read from their OWN side: a
       # deposit address belongs to one exchange account, so a new outside
       # sender is his account funded by a wallet nobody knew. linkage.py only
@@ -158,7 +160,7 @@ jobs:
         # so slow reads defer a sentinel to the next run instead of failing
         # this step; the cap is the backstop for a hung endpoint.
         timeout-minutes: 5
-        run: python scripts/check_deposit_sentinels.py
+        run: exec python scripts/check_deposit_sentinels.py
       # Every Circle transfer into and out of Hyperliquid, both ends named by
       # Circle's own events on HyperEVM: a wallet of his funding an account
       # outside the cluster, or an outside account paying one of his addresses,
@@ -173,7 +175,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         # READ_SECONDS is 120; a hung call is bounded by its own 30s timeout.
         timeout-minutes: 4
-        run: python scripts/check_circle_flows.py
+        run: exec python scripts/check_circle_flows.py
       # Hyperliquid's own edge, read on Arbitrum: Bridge2's FinalizedWithdrawal
       # names the account that withdrew AND where the money went, for every
       # account (docs/superpowers/specs/2026-10-06-boundary-trace-design.md).
@@ -192,14 +194,14 @@ jobs:
         # Internal: one 140s clock (check_boundary.RUN_SECONDS): a <=60s Bridge2
         # walk, then core histories, 8 Unit reads and retro; the rest waits.
         timeout-minutes: 4
-        run: python scripts/check_boundary.py
+        run: exec python scripts/check_boundary.py
       # His two X accounts (src/x_watch.py): any profile or counter change, one
       # high-priority notice. Owner awareness, not detection — no severity gate,
       # no delivery health. Keyless mirrors; observed ~5s, up to 8 calls.
       - name: Watch his X accounts
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 3
-        run: python scripts/check_x_profiles.py
+        run: exec python scripts/check_x_profiles.py
       # Crosswise freshness: this job reports the feeds trace, scan, analyze
       # and the collector write; trace.yml reports this job's. A dead detector
       # writes the same nothing as a quiet target (src/feed_health.py).
@@ -208,7 +210,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 2
-        run: python scripts/check_feed_health.py other
+        run: exec python scripts/check_feed_health.py other
       # ALWAYS: a step that failed costs its own reading, not the whole run's.
       # Every writer rewrites its own file whole, so a file not updated this
       # run keeps the previous value. (Job CANCELLATION still skips this — only
@@ -221,12 +223,12 @@ jobs:
       - name: Send the daily digest
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 2
-        run: python scripts/send_digest.py
+        run: exec python scripts/send_digest.py
       - name: Preserve observations for the discovery scanner
         id: discovery_snapshot
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 2
-        run: python scripts/discovery_artifacts.py snapshot --kind observations
+        run: exec python scripts/discovery_artifacts.py snapshot --kind observations
       - uses: actions/upload-artifact@v6
         id: observation_upload
         if: ${{ !cancelled() && steps.discovery_snapshot.conclusion == 'success' && steps.discovery_snapshot.outputs.artifact_path != '' }}

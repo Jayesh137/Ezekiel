@@ -49,7 +49,12 @@ def schedule_refreshes(wallets, edges, target, previous, now_ts, limit, skip=Non
         row["depth"] = max(1, depths.get(wallet, row.get("depth", 1)))
         row["interval_seconds"] = (6 * 3600 if incoming.get(wallet, 0) - outgoing.get(wallet, 0) > 50_000
                                    else INTERVAL)
-        last = row.get("last_successful_read") or 0
+        # New activity is measured against the last ATTEMPT, not the last
+        # success: a wallet whose sweeps keep ending partial never has a
+        # success, so any edge at all pulled it due on every run and its
+        # hour-long backoff never held (2026-12-08). Activity after the
+        # failed attempt still brings it back at once.
+        last = max(row.get("last_successful_read") or 0, row.get("last_checked") or 0)
         if newest.get(wallet, 0) > last or row.get("coverage_schema", COVERAGE_SCHEMA) != COVERAGE_SCHEMA:
             row["next_check"] = min(row.get("next_check", now_ts), now_ts)
         if wallet in skipped:

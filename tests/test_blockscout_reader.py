@@ -121,3 +121,62 @@ def test_collector_persists_resume_state_after_storing_transfers(tmp_path, monke
     assert json.loads((tmp_path / 'cursors.json').read_text())[f'base:{A}:erc20'] == 10
     rows = [r for path in collect.substrate_files(tmp_path / 'transfers/base') for r in collect.decode_records(path)]
     assert {r['block'] for r in rows} == {5, 10}
+
+
+# --- a gated host is a coverage gap, not a failed read (2026-12-08) ------------------
+# base.blockscout.com answers 403 behind Cloudflare to every client. As a
+# "degraded" read every swept wallet came back as `partial: could not read base`
+# and was re-swept within the hour, for ever, holding refresh slots and lookups.
+
+
+class _Status:
+    def __init__(self, status):
+        self.status_code = status
+
+    def raise_for_status(self):
+        import requests
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code} Client Error")
+
+    def json(self):
+        return {"items": [], "next_page_params": None}
+
+
+def test_a_gated_host_is_refused_like_a_plan(monkeypatch):
+    from src.chain import blockscout
+    from src.chain.client import unsupported_for_plan
+    monkeypatch.setattr(blockscout.time, "sleep", lambda s: None)
+    monkeypatch.setattr(blockscout.requests, "get", lambda *a, **k: _Status(403))
+    chain = {'name': 'base', 'chain_id': 8453, 'native': 'ETH', 'reader': 'blockscout'}
+    _walk, error = fetch_kind(A, chain, "erc20", 0, budget())
+    assert unsupported_for_plan(error), error
+    _block, probe_error = blockscout.newest_block(A, chain, "erc20", budget())
+    assert unsupported_for_plan(probe_error), probe_error
+
+
+def test_a_server_error_stays_a_retryable_failure(monkeypatch):
+    from src.chain import blockscout
+    from src.chain.client import unsupported_for_plan
+    monkeypatch.setattr(blockscout.time, "sleep", lambda s: None)
+    monkeypatch.setattr(blockscout.requests, "get", lambda *a, **k: _Status(502))
+    chain = {'name': 'base', 'chain_id': 8453, 'native': 'ETH', 'reader': 'blockscout'}
+    _walk, error = fetch_kind(A, chain, "erc20", 0, budget())
+    assert error and not unsupported_for_plan(error)
+
+
+def test_a_sweep_settles_a_gated_chain_once_per_run(tmp_path, monkeypatch):
+    from src.chain import blockscout, collect
+    monkeypatch.setattr(collect, 'TRANSFERS_DIR', tmp_path / 'transfers')
+    monkeypatch.setattr(collect, 'SPAM_DIR', tmp_path / 'spam')
+    monkeypatch.setattr(collect, 'CURSOR_PATH', tmp_path / 'cursors.json')
+    monkeypatch.setattr(blockscout.time, "sleep", lambda s: None)
+    calls = []
+    monkeypatch.setattr(blockscout.requests, "get", lambda *a, **k: calls.append(a) or _Status(403))
+    chain = {'name': 'base', 'chain_id': 8453, 'native': 'ETH', 'reader': 'blockscout'}
+    refused: dict = {}
+    first = collect.sweep_wallet(A, [chain], budget(), plan_refused=refused)
+    assert first["unsupported_sources"] == ["base"] and "base" in refused
+    asked = len(calls)
+    second = collect.sweep_wallet(B, [chain], budget(), plan_refused=refused)
+    assert second["unsupported_sources"] == ["base"] and len(calls) == asked
+    assert not second["degraded_sources"]

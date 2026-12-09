@@ -55,7 +55,7 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/keep_schedule.py --gate tape.yml
+        run: exec python scripts/keep_schedule.py --gate tape.yml
 
   tape:
     runs-on: ubuntu-latest
@@ -64,7 +64,7 @@ jobs:
     concurrency:
       group: tape-data
       cancel-in-progress: false
-    timeout-minutes: 34  # tape ~2 min, co-firing ~2.5, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, commit
+    timeout-minutes: 40  # caps sum to 34, + checkout/pip/push (2026-12-09). tape ~2 min, co-firing ~2.5, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, commit
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -81,7 +81,7 @@ jobs:
       - name: Sample the tape for his markets
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 5   # step-bounded so a hung socket cannot cancel the commit
-        run: python scripts/collect_tape.py --seconds 150
+        run: exec python scripts/collect_tape.py --seconds 150
       # Co-firing over his STORED sessions (src/cofire_history.py): the live fold
       # above sees only the windows since the feed cursor, so each run also folds
       # a few of his historical sessions it has not read yet, until the census
@@ -89,7 +89,7 @@ jobs:
       - name: Fold his historical sessions into the co-firing census
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 4
-        run: python scripts/census_cofire_history.py --max-sessions 4 --time-budget 150
+        run: exec python scripts/census_cofire_history.py --max-sessions 4 --time-budget 150
       # Who does TREASURY work when he does (src/treasury_sessions.py): his
       # non-trading sessions read venue-wide from SQD's replica-command feed, each
       # account's chance measured on ±7-day control windows; his known wallets are
@@ -101,14 +101,14 @@ jobs:
       - name: Fold his treasury sessions into the co-occurrence census
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 9
-        run: python scripts/census_treasury_sessions.py --max-sessions 2 --time-budget 60 --hard-deadline 400
+        run: exec python scripts/census_treasury_sessions.py --max-sessions 2 --time-budget 60 --hard-deadline 400
       # The venue's taker population from a few minutes of EVERY fill
       # (src/venue_sample.py): outcome-market traders, program-shaped takers on
       # any coin, and the population the client census reads. ~8 MB a run.
       - name: Sample the venue's taker population
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 3
-        run: python scripts/sample_venue.py --minutes 3
+        run: exec python scripts/sample_venue.py --minutes 3
       # Which client each taker trades through (src/client_census.py): one
       # historicalOrders read a wallet under the HL read budget, his script's
       # class measured over the whole population; wallets in his class go to the
@@ -116,7 +116,7 @@ jobs:
       - name: Census trading clients over the venue's takers
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 5
-        run: python scripts/census_client_fingerprint.py --time-budget 150 --max-wallets 40
+        run: exec python scripts/census_client_fingerprint.py --time-budget 150 --max-wallets 40
       # Who ran HIS script on his markets on a past day (src/program_screen.py):
       # one unread day a run from SQD, his silent days first, his active days as
       # the control (2026-11-13: of 67,044 wallets only his own showed both his
@@ -126,7 +126,7 @@ jobs:
       - name: Screen a past day of his markets for his script
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 8
-        run: python scripts/screen_program_history.py --max-days 1 --time-budget 390
+        run: exec python scripts/screen_program_history.py --max-days 1 --time-budget 390
       - name: Commit and push
         if: always()
         run: |

@@ -1121,7 +1121,8 @@ def build_graph(edges: list[dict], target: str, *,
             continue  # address-poisoning dust moves no funds
         wallet_edges.append(e)
         adj.setdefault(e["src"], []).append(e)
-        adj.setdefault(e["dst"], []).append(e)
+        if e["dst"] != e["src"]:
+            adj.setdefault(e["dst"], []).append(e)
 
     # BFS from the target. Services are recorded but never expanded through:
     # everything is reachable via an exchange, so traversing one would make the
@@ -1184,7 +1185,10 @@ def build_graph(edges: list[dict], target: str, *,
 
     nodes = []
     for addr in order:
-        incident = [e for e in wallet_edges if e["src"] == addr or e["dst"] == addr]
+        # Each node's own edges, in wallet_edges order. This was a scan of every
+        # edge per node - 299 nodes x 16.7M edges on 2026-12-08, minutes of a
+        # step already over its cap - for exactly what `adj` holds.
+        incident = adj.get(addr, [])
         # A correlation edge exists to make the wallet a node and to carry its
         # evidence; it is not money anyone moved. Every fact below that means
         # "a transfer happened" — direct receipt, volume, counts, timestamps —
@@ -2176,7 +2180,8 @@ def _walk_depths(walkable: list[dict], target: str, max_depth: int) -> dict:
 
 
 def _ledger_children(walkable: list[dict], target: str, done: set,
-                     refresh_state: dict, max_depth: int) -> list[tuple[int, str]]:
+                     refresh_state: dict, max_depth: int,
+                     service_parents=frozenset()) -> list[tuple[int, str]]:
     """Every unexplored recipient of a wallet already expanded, with its depth.
 
     The frontier's own definition, computed from the edges rather than read
@@ -2186,12 +2191,18 @@ def _ledger_children(walkable: list[dict], target: str, done: set,
     its refresh schedule (a wallet reached through a gas-funding or HL-ledger
     edge may have no path over walkable edges). Parents with neither are
     skipped rather than guessed at. Pure.
+
+    A child of a DEFINITIVE service (`service_parents`: configured, labelled,
+    measured busy, or bytecode) is not pending: the walk never goes through a
+    service, and an explored one's counterparties are its users, not his. On
+    2026-12-08 they were 2,039,963 of the frontier's entries, ranked every run
+    to keep 2,000, from wallets swept before they were known to be services.
     """
     depths = _walk_depths(walkable, target, max_depth)
     out = []
     for e in walkable:
         src, dst = e["src"], e["dst"]
-        if src not in done or dst in done or dst == target:
+        if src not in done or dst in done or dst == target or src in service_parents:
             continue
         depth = depths.get(src)
         if depth is None:
@@ -2290,10 +2301,14 @@ def expand_frontier(edges: list[dict], target: str, budget: dict,
     services = detect_services(edges, {(a or "").lower()
                                        for a in (known_services or set())},
                                never_services=never_services)
+    # Every definitive service is skipped, not only those still in an edge:
+    # scripts/prune_substrate.py removes a swept service's service-only
+    # records, and one with none left must not be re-swept to bring them back.
     due, refreshes = schedule_refreshes(
         already_expanded or [], edges, target, refresh_state or {}, now_ts,
         max(1, budget["max_expansions"] // 4) if budget["max_expansions"] else 0,
-        skip=set(services) | {target.lower()})
+        skip=set(services) | {(a or "").lower() for a in (known_services or set())}
+        | {target.lower()})
     diag["refresh_state"] = refreshes
     diag["refreshed_wallets"] = []
     diag["frontier_reseeded"] = 0
@@ -2412,7 +2427,9 @@ def expand_frontier(edges: list[dict], target: str, budget: dict,
     # ledger says what is finished and the edges say what finished work leads
     # to; the persisted queue is now a cache of this, never the only copy.
     seeded_before = {w for _d, w in queue}
-    for d, w in _ledger_children(walkable, target, done, refreshes, max_depth):
+    definitive = {(a or "").lower() for a in (known_services or set())} - {target}
+    for d, w in _ledger_children(walkable, target, done, refreshes, max_depth,
+                                 service_parents=definitive):
         if w in services:
             continue
         queue.append((d, w))
@@ -3039,6 +3056,32 @@ def busy_on_record() -> dict:
     return out
 
 
+def cached_contracts() -> set:
+    """Addresses the code cache has seen bytecode at, on any chain. No calls."""
+    try:
+        table = json.loads((DATA_DIR / "labels" / "code_cache.json").read_text())
+    except (OSError, ValueError):
+        return set()
+    return {key.split(":", 1)[-1].lower() for key, has in (table or {}).items() if has is True}
+
+
+def walk_services(known_services: set, config: dict) -> set:
+    """What the frontier walk must never sweep, refresh, or walk through.
+
+    Everything already known, plus every address MEASURED busy and every address
+    with cached bytecode - both read from caches, so it costs nothing. Until
+    2026-12-08 these were merged into the services set only after the walk, so
+    the walk kept re-sweeping them: the substrate grew from 6.23M records to
+    17.8M, 67% of it held only because a definitive service had been swept.
+    His own wallets are never services, whatever a reading says.
+    """
+    cluster = {(config.get("target_wallet") or "").lower()}
+    cluster |= {(w or "").lower() for w in config.get("known_self_wallets") or []}
+    out = {(a or "").lower() for a in known_services or ()}
+    out |= set(busy_on_record()) | cached_contracts()
+    return out - cluster - {""}
+
+
 # Addresses measured per run beyond the fan-flagged ones, ranked by the value
 # they move with the cluster. Cached forever, so the backlog drains in a few
 # runs and the steady state costs nothing.
@@ -3081,7 +3124,7 @@ def value_ranked_unmeasured(edges: list[dict], known_services: set,
 
 
 def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
-                        cache=None, skip=None) -> tuple[dict, set]:
+                        cache=None, skip=None, stats=None) -> tuple[dict, set]:
     """Measure every fan-detected service against the chain it was seen on.
 
     Returns (busy, persons). `busy` also carries every address already on
@@ -3127,6 +3170,16 @@ def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
     readings = {a: cache.get(a, best[a][1]) for a in fan if a in best}
     busy, persons = fan_verdicts(fan, readings)
     unmeasured = [a for a in fan if readings.get(a) is None]
+    if stats is not None:
+        # What this run could and could not measure. A reader that refuses
+        # every request looks, from the verdicts alone, like a run with nothing
+        # new to measure; feed health reads these counts (2026-12-08).
+        stats.update(asked=len(readings),
+                     measured=sum(1 for r in readings.values() if r is not None),
+                     unmeasured=len(unmeasured),
+                     lookups=int(getattr(cache, "lookups", 0) or 0),
+                     failed=int(getattr(cache, "failed", 0) or 0),
+                     out_of_time=bool(getattr(cache, "out_of_time", False)))
     if busy:
         print(f"[graph] {len(busy)} fan-detected address(es) confirmed busy on-chain")
     if persons:
@@ -3230,7 +3283,8 @@ def run_transfer_graph(expand: bool = True) -> dict:
         with _phase("frontier expansion"):
             edges, expansion = expand_frontier(
                 edges, target, cfg, resume=resume,
-                known_services=known_services, already_expanded=already,
+                known_services=walk_services(known_services, config),
+                already_expanded=already,
                 never_services=persons_on_record(),
                 refresh_state=prev_expansion.get("refresh_state") or {})
         write_cursor("transfer_graph_last_expansion_ms", now_ms())
@@ -3254,10 +3308,12 @@ def run_transfer_graph(expand: bool = True) -> dict:
     # substrate shows as a hub is a service only if the chain agrees it is
     # busy, and a quiet EOA is a person however many protocols it touches.
     never_services: set = set()
+    activity_stats: dict = {}
+    expansion["activity_readings"] = activity_stats
     try:
         with _phase("whole-chain activity verification"):
             busy_reasons, never_services = verify_fan_services(
-                edges, known_services, cfg, skip={target})
+                edges, known_services, cfg, skip={target}, stats=activity_stats)
         known_services |= set(busy_reasons)
         hl_services.update(busy_reasons)
     except Exception as exc:  # noqa: BLE001 - verification must never break the graph

@@ -240,3 +240,152 @@ def test_a_walk_says_how_many_blocks_it_read():
 
     _rows, summary = script.walk({"last_block": 999}, call=call, sleep=lambda s: None)
     assert summary["blocks_read"] == 0 and summary["windows_read"] == 0
+
+
+# --- SQD: the keyless source (2026-12-08) --------------------------------------------
+# Etherscan V2 dropped HyperEVM (chainid 999) from its free plan: from 2026-12-01
+# every watch run printed "HyperEVM unreadable: ... Free API access is not
+# supported for this chain" and returned without reading anything, because the
+# public RPC was used only when NO key existed. The feed was silent for a week.
+# SQD's portal serves HyperEVM (`hyperliquid-mainnet`) keyless, filtered by
+# address and topic over wide ranges: 214K blocks in 3 requests, measured.
+
+
+def _sqd_block(number, logs=()):
+    return {"header": {"number": number, "timestamp": 1_796_000_000 + number},
+            "logs": [{**{k: v for k, v in log.items() if k != "blockNumber"},
+                      "logIndex": i + 3, "address": cf.MESSAGE_TRANSMITTER_V2}
+                     for i, log in enumerate(logs)]}
+
+
+class _SqdResp:
+    def __init__(self, status, blocks=(), headers=None):
+        self.status_code, self.headers = status, headers or {}
+        self.text = "\n".join(json.dumps(b) for b in blocks)
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _sqd(head, answers):
+    """A portal whose head is `head` and whose stream answers come from `answers`."""
+    asked = []
+
+    def get(url):
+        head_doc = _SqdResp(200)
+        head_doc.text = json.dumps({"number": head})
+        return head_doc
+
+    def post(url, body):
+        asked.append((body["fromBlock"], body["toBlock"]))
+        return answers.pop(0)
+    return get, post, asked
+
+
+def test_the_sqd_walk_reads_from_the_cursor_and_decodes_both_directions():
+    get, post, asked = _sqd(2_000, [_SqdResp(200, [_sqd_block(1_000), _sqd_block(1_500, [RECEIVED, SENT]),
+                                                   _sqd_block(2_000)])])
+    rows, summary = script.walk_sqd({"last_block": 999}, get=get, post=post, sleep=lambda s: None)
+    assert asked[0][0] == 1_000, "the walk did not resume from the cursor"
+    assert {r["direction"] for r in rows} == {"in", "out"}
+    assert summary["last_block"] == 2_000 and summary["source"] == "sqd" and not summary["error"]
+    assert summary["blocks_read"] == 1_001 and summary["lag_blocks"] == 0
+
+
+def test_an_sqd_event_id_matches_the_same_log_read_through_etherscan():
+    # The alerted set is keyed on event_id: a source switch must not re-alert.
+    get, post, _ = _sqd(1_500, [_SqdResp(200, [_sqd_block(1_500, [RECEIVED])])])
+    rows, _summary = script.walk_sqd({"last_block": 1_499}, get=get, post=post, sleep=lambda s: None)
+    via_etherscan = cf.decode({**RECEIVED, "logIndex": "0x3"})
+    assert rows[0]["event_id"] == via_etherscan["event_id"]
+    assert rows[0]["block"] == 1_500
+
+
+def test_an_sqd_failure_stops_the_walk_without_moving_the_cursor():
+    get, post, _ = _sqd(5_000, [_SqdResp(200, [_sqd_block(1_000), _sqd_block(2_000, [RECEIVED])]),
+                                _SqdResp(500)])
+    rows, summary = script.walk_sqd({"last_block": 999}, get=get, post=post, sleep=lambda s: None)
+    assert summary["last_block"] == 2_000, "the cursor moved past a range nobody read"
+    assert summary["error"] and len(rows) == 1
+
+
+def test_an_overloaded_sqd_portal_is_waited_on_never_skipped():
+    waits = []
+    get, post, asked = _sqd(1_200, [_SqdResp(529, headers={"retry-after": "3"}),
+                                    _SqdResp(200, [_sqd_block(1_000), _sqd_block(1_200)])])
+    rows, summary = script.walk_sqd({"last_block": 999}, get=get, post=post, sleep=waits.append)
+    assert waits == [3] and asked[0][0] == asked[1][0] == 1_000
+    assert summary["last_block"] == 1_200 and not summary["error"]
+
+
+def test_each_refusing_source_hands_over_to_the_next_in_order(monkeypatch):
+    from src import utils
+    monkeypatch.setattr(script, "load_config", lambda: {"target_wallet": T, "known_self_wallets": [HIS]})
+    monkeypatch.setattr("scripts.check_deposit_sentinels.hl_state", lambda a, post=None: {"read_ok": False})
+    monkeypatch.setenv("ETHERSCAN_API_KEY", "k")
+    asked = []
+
+    def sqd_down(previous):
+        asked.append("sqd")
+        raise script.RpcError("sqd head answered 503")
+
+    def etherscan_refused(previous):
+        asked.append("etherscan")
+        raise script.RpcError("etherscan eth_blockNumber: Free API access is not supported for this chain")
+
+    def rpc(previous):
+        asked.append("rpc")
+        return [], {"head_block": 10, "last_block": 10, "windows_read": 1, "blocks_read": 10,
+                    "lag_blocks": 0, "error": None, "source": "rpc"}
+    monkeypatch.setattr(script, "walk_sqd", sqd_down)
+    monkeypatch.setattr(script, "walk_etherscan", etherscan_refused)
+    monkeypatch.setattr(script, "walk", rpc)
+    script.main()
+    assert asked == ["sqd", "etherscan", "rpc"]
+    doc = json.loads((utils.DATA_DIR / "circle_flows" / "latest.json").read_text())
+    assert doc["source"] == "rpc" and doc["last_block"] == 10
+    assert set(doc["sources_refused"]) == {"sqd", "etherscan"}
+
+
+def test_sqd_is_asked_first_and_a_working_source_ends_the_search(monkeypatch):
+    from src import utils
+    monkeypatch.setattr(script, "load_config", lambda: {"target_wallet": T, "known_self_wallets": [HIS]})
+    monkeypatch.setattr("scripts.check_deposit_sentinels.hl_state", lambda a, post=None: {"read_ok": False})
+    monkeypatch.setenv("ETHERSCAN_API_KEY", "k")
+    monkeypatch.setattr(script, "walk_sqd", lambda previous: ([], {
+        "head_block": 10, "last_block": 10, "windows_read": 1, "blocks_read": 10,
+        "lag_blocks": 0, "error": None, "source": "sqd"}))
+    def never(previous):
+        raise AssertionError("asked after SQD answered")
+    monkeypatch.setattr(script, "walk_etherscan", never)
+    monkeypatch.setattr(script, "walk", never)
+    script.main()
+    doc = json.loads((utils.DATA_DIR / "circle_flows" / "latest.json").read_text())
+    assert doc["source"] == "sqd" and doc["sources_refused"] == {}
+
+
+def test_nothing_readable_keeps_the_cursor_and_writes_nothing(monkeypatch):
+    from src import utils
+    monkeypatch.setattr(script, "load_config", lambda: {"target_wallet": T, "known_self_wallets": [HIS]})
+    def down(previous):
+        raise script.RpcError("down")
+    monkeypatch.setattr(script, "walk_sqd", down)
+    monkeypatch.setattr(script, "walk", down)
+    assert script.main() == 0
+    assert not (utils.DATA_DIR / "circle_flows" / "latest.json").exists()
+
+
+def test_a_source_that_made_no_progress_hands_over_to_the_next(monkeypatch):
+    from src import utils
+    monkeypatch.setattr(script, "load_config", lambda: {"target_wallet": T, "known_self_wallets": [HIS]})
+    monkeypatch.setattr("scripts.check_deposit_sentinels.hl_state", lambda a, post=None: {"read_ok": False})
+    monkeypatch.delenv("ETHERSCAN_API_KEY", raising=False)
+    monkeypatch.setattr(script, "walk_sqd", lambda previous: ([], {
+        "head_block": 20, "last_block": None, "windows_read": 0, "blocks_read": 0,
+        "lag_blocks": 20, "error": "FeedError: stream answered 503", "source": "sqd"}))
+    monkeypatch.setattr(script, "walk", lambda previous: ([], {
+        "head_block": 20, "last_block": 20, "windows_read": 1, "blocks_read": 1,
+        "lag_blocks": 0, "error": None, "source": "rpc"}))
+    script.main()
+    doc = json.loads((utils.DATA_DIR / "circle_flows" / "latest.json").read_text())
+    assert doc["source"] == "rpc" and doc["last_block"] == 20
