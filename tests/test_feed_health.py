@@ -183,3 +183,43 @@ def test_the_transfer_graph_is_blind_when_it_walks_nothing():
         "status": "ok", "lookups": 0, "lookup_budget": 40,
         "expanded_ledger": ledger[:5]}}}) is None
     assert fh.OTHER_FEEDS["transfer graph"] == ("transfer_graph/latest.json", "computed_at", 720)
+
+
+def test_the_graph_is_blind_when_its_activity_readings_all_fail():
+    """2026-12-08: Blockscout's arbitrum/base/polygon hosts answered 403 to
+    every reading, so nothing new was measured busy and the walk swept bots
+    and contracts as people - and the graph's health said nothing about it."""
+    check = fh.BLIND_CHECKS["transfer graph"]
+    ok = {"status": "partial", "lookups": 3, "lookup_budget": 40}
+    gated = {"health": {"expansion": {**ok, "activity_readings": {
+        "asked": 40, "measured": 12, "lookups": 28, "failed": 28}}}}
+    reason = check(gated)
+    assert reason and "28 of 28" in reason and "activity" in reason
+    # Half failing is blind; a few failures, or too few reads to judge, is not.
+    assert check({"health": {"expansion": {**ok, "activity_readings": {
+        "lookups": 20, "failed": 10}}}})
+    assert check({"health": {"expansion": {**ok, "activity_readings": {
+        "lookups": 28, "failed": 3}}}}) is None
+    assert check({"health": {"expansion": {**ok, "activity_readings": {
+        "lookups": 4, "failed": 4}}}}) is None
+    assert check({"health": {"expansion": ok}}) is None
+
+
+def test_failed_activity_readings_are_blind_even_with_the_walk_disabled():
+    gated = {"health": {"expansion": {"status": "disabled", "activity_readings": {
+        "lookups": 30, "failed": 30}}}}
+    assert "30 of 30" in fh.BLIND_CHECKS["transfer graph"](gated)
+
+
+def test_bridge_destinations_are_blind_when_their_reads_fail():
+    """2026-12-09: arbitrum.blockscout.com refused every read and Monad has no
+    host, so his 15 newest Circle burns sat unreadable for two months while
+    the step's output stayed fresh."""
+    assert fh.OTHER_FEEDS["bridge destinations"] == (
+        "bridge_destinations/latest.json", "computed_at", 720)
+    check = fh.BLIND_CHECKS["bridge destinations"]
+    reason = check({"transfers": 458, "decoded": 443, "unreadable": 15, "lookups_spent": 15})
+    assert reason and "15 of 15" in reason
+    assert check({"transfers": 458, "decoded": 456, "unreadable": 2, "lookups_spent": 15}) is None
+    assert check({"transfers": 3, "unreadable": 3, "lookups_spent": 3}) is None  # too few to judge
+    assert check({"transfers": 458, "decoded": 458, "lookups_spent": 0}) is None

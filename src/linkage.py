@@ -352,6 +352,56 @@ def outbound_destinations_by_wallet(wallets, excluded: set) -> dict[str, set]:
     return out
 
 
+def substrate_pass(target: str, wallets, excluded: set, threshold: int = 25) -> dict:
+    """Everything substrate_linkage reads from the substrate, in ONE walk.
+
+    It made four: the target's rows twice (its profile, then its destination
+    chains), every sender of every destination (high fan-in), and every scored
+    wallet's destinations. On 2026-12-08, against 17.8M stored records, that
+    phase took 520 s of a graph step whose cap is 20 minutes, and the step
+    failed. Returns {"target_rows": the target's own non-spam OUTBOUND rows,
+    "fanin": addresses with >= `threshold` distinct senders (high_fanin_addresses'
+    rule), "destinations": outbound_destinations_by_wallet's sets for `wallets`}.
+    """
+    from src.chain.collect import TRANSFERS_DIR, _load_cached
+
+    target = (target or "").lower()
+    wanted = {(w or "").lower() for w in wallets if w}
+    destinations: dict[str, set] = {w: set() for w in wanted}
+    senders: dict[str, set] = {}
+    target_rows: list[dict] = []
+    root = Path(TRANSFERS_DIR)
+    if root.exists():
+        for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+            for path in substrate_files(chain_dir):
+                for rec in _load_cached(path):
+                    if not isinstance(rec, dict) or rec.get("spam"):
+                        continue
+                    src = (rec.get("src") or "").lower()
+                    dst = (rec.get("dst") or "").lower()
+                    if src and dst:
+                        seen = senders.get(dst)
+                        if seen is None:
+                            senders[dst] = {src}
+                        elif len(seen) < threshold:
+                            seen.add(src)
+                    if src == target:
+                        target_rows.append(rec)
+                    if src not in wanted:
+                        continue
+                    usd = rec.get("amount_usd")
+                    try:
+                        if usd is None or float(usd) <= 0:
+                            continue
+                    except (TypeError, ValueError):
+                        continue
+                    if dst and dst != src and dst not in excluded:
+                        destinations[src].add(dst)
+    return {"target_rows": target_rows,
+            "fanin": {a for a, s in senders.items() if len(s) >= threshold},
+            "destinations": destinations}
+
+
 def get_outbound_usdc_addresses(wallet: str, limit: int = 300) -> set:
     """Backwards-compatible alias. `limit` caps the live Etherscan page used
     for wallets the substrate does not cover; the substrate itself is complete
@@ -359,12 +409,13 @@ def get_outbound_usdc_addresses(wallet: str, limit: int = 300) -> set:
     return get_outbound_addresses(wallet, limit=limit)
 
 
-def target_l1_profile(target: str) -> dict:
+def target_l1_profile(target: str, records: list[dict] | None = None) -> dict:
     """Target's L1 fingerprint for clustering: first funder + outbound addresses.
     Outbound addresses come from the substrate, covering every collected chain
-    and asset with no API calls; first funder needs one Etherscan lookup."""
+    and asset with no API calls; first funder needs one Etherscan lookup.
+    `records` are the target's rows already read (see substrate_pass)."""
     config = load_config()
-    out_addrs = get_outbound_addresses(target, config)
+    out_addrs = get_outbound_addresses(target, config, records=records)
 
     return {
         "first_funder": get_first_funder(target),
@@ -428,12 +479,12 @@ def activity_cache(max_lookups: int = 0, seconds: float | None = None):
                          max_lookups=max_lookups, seconds=seconds)
 
 
-def outbound_chains(wallet: str) -> dict:
+def outbound_chains(wallet: str, records: list[dict] | None = None) -> dict:
     """Destination -> the chain the wallet was last seen sending to it on."""
     from src.chain.collect import records_for
     wl = (wallet or "").lower()
     out: dict[str, str] = {}
-    for rec in records_for(wl):
+    for rec in (records_for(wl) if records is None else records):
         if (rec.get("src") or "").lower() != wl:
             continue
         dst = (rec.get("dst") or "").lower()
@@ -506,7 +557,12 @@ def substrate_linkage(target: str, wallets, config: dict | None = None) -> dict:
 
     excluded = set(config.get("excluded_addresses", [])) | \
         set(config.get("known_self_wallets", []))
-    profile = target_l1_profile(target)
+    # ONE walk of the substrate answers every question below (substrate_pass).
+    scorable = sorted(
+        ({(w or "").lower() for w in wallets} & swept) - {target, ""})
+    walked = substrate_pass(target, scorable, _outbound_exclusions(config))
+    target_rows = walked["target_rows"]
+    profile = target_l1_profile(target, records=target_rows)
     target_out = profile.get("out_addrs") or set()
 
     # First funders come from a permanent cache, topped up a few wallets per
@@ -519,7 +575,7 @@ def substrate_linkage(target: str, wallets, config: dict | None = None) -> dict:
     # A shared destination is ownership evidence only when the destination
     # belongs to one account. Addresses many unrelated wallets send to are
     # excluded even when nothing has NAMED them as infrastructure.
-    excluded = excluded | high_fanin_addresses()
+    excluded = excluded | walked["fanin"]
 
     # And measured against the whole chain, not just our substrate: a router
     # or exchange contract is excluded however few of OUR wallets touched it,
@@ -538,7 +594,8 @@ def substrate_linkage(target: str, wallets, config: dict | None = None) -> dict:
                                seconds=ACTIVITY_SECONDS_PER_RUN)
         funder_excluded, funder_pending = activity_exclusions(
             funders_to_measure, {}, cache)
-        busy, pending = activity_exclusions(target_out, outbound_chains(target), cache)
+        busy, pending = activity_exclusions(
+            target_out, outbound_chains(target, records=target_rows), cache)
     except Exception as exc:                          # noqa: BLE001
         print(f"[linkage] activity readings unavailable ({type(exc).__name__}: "
               f"{exc}) — every shared destination and funder treated as unmeasured")
@@ -556,14 +613,11 @@ def substrate_linkage(target: str, wallets, config: dict | None = None) -> dict:
               f"global-activity reading yet; they cannot count as shared "
               f"deposit addresses until measured")
 
-    # One walk of the substrate for every wallet scored, keeping each wallet's
-    # destination SET and nothing else - see outbound_destinations_by_wallet
-    # for the 15 GB that holding their records cost. Every scorable wallet is
-    # swept, so the live Etherscan union in get_outbound_addresses does not
-    # apply, exactly as before.
-    scorable = sorted(
-        ({(w or "").lower() for w in wallets} & swept) - {target, ""})
-    destinations = outbound_destinations_by_wallet(scorable, _outbound_exclusions(config))
+    # Each scored wallet's destination SET and nothing else - see
+    # outbound_destinations_by_wallet for the 15 GB that holding their records
+    # cost. Every scorable wallet is swept, so the live Etherscan union in
+    # get_outbound_addresses does not apply, exactly as before.
+    destinations = walked["destinations"]
 
     out: dict[str, dict] = {}
     for w in scorable:

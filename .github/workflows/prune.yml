@@ -1,0 +1,96 @@
+name: Substrate Prune
+# Drops substrate records held only because a definitive SERVICE was swept
+# (src/chain/prune.py has the rule and the measurements). On 2026-12-08 the
+# substrate held 17.84M records, 8.86M of them on a service's side alone, and
+# the trace graph step loaded 13 GB and outgrew its 20-minute cap.
+#
+# Its own job, not a trace.yml step: the first prune reads the whole substrate
+# twice (~7 minutes) and trace's step caps already sum past its job ceiling.
+# In the data-commit group because it rewrites data/transfers, which collect
+# and trace also write. It rewrites only SEALED days, so the watch workflow's
+# appends to today's file (another group) never meet it.
+#
+# The gate is cheap: with no newly swept service and a prune in the last seven
+# days the script reads nothing and the run ends in a minute.
+on:
+  schedule:
+    - cron: '20 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Count what would be pruned, write nothing'
+        required: false
+        type: boolean
+        default: false
+      force:
+        description: 'Prune even if nothing is due'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: data-commit
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONUNBUFFERED: "1"
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - name: Prune service-only records
+        timeout-minutes: 30
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          ARGS=""
+          if [ "$DRY_RUN" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ "$FORCE" = "true" ]; then ARGS="$ARGS --force"; fi
+          exec python scripts/prune_substrate.py $ARGS
+      - name: Commit and push
+        if: always()
+        run: |
+          python scripts/check_repo_size.py . --hold-back
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then echo "No changes to commit"; exit 0; fi
+          git commit -m "data: prune service-only substrate records [automated]"
+          # See substrate-backfill.yml for why -X theirs and -X no-renames.
+          for i in 1 2 3 4 5; do
+            if git push origin main; then exit 0; fi
+            git fetch origin main || true
+            if ! git rebase -X theirs -X no-renames --autostash FETCH_HEAD; then
+              git rebase --abort || true
+              echo "attempt $i: rebase could not be settled automatically"
+            fi
+            sleep $(( (RANDOM % 7) + 3 ))
+          done
+          git push origin main
+      - name: Open failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/pipeline_status.py --outcome failure
+          --title "[pipeline] substrate prune failing"
+      - name: Close failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/pipeline_status.py --outcome success
+          --title "[pipeline] substrate prune failing"

@@ -56,11 +56,11 @@ def _linkage(monkeypatch, *, target_funder, cand_funder, readings):
     cache = FakeCache(readings)
     monkeypatch.setattr(lk, "swept_wallets", lambda cfg: {CAND})
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": None, "out_addrs": set()})
+                        lambda t, records=None: {"first_funder": None, "out_addrs": set()})
     monkeypatch.setattr(lk, "load_first_funders",
                         lambda: {TARGET: target_funder, CAND: cand_funder})
     monkeypatch.setattr(lk, "high_fanin_addresses", lambda threshold=25: set())
-    monkeypatch.setattr(lk, "outbound_chains", lambda t: {})
+    monkeypatch.setattr(lk, "outbound_chains", lambda t, records=None: {})
     monkeypatch.setattr(lk, "activity_cache", lambda max_lookups=0, seconds=None: cache)
     monkeypatch.setattr(lk, "get_outbound_addresses",
                         lambda w, config=None, records=None: set())
@@ -107,11 +107,11 @@ def test_the_funder_is_measured_before_the_destinations(monkeypatch):
     cache = FakeCache({HOT: BUSY_READING})
     monkeypatch.setattr(lk, "swept_wallets", lambda cfg: set())
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": HOT,
+                        lambda t, records=None: {"first_funder": HOT,
                                    "out_addrs": {"0x" + "d" * 40, "0x" + "e" * 40}})
     monkeypatch.setattr(lk, "load_first_funders", dict)
     monkeypatch.setattr(lk, "high_fanin_addresses", lambda threshold=25: set())
-    monkeypatch.setattr(lk, "outbound_chains", lambda t: {})
+    monkeypatch.setattr(lk, "outbound_chains", lambda t, records=None: {})
     monkeypatch.setattr(lk, "activity_cache", lambda max_lookups=0, seconds=None: cache)
     import src.chain.collect as collect
     monkeypatch.setattr(collect, "records_by_wallet", lambda ws: {})

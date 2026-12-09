@@ -42,7 +42,7 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/keep_schedule.py --gate trace.yml
+        run: exec python scripts/keep_schedule.py --gate trace.yml
 
   trace:
     runs-on: ubuntu-latest
@@ -158,7 +158,12 @@ jobs:
     # same day: the first run after the fixes measured 2,986s (50 min) of
     # steps - graph 863s, execution program 303s, engine 256s - and finished
     # at 55, a margin too thin for a ceiling whose cost is the whole reading.
-    timeout-minutes: 75
+    # 125 since 2026-12-09: the step caps had grown to 116 minutes under this
+    # 75, so a run with several slow steps was cancelled with its commit
+    # skipped. Runs measured 60-71 minutes while the graph step failed at its
+    # cap; the steps bound the run, and this only has to outlast them
+    # (tests/test_workflow_step_independence.py pins the sum).
+    timeout-minutes: 125
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -176,9 +181,9 @@ jobs:
         # 9s, not backfill_transfers.py's own (backfill-sized) default — see
         # the job-level comment above for the arithmetic. Re-dispatch this
         # workflow with the same wallet to continue a TRUNCATED sweep.
-        run: python scripts/backfill_transfers.py --wallet "$INVESTIGATE_WALLET" --time-budget-seconds 9
+        run: exec python scripts/backfill_transfers.py --wallet "$INVESTIGATE_WALLET" --time-budget-seconds 9
       # 3x its internal budgets (150s sweep + 240s trace loop). Observed 13-14s.
-      - run: python src/tracer.py
+      - run: exec python src/tracer.py
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 8
         env:
@@ -201,7 +206,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 8          # observed 113-174s on 2026-11-12/13 (was 34s when the cap was 3, and it was cut at 3:02)
-        run: python scripts/check_bridge_destinations.py
+        run: exec python scripts/check_bridge_destinations.py
       # Every Hyperliquid withdrawal paired with the bridge payout at his own
       # address; an unpaired one is a withdrawal to a foreign address, which
       # the ledger cannot show. Resolving one costs a few Etherscan calls.
@@ -214,7 +219,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 4          # observed 2s; resolves unpaired ones on Etherscan
-        run: python scripts/check_withdrawals.py
+        run: exec python scripts/check_withdrawals.py
       # One public-RPC call per cluster Solana address (the CCTP recipient of
       # $22.75M of his). Solana reaches Hyperliquid through Circle too.
       - name: Watch cluster Solana addresses
@@ -224,7 +229,7 @@ jobs:
           BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_solana.py
+        run: exec python scripts/check_solana.py
       # `check_hyperevm.py` and `check_watchlist.py` USED to run here as well.
       # They were moved out when watch.yml was split off, and removed from this
       # job on 2026-09-12 so that those two scripts have exactly ONE writer.
@@ -246,7 +251,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 3          # observed 16-17s
-        run: python scripts/check_comovement.py
+        run: exec python scripts/check_comovement.py
       # A vault led by a cluster wallet is a tradeable address of his. One call.
       - name: Watch vault leadership
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
@@ -255,14 +260,14 @@ jobs:
           BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_vaults.py
+        run: exec python scripts/check_vaults.py
       # Does the Etherscan key serve HyperEVM (chain 999)? Recorded, so the
       # answer to "can HyperEVM be swept" comes from CI rather than a guess.
       - name: Probe the HyperEVM index
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         env:
           ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
-        run: python scripts/probe_hyperevm_index.py
+        run: exec python scripts/probe_hyperevm_index.py
       # The trace engine (src/trace/, spec docs/superpowers/specs/2026-10-04-
       # trace-engine-design.md): follows HIS money — ranked by how much of his
       # dollars reached an address — through HL ledgers (including the treasury's
@@ -281,7 +286,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 8
-        run: python scripts/run_trace_engine.py
+        run: exec python scripts/run_trace_engine.py
       # His world as one table (src/boundary/perimeter.py): config, deposit
       # sentinels, the engine's sinks and funders, his Solana identity, large
       # two-way counterparties; then each member put to Hyperliquid. After the
@@ -296,7 +301,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         # A daily substrate pass (~60s) + at most 25 HL readings under a 120s budget.
         timeout-minutes: 5
-        run: python scripts/build_perimeter.py
+        run: exec python scripts/build_perimeter.py
       # Where large new money came from (src/boundary/provenance.py): the
       # Bridge2 deposit feed (the correlator's complete bridge pool), then the
       # accounts it and Circle just funded, the newborns and every lead, traced
@@ -312,7 +317,7 @@ jobs:
         # Internal: one 200s clock (run_provenance.RUN_SECONDS) over the deposit
         # walk, 30 accounts, 120 reads and 25 HyperEVM lookups.
         timeout-minutes: 6
-        run: python scripts/run_provenance.py
+        run: exec python scripts/run_provenance.py
       # Custody-gap exits only (src/boundary/gaps.py) against BOTH pools: the
       # Bridge2 pool provenance just rebuilt from Arbitrum logs (complete, no
       # Etherscan) and Circle's forwarder feed (src/cctp_feed.py, keyless,
@@ -332,7 +337,7 @@ jobs:
         # substrate rows were read per wallet, each a whole re-parse. One walk
         # now, and the cap set at ~3x the Circle budget rather than at the hope.
         timeout-minutes: 8
-        run: python src/correlator.py --pools bridge cctp --no-etherscan
+        run: exec python src/correlator.py --pools bridge cctp --no-etherscan
       # Rebuild the transfer graph from everything the tracer/correlator just
       # collected. Runs here because it shares the same Etherscan budget.
       - name: Rebuild transfer graph
@@ -372,7 +377,7 @@ jobs:
         # substrate cache charging file bytes for parsed objects (~8 GB), fixed
         # in src/chain/collect._load_cached; the cap follows the measurement.
         timeout-minutes: 20
-        run: python src/transfer_graph.py
+        run: exec python src/transfer_graph.py
       # Last, because it only merges what the detectors above just wrote. Pure
       # file reads, no network, no budget.
       # One free HL call per wallet, no key and no Etherscan budget. An agent is
@@ -400,7 +405,7 @@ jobs:
         # between chunks of at most 25 requests (~30-60s with refusals), so the
         # reads end within ~200s and the report has minutes to spare.
         timeout-minutes: 9
-        run: python scripts/sweep_replica_actions.py --time-budget 150 --max-requests 200
+        run: exec python scripts/sweep_replica_actions.py --time-budget 150 --max-requests 200
       - name: Resolve Hyperliquid identities
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         env:
@@ -409,7 +414,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 3          # observed 38s
-        run: python scripts/check_identity.py
+        run: exec python scripts/check_identity.py
       - name: Check authorised agents
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         env:
@@ -418,7 +423,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 4          # observed 95s, the largest HL per-wallet step
-        run: python scripts/check_agents.py
+        run: exec python scripts/check_agents.py
       # What Hyperliquid declares about every candidate: sub-accounts, referral
       # and vault deposits. These were asked about the target alone, and for him
       # they are empty. A sub-account is an address the owner can copy directly;
@@ -432,7 +437,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 6          # internal budget 240s, checked between wallets
-        run: python scripts/check_hl_surface.py
+        run: exec python scripts/check_hl_surface.py
       # The migration signature that needs NO connection between the wallets.
       # Judged against his own rhythm (median gap 2d, p90 5d, longest ever 21d),
       # so a fixed "dormant after a week" rule cannot cry wolf. Runs before the
@@ -445,13 +450,13 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 3          # observed 27s
-        run: python scripts/check_dormancy.py
+        run: exec python scripts/check_dormancy.py
       # One free call per wallet. Rarity-weighted, so the majors count nothing.
       # Writes evidence and raises no alert: a copy-trader holds the same basket
       # by definition, which is indistinguishable here from being the same person.
       - name: Score portfolio overlap
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
-        run: python scripts/check_portfolio_overlap.py
+        run: exec python scripts/check_portfolio_overlap.py
       # Does a candidate reproduce his EXECUTION PROGRAM — the exact per-coin clip
       # size his SDK slicer fires (ZEC 1, SILVER 20, NEAR 250)? One userFills read
       # per roster candidate. A behaviour vote, cast only for matches the census
@@ -461,7 +466,7 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         # 300s read budget + ~12s signature load < 7 min (nesting order).
         timeout-minutes: 7
-        run: python scripts/check_execution_program.py
+        run: exec python scripts/check_execution_program.py
       # Measures roster CANDIDATES whole-chain, so `services_from_activity` can
       # disqualify an exchange or a contract on the NEXT build. The graph's own
       # measurement budget goes to the highest-VALUE unmeasured addresses,
@@ -472,17 +477,17 @@ jobs:
       - name: Measure candidate activity
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 4          # internal budget is 90s
-        run: python scripts/measure_candidates.py
+        run: exec python scripts/measure_candidates.py
       - name: Build wallet roster
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
-        run: python src/roster.py
+        run: exec python src/roster.py
       # Every suspect kept forever and ranked by likelihood (spec 2026-10-08). The
       # only writer of data/casebook/; its Hyperliquid probes run under a 150s
       # ReadBudget (lookups 10/30s < budget < this step < the job).
       - name: Update the casebook
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 6
-        run: python scripts/update_casebook.py
+        run: exec python scripts/update_casebook.py
       # Crosswise freshness: this job reports the close watch's feeds (watch.yml
       # reports everyone else's). A dead watch writes the same nothing as a
       # quiet target (src/feed_health.py).
@@ -491,12 +496,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 2
-        run: python scripts/check_feed_health.py watch
+        run: exec python scripts/check_feed_health.py watch
       # After the roster, because it classifies each destination using the tiers
       # the roster just assigned. Pure file reads.
       - name: Reconcile outbound funds
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
-        run: python src/accounting.py
+        run: exec python src/accounting.py
       # ALWAYS, so a step that timed out or failed costs only its own reading
       # rather than the whole run's. Partial data beats no data: every writer
       # here rewrites its own file whole, so a file that was not updated this
@@ -507,7 +512,7 @@ jobs:
         id: discovery_snapshot
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 2
-        run: python scripts/discovery_artifacts.py snapshot --kind observations
+        run: exec python scripts/discovery_artifacts.py snapshot --kind observations
       - uses: actions/upload-artifact@v6
         id: observation_upload
         if: ${{ !cancelled() && steps.discovery_snapshot.conclusion == 'success' && steps.discovery_snapshot.outputs.artifact_path != '' }}

@@ -46,6 +46,7 @@ OTHER_FEEDS = {
     "funding provenance": ("provenance/latest.json", "computed_at", 720),
     "casebook": ("casebook/latest.json", "computed_at", 720),
     "transfer graph": ("transfer_graph/latest.json", "computed_at", 720),
+    "bridge destinations": ("bridge_destinations/latest.json", "computed_at", 720),
 }
 GROUPS = {"watch": WATCH_FEEDS, "other": OTHER_FEEDS}
 
@@ -65,6 +66,12 @@ BLIND_HOURS = 6.0
 GRAPH_MIN_LEDGER = 50
 # Below this many wallets a detector's zero is not surprising enough to act on.
 MIN_WALLETS = 20
+# Whole-chain activity readings a graph run must have tried before half of
+# them failing means the reader is refusing, not unlucky.
+ACTIVITY_MIN_LOOKUPS = 10
+# Bridge transactions a run must have tried to read before half of them failing
+# means the readers are refusing, not unlucky.
+BRIDGE_MIN_LOOKUPS = 5
 # ~50 minutes of HyperEVM blocks. Circle transfers into and out of Hyperliquid
 # ran at 26-45 per ~2,400 blocks when this was written, so a read this long
 # with none at all is a decoder or a feed that has stopped understanding.
@@ -172,10 +179,19 @@ def _graph(doc: dict):
     """
     expansion = (doc.get("health") or {}).get("expansion") or {}
     status = expansion.get("status")
-    if status in (None, "disabled", "skipped_no_api_key", "not_attempted"):
-        return None
     if status == "failed":
         return f"expansion failed: {str(expansion.get('error') or '')[:120]}"
+    # Whole-chain activity is what tells a service from a person (rule 9). On
+    # 2026-12-08 three Blockscout hosts refused every reading and nothing said
+    # so: the walk swept bots as people and the substrate tripled. Readings are
+    # taken whether or not the walk runs, so this is asked first.
+    activity = expansion.get("activity_readings") or {}
+    lookups, failed = activity.get("lookups"), activity.get("failed")
+    if (isinstance(lookups, int) and lookups >= ACTIVITY_MIN_LOOKUPS
+            and isinstance(failed, int) and failed * 2 >= lookups):
+        return f"{failed} of {lookups} whole-chain activity readings failed"
+    if status in (None, "disabled", "skipped_no_api_key", "not_attempted"):
+        return None
     ledger = len(expansion.get("expanded_ledger") or [])
     if (expansion.get("lookup_budget") and ledger >= GRAPH_MIN_LEDGER
             and not expansion.get("lookups")):
@@ -222,6 +238,17 @@ def _casebook(doc: dict):
     return None
 
 
+def _bridges(doc: dict):
+    """2026-12-09: arbitrum.blockscout.com refused every read and Monad has no
+    Blockscout host, so his newest Circle burns sat `unreadable` for two
+    months while this file stayed fresh."""
+    spent, unreadable = doc.get("lookups_spent"), doc.get("unreadable")
+    if (isinstance(spent, int) and spent >= BRIDGE_MIN_LOOKUPS
+            and isinstance(unreadable, int) and unreadable * 2 >= spent):
+        return f"{unreadable} of {spent} bridge transactions unreadable"
+    return None
+
+
 # feed name -> a function answering "is this fresh reading blind?" with a reason.
 BLIND_CHECKS = {
     "casebook": _casebook,
@@ -240,6 +267,7 @@ BLIND_CHECKS = {
     "his perimeter": _perimeter,
     "funding provenance": _provenance,
     "transfer graph": _graph,
+    "bridge destinations": _bridges,
 }
 
 

@@ -54,9 +54,11 @@ def test_substrate_linkage_skips_wallets_that_were_never_swept(monkeypatch):
     monkeypatch.setattr("src.chain.collect.records_by_wallet",
                         lambda wallets, **kw: {})
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": None, "out_addrs": {"0xdeposit"}})
-    monkeypatch.setattr(lk, "outbound_destinations_by_wallet",
-                        lambda wallets, excluded: {w: {"0xdeposit"} for w in wallets})
+                        lambda t, records=None: {"first_funder": None, "out_addrs": {"0xdeposit"}})
+    monkeypatch.setattr(lk, "substrate_pass",
+                        lambda target, wallets, excluded, threshold=25: {
+                            "target_rows": [], "fanin": set(),
+                            "destinations": {w: {"0xdeposit"} for w in wallets}})
     # Measured quiet on the whole chain; an unmeasured destination is excluded
     # (see test_service_verification), which is not what this test is about.
     monkeypatch.setattr(lk, "activity_exclusions", lambda addrs, chains, cache: (set(), []))
@@ -80,9 +82,11 @@ def test_substrate_linkage_omits_wallets_with_no_evidence(monkeypatch):
     monkeypatch.setattr("src.chain.collect.records_by_wallet",
                         lambda wallets, **kw: {})
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": None, "out_addrs": {"0xaaa"}})
-    monkeypatch.setattr(lk, "outbound_destinations_by_wallet",
-                        lambda wallets, excluded: {w: {"0xbbb"} for w in wallets})
+                        lambda t, records=None: {"first_funder": None, "out_addrs": {"0xaaa"}})
+    monkeypatch.setattr(lk, "substrate_pass",
+                        lambda target, wallets, excluded, threshold=25: {
+                            "target_rows": [], "fanin": set(),
+                            "destinations": {w: {"0xbbb"} for w in wallets}})
 
     assert lk.substrate_linkage("0xtarget", ["0xswept"],
                                 config={"excluded_addresses": [],
@@ -104,9 +108,11 @@ def test_substrate_linkage_never_claims_a_shared_funder(monkeypatch):
     monkeypatch.setattr("src.chain.collect.records_by_wallet",
                         lambda wallets, **kw: {})
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": "0xfunder", "out_addrs": {"0xdep"}})
-    monkeypatch.setattr(lk, "outbound_destinations_by_wallet",
-                        lambda wallets, excluded: {w: {"0xdep"} for w in wallets})
+                        lambda t, records=None: {"first_funder": "0xfunder", "out_addrs": {"0xdep"}})
+    monkeypatch.setattr(lk, "substrate_pass",
+                        lambda target, wallets, excluded, threshold=25: {
+                            "target_rows": [], "fanin": set(),
+                            "destinations": {w: {"0xdep"} for w in wallets}})
     monkeypatch.setattr(lk, "activity_exclusions", lambda addrs, chains, cache: (set(), []))
 
     got = lk.substrate_linkage("0xtarget", ["0xswept"],
@@ -121,9 +127,11 @@ def test_substrate_linkage_excludes_the_target_itself(monkeypatch):
 
     monkeypatch.setattr(lk, "swept_wallets", lambda cfg: {"0xtarget"})
     monkeypatch.setattr(lk, "target_l1_profile",
-                        lambda t: {"first_funder": None, "out_addrs": {"0xdep"}})
-    monkeypatch.setattr(lk, "outbound_destinations_by_wallet",
-                        lambda wallets, excluded: {w: {"0xdep"} for w in wallets})
+                        lambda t, records=None: {"first_funder": None, "out_addrs": {"0xdep"}})
+    monkeypatch.setattr(lk, "substrate_pass",
+                        lambda target, wallets, excluded, threshold=25: {
+                            "target_rows": [], "fanin": set(),
+                            "destinations": {w: {"0xdep"} for w in wallets}})
 
     assert lk.substrate_linkage("0xtarget", ["0xtarget"],
                                 config={"excluded_addresses": [],

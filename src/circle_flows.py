@@ -316,7 +316,8 @@ def classify(row: dict, his_evm: set, his_raw: set, cluster_accounts: set) -> st
         return KIND_FUNDED_OUTSIDE
     if row.get("direction") == "out" and theirs_is_his and not account_is_his:
         return KIND_OUTSIDE_PAID_HIM
-    if row.get("direction") == "out" and account_is_his and not theirs_is_his             and (row.get("counterparty") or row.get("counterparty_raw")):
+    if (row.get("direction") == "out" and account_is_his and not theirs_is_his
+            and (row.get("counterparty") or row.get("counterparty_raw"))):
         return KIND_HIS_ACCOUNT_WITHDREW_OUTSIDE
     return None
 

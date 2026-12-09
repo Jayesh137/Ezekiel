@@ -55,6 +55,19 @@ RPC_HOSTS = {
     "monad": "https://rpc.monad.xyz",
 }
 
+# Chains whose Blockscout host is GATED: arbitrum/base/polygon.blockscout.com
+# answer 403 behind Cloudflare to every client (measured 2026-12-08 with three
+# user agents; api.blockscout.com wants a key, 402), and every reading on them
+# had failed since 2026-10-06. When the host refuses access - never on a
+# transient error - the reading comes from the chain's public RPC instead, with
+# the same limits as Monad's: bytecode, and the nonce standing in for activity.
+RPC_FALLBACK = {
+    "arbitrum": "https://arb1.arbitrum.io/rpc",
+    "base": "https://mainnet.base.org",
+    "polygon": "https://polygon-bor-rpc.publicnode.com",
+}
+GATED_STATUSES = (401, 402, 403)
+
 # Every chain a reading can be taken on, for callers that iterate them.
 MEASURABLE_CHAINS = tuple(HOSTS) + tuple(RPC_HOSTS)
 
@@ -69,7 +82,7 @@ def fetch_rpc_activity(address: str, chain: str, *, post=None,
     reading. `token_transfers` is 0 because JSON-RPC cannot count them, and
     the reading says where it came from so nobody mistakes it for a full count.
     """
-    url = RPC_HOSTS.get((chain or "").lower())
+    url = RPC_HOSTS.get((chain or "").lower()) or RPC_FALLBACK.get((chain or "").lower())
     if not url:
         return None
     post = post or requests.post
@@ -92,7 +105,8 @@ def fetch_rpc_activity(address: str, chain: str, *, post=None,
         return None
 
 
-def fetch_activity(address: str, chain: str, *, get=None, timeout: float = 30.0) -> dict | None:
+def fetch_activity(address: str, chain: str, *, get=None, post=None,
+                   timeout: float = 30.0) -> dict | None:
     """One address on one chain: {"is_contract", "txs", "token_transfers", "name"}.
 
     None when the chain has no Blockscout host or either call failed. A 404 is
@@ -107,6 +121,8 @@ def fetch_activity(address: str, chain: str, *, get=None, timeout: float = 30.0)
     headers = {"accept": "application/json"}
     try:
         r = get(f"{host}/api/v2/addresses/{a}", timeout=timeout, headers=headers)
+        if r.status_code in GATED_STATUSES and (chain or "").lower() in RPC_FALLBACK:
+            return fetch_rpc_activity(address, chain, post=post, timeout=timeout)
         if r.status_code == 404:
             return {"is_contract": False, "txs": 0, "token_transfers": 0, "name": None}
         if r.status_code != 200:
@@ -127,10 +143,38 @@ def fetch_activity(address: str, chain: str, *, get=None, timeout: float = 30.0)
 
 
 def is_busy(activity: dict | None) -> bool | None:
-    """True for shared infrastructure, False for a quiet address, None if unknown."""
+    """True for shared infrastructure, False for a quiet address, None if unknown.
+
+    An RPC reading of a CONTRACT is unknown unless its nonce alone is busy: a
+    contract's nonce counts only the contracts it created, so SocketGateway
+    would read as one transaction and "quiet" - a private deposit address
+    shared by everyone who ever bridged (rule 9).
+    """
     if not activity:
         return None
+    if (activity.get("source") == "rpc" and activity.get("is_contract")
+            and int(activity.get("txs") or 0) < BUSY_ACTIVITY):
+        return None
     return (int(activity.get("txs") or 0) + int(activity.get("token_transfers") or 0)) >= BUSY_ACTIVITY
+
+
+def merge_readings(old: dict | None, new: dict) -> dict:
+    """A fresh reading folded over the stored one. Activity only grows, so no
+    count goes down and bytecode, once seen, stays: a nonce-only RPC re-read of
+    an exchange wallet Blockscout counted at 600,000 token transfers must not
+    turn it quiet, and a counter Blockscout failed to compute (it reads 0 for
+    some busy addresses) must not erase one it did. The stored source is kept
+    when it counted more than the new one could."""
+    if not isinstance(old, dict):
+        return new
+    merged = dict(new)
+    for field in ("txs", "token_transfers"):
+        merged[field] = max(int(old.get(field) or 0), int(new.get(field) or 0))
+    merged["is_contract"] = bool(old.get("is_contract")) or bool(new.get("is_contract"))
+    merged["name"] = new.get("name") or old.get("name")
+    if new.get("source") == "rpc" and old.get("source") != "rpc":
+        merged.pop("source", None)
+    return merged
 
 
 class ActivityCache:
@@ -156,6 +200,10 @@ class ActivityCache:
         self.max_lookups = int(max_lookups)
         self.seconds = None if seconds is None else float(seconds)
         self.lookups = 0
+        # Lookups that came back with no reading (a refused or failed read).
+        # The graph records it, and feed health calls a run blind when half
+        # its readings fail (2026-12-08: three hosts gated, every read 403).
+        self.failed = 0
         self.out_of_time = False
         self._sleep = sleep
         self._clock = clock
@@ -201,8 +249,9 @@ class ActivityCache:
         got = self._fetch(address, chain)
         self._sleep(0.35)
         if got is None:
+            self.failed += 1
             return entry
-        got = dict(got)
+        got = merge_readings(entry, dict(got))
         got["checked_at"] = self._now().isoformat()
         self._table[k] = got
         self._save()

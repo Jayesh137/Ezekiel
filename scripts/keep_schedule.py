@@ -65,7 +65,7 @@ GROUP_MEMBERS = {
     "tape": ["tape.yml"],
     "data-commit": [
         "collect.yml", "trace.yml", "scan.yml", "analyze.yml",
-        "backfill.yml", "substrate-backfill.yml",
+        "backfill.yml", "substrate-backfill.yml", "prune.yml",
     ],
     "study": ["study.yml"],
 }

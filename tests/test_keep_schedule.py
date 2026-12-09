@@ -20,7 +20,8 @@ def run(minutes_ago, status="completed"):
 def fresh(**overrides):
     """Every scheduled workflow just ran and finished; override per workflow."""
     runs = {job["file"]: run(1) for job in SCHEDULE}
-    runs.update({"backfill.yml": run(9999), "substrate-backfill.yml": run(9999)})
+    runs.update({"backfill.yml": run(9999), "substrate-backfill.yml": run(9999),
+                 "prune.yml": run(9999)})
     runs.update(overrides)
     return runs
 
@@ -327,3 +328,9 @@ def test_a_ghost_no_longer_blocks_the_cron_gate():
                  jobs={92: []})
     runs = {"watch.yml": ks.newest_run(s, "o/r", "watch.yml", now=NOW)}
     assert ks.gate("watch.yml", runs, NOW) == (True, "group idle and due")
+
+
+def test_a_running_prune_holds_the_data_commit_group():
+    # prune.yml rewrites data/transfers in the data-commit group (2026-12-08).
+    runs = fresh(**{"collect.yml": run(30), "prune.yml": run(5, "in_progress")})
+    assert plan(runs, NOW).dispatch == []
