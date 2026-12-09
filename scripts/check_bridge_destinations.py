@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.alerts import alert_foreign_destination
 from src.chain.bridges import CACHE_NAME, DecodeCache, decode_transfers, summarise
-from src.chain.collect import records_for
+from src.chain.collect import records_by_wallet
 from src.chain.labels import load_registry, service_addresses
 from src.solana_watch import load_addresses
 from src.utils import DATA_DIR, load_config, save_latest
@@ -131,9 +131,9 @@ def main() -> int:
     bridges = service_addresses(registry, categories={"bridge"})
     bridges.discard((config.get("hl_bridge_contract") or "").lower())  # plain deposits
 
-    records = []
-    for w in wallets:
-        records.extend(records_for(w))
+    # One walk of the substrate for every wallet: records_for in a loop read
+    # it once per wallet, most of a 5-minute step (2026-12-09).
+    records = [r for rows in records_by_wallet(wallets).values() for r in rows]
     cache = DecodeCache(DATA_DIR / "labels" / CACHE_NAME)
     rows, spent = decode_transfers(records, bridges, known_his, cache,
                                    max_lookups=MAX_LOOKUPS, sleep=time.sleep)

@@ -51,6 +51,35 @@ HOSTS = {
 
 CACHE_NAME = "bridge_decodes.json"
 
+# When Blockscout cannot serve a transaction - arbitrum/base/polygon answer 403
+# to every client (measured 2026-12-08), Monad has no host, and an index hole
+# answers 404 - its receipt and calldata are read over public JSON-RPC instead.
+# Hosts are tried in order. Measured 2026-12-09 on his 15 unread burns:
+# arb1.arbitrum.io failed to decode 2 receipts that drpc and blastapi served;
+# rpc.monad.xyz answers 429 to a burst, so it is paced and retried.
+RPC_HOSTS = {
+    "arbitrum": ("https://arbitrum.drpc.org", "https://arbitrum-one.public.blastapi.io",
+                 "https://arb1.arbitrum.io/rpc"),
+    "ethereum": ("https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"),
+    "base": ("https://mainnet.base.org", "https://base.drpc.org"),
+    "optimism": ("https://mainnet.optimism.io", "https://optimism.drpc.org"),
+    "polygon": ("https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"),
+    "monad": ("https://rpc.monad.xyz", "https://rpc1.monad.xyz"),
+}
+RPC_ATTEMPTS = 3          # per host, on a rate limit only
+RPC_TIMEOUT = (10, 20)    # connect, read: a hung host costs 30 s, not minutes
+
+# TokenMessenger's DepositForBurn, v1 and v2. Read off his own receipts
+# (2026-12-09): v1 from 0xbd3fa81b... (Ethereum) and 0x19330d10... (Arbitrum),
+# 160 bytes of data; v2 from 0x28b5a0e9... on every chain, 256 bytes plain and
+# 320 with hook data. Over 79 burns Blockscout had decoded, the event gave
+# the same domain, recipient and account every time.
+DEPOSIT_FOR_BURN_V1 = "0x2fa9ca894982930190727e75500a97d8dc500233a5065e0f3126c48fbe0343c0"
+DEPOSIT_FOR_BURN_V2 = "0x0c8c1cbdc5190613ebd485511d4e2812cfa45eecb79d845893331fedad5130a5"
+
+# SocketGateway, at the same address on every chain it is deployed on.
+SOCKET_GATEWAYS = {"0x3a23f943181408eac424116af7b7790c94cb97a5"}
+
 _ADDR = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -146,8 +175,48 @@ def decode_socket(raw_input: str, sender: str, token: str | None = None) -> dict
     return None
 
 
+def decode_burn_logs(logs) -> dict | None:
+    """The first CCTP DepositForBurn in a receipt's logs -> a destination.
+
+    The event carries what the calldata does: data words are amount,
+    mintRecipient, destinationDomain, ... and, in v2, hookData as a dynamic
+    `bytes` at the offset in word 6. A burn WITH hook data is read as
+    Hyperliquid's extension: its mint recipient is a forwarder contract and
+    the account is in the hook, so a hook naming no account is never judged
+    on the forwarder (decode_transfers) - exactly as the calldata path treats
+    an extension burn whose hook it cannot read.
+    """
+    for log in logs or []:
+        if not isinstance(log, dict):
+            continue
+        topics = [str(t).lower() for t in log.get("topics") or []]
+        if not topics or topics[0] not in (DEPOSIT_FOR_BURN_V1, DEPOSIT_FOR_BURN_V2):
+            continue
+        data = str(log.get("data") or "").lower()
+        data = data[2:] if data.startswith("0x") else data
+        words = [data[i:i + 64] for i in range(0, len(data) - 63, 64)]
+        hook = ""
+        try:
+            domain = int(words[2], 16)
+            if topics[0] == DEPOSIT_FOR_BURN_V2:
+                start = int(words[6], 16) * 2
+                length = int(data[start:start + 64], 16) * 2
+                hook = data[start + 64:start + 64 + length]
+        except (IndexError, ValueError):
+            continue
+        recipient = _bytes32_to_address(words[1]) or "0x" + words[1]
+        return {"protocol": "cctp_extension" if hook else "cctp", "domain": domain,
+                "chain": CCTP_DOMAINS.get(domain, f"domain-{domain}"),
+                "recipient": recipient,
+                "hl_account": _hook_account(hook) if hook else None}
+    return None
+
+
 def decode_transaction(tx: dict, sender: str, token: str | None = None) -> dict | None:
-    """One Blockscout transaction document -> a bridge destination, or None."""
+    """One transaction document -> a bridge destination, or None.
+
+    Blockscout's documents carry decoded calldata; one built from a receipt
+    (fetch_rpc_transaction) carries the receipt's logs instead."""
     di = tx.get("decoded_input") if isinstance(tx, dict) else None
     params = {}
     if isinstance(di, dict):
@@ -158,27 +227,67 @@ def decode_transaction(tx: dict, sender: str, token: str | None = None) -> dict 
         return decode_cctp_extension(params)
     if "destinationDomain" in params:
         return decode_cctp(params)
-    to_name = ((tx or {}).get("to") or {}).get("name") or ""
-    if "socket" in to_name.lower():
+    burn = decode_burn_logs((tx or {}).get("logs"))
+    if burn:
+        return burn
+    to = (tx or {}).get("to") or {}
+    if "socket" in (to.get("name") or "").lower() or (to.get("hash") or "").lower() in SOCKET_GATEWAYS:
         return decode_socket(tx.get("raw_input") or "", sender, token)
     return None
 
 
-def fetch_transaction(tx_hash: str, chain: str, *, get=None, timeout: float = 45.0) -> dict | None:
+def fetch_rpc_transaction(tx_hash: str, chain: str, *, post=None, sleep=None) -> dict | None:
+    """A transaction document built from its receipt and its calldata, over
+    public JSON-RPC. None unless BOTH were read: a receipt alone cannot say
+    which contract was called, calldata alone not where a burn went."""
+    import time
+
+    import requests
+    post = post or requests.post
+    sleep = time.sleep if sleep is None else sleep
+    body = [{"jsonrpc": "2.0", "id": 1, "method": "eth_getTransactionReceipt", "params": [tx_hash]},
+            {"jsonrpc": "2.0", "id": 2, "method": "eth_getTransactionByHash", "params": [tx_hash]}]
+    for url in RPC_HOSTS.get((chain or "").lower(), ()):
+        for attempt in range(RPC_ATTEMPTS):
+            try:
+                r = post(url, json=body, timeout=RPC_TIMEOUT)
+                answer = r.json() if r.status_code == 200 else None
+            except Exception:                         # noqa: BLE001 - transport
+                answer = None
+                r = None
+            if answer is None and r is not None and r.status_code == 429:
+                sleep(2.0 * (attempt + 1))
+                continue
+            got = ({x.get("id"): x.get("result") for x in answer if isinstance(x, dict)}
+                   if isinstance(answer, list) else {})
+            receipt, tx = got.get(1), got.get(2)
+            if isinstance(receipt, dict) and isinstance(tx, dict):
+                return {"hash": tx_hash, "decoded_input": None,
+                        "to": {"hash": (tx.get("to") or "").lower(), "name": None},
+                        "raw_input": tx.get("input") or "",
+                        "logs": receipt.get("logs") or [],
+                        "status": receipt.get("status"), "source": "rpc"}
+            break                                     # not a rate limit: next host
+    return None
+
+
+def fetch_transaction(tx_hash: str, chain: str, *, get=None, post=None, sleep=None,
+                      timeout: float = 45.0) -> dict | None:
+    """Blockscout's document for a transaction, or one built from its receipt
+    when Blockscout cannot serve it (refused, no host, an index hole)."""
     import requests
     host = HOSTS.get((chain or "").lower())
-    if not host:
-        return None
-    get = get or requests.get
-    try:
-        r = get(f"{host}/api/v2/transactions/{tx_hash}", timeout=timeout,
-                headers={"accept": "application/json"})
-        if r.status_code != 200:
-            return None
-        doc = r.json()
-        return doc if isinstance(doc, dict) else None
-    except Exception:                                 # noqa: BLE001 - transport
-        return None
+    if host:
+        get = get or requests.get
+        try:
+            r = get(f"{host}/api/v2/transactions/{tx_hash}", timeout=timeout,
+                    headers={"accept": "application/json"})
+            doc = r.json() if r.status_code == 200 else None
+            if isinstance(doc, dict):
+                return doc
+        except Exception:                             # noqa: BLE001 - transport
+            pass
+    return fetch_rpc_transaction(tx_hash, chain, post=post, sleep=sleep)
 
 
 class DecodeCache:
