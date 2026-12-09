@@ -24,7 +24,10 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20 since 2026-12-09: the suite alone ran 552 s (3,321 tests) and the job
+    # was cancelled at 10 minutes with every test passed; good runs took 7-9.5
+    # minutes, and 2 of the last 40 on main were cancelled the same way.
+    timeout-minutes: 20
     # Only data/ is excluded from checkout cost concerns here; tests use fixtures,
     # not collected data, so a shallow default checkout is fine.
     steps:
