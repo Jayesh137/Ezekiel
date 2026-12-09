@@ -978,6 +978,11 @@ that it is.
   `cancel-in-progress` stays **false** or the successor cancels its creator.
   Verified live: one keeper run dispatched collect 21:34, watch 21:36 and trace
   21:41 (after collect left `data-commit`) with no PC involved.
+  **A run GitHub never started (a ghost) or started and lost is not busy**
+  (2026-12-08: a tape run sat `in_progress` 14 hours past a 40-minute
+  ceiling, refused cancel and force-cancel, and silenced tape): a run whose
+  running job began more than its workflow's job ceiling + 30 min ago is
+  passed over, the ceiling read from the workflow file (`job_ceiling_minutes`).
 - **A local dispatcher drives the crons while the operator's PC is on.**
   `scripts/dispatch_workflows.ps1` (Windows Task Scheduler, every 5 minutes)
   dispatches `watch.yml` (10 min), `collect.yml` (15 min) and `trace.yml`

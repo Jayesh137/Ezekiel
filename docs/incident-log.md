@@ -3319,3 +3319,47 @@ single-command step now runs `exec python`, and a test fails on any
 - A step cap reaches Python only if Python is the step's process.
 - A reader of last resort is not a reader. When one host is the only way a
   vector reads, its refusal blinds the vector; give it a second source.
+
+## 2026-12-09 — after the trace fix: what else was quietly not working
+
+The trace fix (#455, #457) was verified live on 2026-12-09.
+- **First run on the new code (07:00):** graph step 17m01s, peak RSS
+  12,045 MB, linkage 176 s, 0 of 30 activity readings failed, 458 of 458
+  bridge transfers decoded.
+- **The prune (run 48257926816):** removed 8,639,389 of 18,091,332 records
+  from 358 sealed files. The manifest names `af30e446c5` for recovery.
+- **The run after the prune (08:39):** 8.48M edges, graph step 10m18s, peak
+  RSS 5,593 MB, linkage 98 s, the whole run 44.5 minutes. The roster's
+  CONFIRMED, POSSIBLE and INFRASTRUCTURE sets were identical before and
+  after the prune, and the bridge step still found all 458 of his bridge
+  transfers.
+
+Checking every workflow afterwards found three more problems.
+
+**Tape did no work for 14 hours.** Tape run 48138248000 started its work
+job at 2026-12-08 19:07 on runner "GitHub Actions 1000041922", and GitHub
+never ended it. It stayed `in_progress` against a 40-minute ceiling. Cancel
+answered "Cannot cancel a workflow run that is completed"; force-cancel
+answered "not in progress" (409).
+- The keeper's ghost rule covers runs that never started and list no jobs.
+  This one had started, so `plan()` treated the tape group as busy and
+  dropped tape without a log line. The two cron runs' gates stepped aside
+  for it.
+- `keep_schedule.is_lost` now passes over a run whose running job began
+  more than its workflow's job ceiling + 30 min ago. The ceiling is read
+  from the workflow file, so every keeper and gate sparse checkout now
+  includes `.github/workflows`. Runs younger than that are never asked.
+
+**The heartbeat never closed its issue.** #439 stayed open after collection
+recovered, and the heartbeat files a new one only when none is open. It now
+closes through `scripts/pipeline_status.py` like every other workflow (#458).
+
+**The Tests workflow was cancelled with every test passing.** Run
+48263143645 passed 3,321 tests in 552 s and hit the job's 10-minute ceiling;
+2 of the last 40 runs on main ended that way. The ceiling is now 20 (#458).
+
+**Rules.**
+- A run that started can still be dead. Judge it against the ceiling GitHub
+  would have enforced, not on its status.
+- A skip that logs nothing is an outage nobody can see.
+
