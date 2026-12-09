@@ -3239,6 +3239,13 @@ Fixes:
   were not protected at all. Both are protected now, and an unreadable
   protection file stops the prune instead of being skipped: the wallets it
   names would otherwise lose their protection (rule 5).
+- The first CI dry run (run 48246498589, 2026-12-09) read 18,074,821 records
+  in 310 s and would have pruned only 1,861,826. Protecting EVERY casebook
+  case had protected the 143 the casebook itself excludes (135 services, 8
+  forgeries; none with evidence, a ruling or a known flag), and
+  `0xf70da978…`, the bot behind 6.28M records, is one of them. Excluded
+  cases are no longer protected. A protection rule needs its own dry run:
+  too wide is as silent as too narrow, it only fails the other way.
 
 **2. The linkage phase walked the substrate four times.** It read the target's
 rows twice (profile, destination chains), every sender of every destination

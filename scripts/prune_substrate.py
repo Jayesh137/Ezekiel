@@ -51,8 +51,12 @@ def protected_addresses(config: dict) -> tuple[set, list[str]]:
                                                                       "POSSIBLE")]),
                # Every wallet ever suspected, kept forever: a suspect funded
                # from an exchange may sit in the substrate only on the hot
-               # wallet's side.
-               ("casebook/latest.json", lambda d: [c.get("address") for c in d.get("cases") or []]))
+               # wallet's side. Not a case the casebook itself EXCLUDES as a
+               # service or a forgery (it ranks them neither known nor
+               # suspect): protecting those kept 0xf70da978..., a bot with
+               # 6.28M records, in the first dry run (2026-12-09).
+               ("casebook/latest.json", lambda d: [c.get("address") for c in d.get("cases") or []
+                                                   if not c.get("excluded")]))
     for rel, pick in sources:
         try:
             doc = json.loads((utils.DATA_DIR / rel).read_text())
