@@ -107,10 +107,11 @@ trading style. Never promote a wallet on one vector alone.
 | Bridge destinations | `chain/bridges.py`, `scripts/check_bridge_destinations.py` | CCTP/Socket calldata names the destination chain and recipient; Hyperliquid's CCTP extension names the HL account. A non-cluster recipient alerts. Blockscout first; a transaction it cannot serve (Arbitrum refuses, Monad has no host) is read from its receipt over public RPC (`DepositForBurn` v1/v2: 79 of 79 identical to Blockscout's decode, 2026-12-09) |
 | Withdrawal pairing | `withdrawals.py`, `scripts/check_withdrawals.py` | Each HL withdrawal paired with the bridge payout at his own address; an unpaired one is resolved and alerted |
 | Newborn accounts | `newborn.py`, `scripts/check_newborn.py` | Birth from the leaderboard's window volumes, no per-wallet calls; the youngest large accounts become priority scans |
-| Solana | `solana_watch.py`, `scripts/check_solana.py` | The CCTP recipient of $22.75M of his, watched by signature |
+| Solana | `solana_watch.py`, `solana_flows.py`, `scripts/check_solana.py` (watch.yml, its one writer since 2026-12-09) | His Solana wallet `3ZhLGSCb…` (the signer) and its USDC **token account** `2xm4bb8K…` (the CCTP recipient; it was taken for the wallet until 2026-12-09), plus lead `8dQH1VxZ…`. Each is followed by signature, and every new transaction is decoded. The watch names the Circle payer on any chain (`MessageReceived`), each burn's destination, and new payees and payers (≥$1K or ≥5 SOL). An outside Circle payer is CRITICAL when Hyperliquid shows it in use. A transaction still unreadable after 3 runs alerts. A reading without the decoded state starts from the committed seed `data/solana/backfill.json` (written only by `--backfill`). Decoded history: in, $25.75M from the target and $2.1M from P160F; out, $11.97M to the target and $999,999 to P160F |
+| Relay template | `relay_watch.py`, `scripts/check_relays.py` (watch.yml) | Every Hyperliquid deposit made on Arbitrum is joined to payments from his wallets in the preceding 24 h. That covers the CCTP extension (its hook names the credited account), Bridge2 and direct CCTP burns to HyperCore. His money relayed into a deposit for an account OUTSIDE his set is CRITICAL when strong (it funded ≥50% of the deposit within an hour and the hook was read), else HIGH. His own wallet depositing for an outside account alerts too. The template is measured: P160F → target → extension, 6 relays under 80 s each, Aug-Sep 2026; all 6 read CRITICAL as a positive control. Negative control: 35 days, 284,428 deposits, $5.33B, 0 findings. Payments under $1 are dropped: 3 of the 5 "payments" from his wallets in six days were $0 address-poisoning transfers |
 | Co-movement | `comovement.py`, `scripts/check_comovement.py` | Who moves first. A copier follows; a second hand leads or ties. Evidence, and the one behavioural reading a copy-trader cannot fake |
 | Global activity | `chain/activity.py` | Whole-chain transaction counts from Blockscout decide what is infrastructure; fan degree inside the substrate cannot overrule a quiet EOA |
-| Close watch | `watchlist.py`, `scripts/check_watchlist.py`, `.github/workflows/watch.yml` | `config.watch_wallets` **plus every roster CONFIRMED/PROBABLE wallet** (capped at `MAX_WATCHED` = 6), read every run (independent reads of a wallet side by side, `HL_PARALLEL`; the substrate walked once for every wallet) — value, agents, sub-accounts, withdrawal destinations, HyperEVM nonce, its size **relative to the target's own account**, and a bounded L1 sweep. A CONTACT with his world alerts **only for a wallet still in question** — a settled one records it without buzzing; a CHANGE is reported once, on the transition |
+| Close watch | `watchlist.py`, `scripts/check_watchlist.py`, `.github/workflows/watch.yml` | `config.watch_wallets`, **every `known_self_wallets` wallet** (since 2026-12-09: a ruling used to leave a wallet unwatched) **plus roster CONFIRMED/PROBABLE wallets** in at least 2 slots (capped at `MAX_WATCHED` = 8; a newly settled wallet's payee history is a baseline, `l1_seeded`), read every run (independent reads of a wallet side by side, `HL_PARALLEL`; the substrate walked once for every wallet) — value, agents, sub-accounts, withdrawal destinations, HyperEVM nonce, its size **relative to the target's own account**, and a bounded L1 sweep. A CONTACT with his world alerts **only for a wallet still in question** — a settled one records it without buzzing; a CHANGE is reported once, on the transition |
 | Deposit-address sentinels | `deposit_sentinels.py`, `scripts/check_deposit_sentinels.py` (watch.yml) | His private exchange deposit addresses read from **their own** side: conduit/inferred deposit addresses the config cluster paid ≥$1K, measured quiet (rule 9), sticky in their own file. A new outside sender measured quiet alerts **CRITICAL** (unmeasured HIGH, busy recorded); first sight of a sentinel is a baseline. Quiet senders carry `linkage` in the roster from this file. Live at build: sentinels `0x8570c2ae…` and `0x499662e0…`; outside senders `0xda0932d2…` (2024) and `0xf078969e…` |
 | New payee of his | `watchlist.outbound_payments`/`novel_payments`, `check_watchlist.check_new_payees` | A settled watched wallet (CONFIRMED or config) paying an address **no cluster wallet has ever transacted with**: native value at any amount (gas funds a fresh wallet), tokens ≥$100, never spam. Contract/busy is seen silently, unmeasured is held for the next run, a quiet EOA alerts HIGH — CRITICAL if Hyperliquid already shows the address in use. The target's own L1 is the tracer's; this covers the treasury and `0xf078969e…`, which had nothing. Seeded from history (615 addresses) so nothing old is announced |
 | Circle flows, both ends | `circle_flows.py`, `scripts/check_circle_flows.py` (watch.yml) | Circle's MessageTransmitterV2 events on HyperEVM name BOTH ends of every Circle transfer into and out of Hyperliquid: `MessageReceived` carries the source domain, the source `messageSender` (EVM or Solana bytes32) and the credited account in `cctp-forward` hook data; `MessageSent` carries the withdrawing account, destination domain and recipient. Chain-agnostic and it cannot roll out of an explorer window. CRITICAL when a wallet of his funds an account outside the cluster, when an outside account pays one of his addresses (incl. private deposit addresses and his Solana wallet), or when his account withdraws to an outside address; such accounts carry `transfer` in the roster. Sources in order (since 2026-12-08): SQD's keyless portal (`portal.sqd.dev/datasets/hyperliquid-mainnet`), Etherscan V2 (chainid 999, off the free plan since 2026-12-01), the public RPC (≈1 getLogs/min); a source that reads nothing hands over to the next; a cursor that never skips an unread range. A forwarder burn pairs with a same-amount send within [−5 s, +2 s] (all 9 stored "unattributed" findings before that were his own sends). First sample: 56 deposits in 1,000 blocks, from Arbitrum, Solana, Polygon, Base, Ethereum and Monad |
@@ -157,7 +158,28 @@ standing state and the rule each incident taught.
 - **Config cluster:** the target, the treasury, and **`0xf078969e…`** (in
   `known_self_wallets` since 2026-09-17: two-way with him at $135M/$148M, pays
   the same private Binance deposit address, runs his Circle round trips).
-  `0x160f6ef9…` sent him $100.56M and is a person too.
+  **Since 2026-12-09** the set also includes three wallets ruled his (the
+  operator delegated the rulings; notes in `config.casebook_rulings`):
+  - **P160F `0x160f6ef9…`**: six two-key relays into his HL account in under
+    80 s; two-way with his Solana wallet; $131M/$107M with the target.
+  - **`0x793a3e8a…`**: gassed and funded his Aster wallet `0x734c9213…`.
+  - **`0x41ba52ee…`**: two-way with the target.
+
+  The last two share P160F's Binance deposit address `0x373d7f33…`. None of
+  the three has a Hyperliquid account. Evidence: the rulings' notes, and the
+  local (uncommitted) `reports/Recent HYPE and USDC flow trace.md`.
+- **His book is about half hedged (measured 2026-12-09, live on the dashboard's
+  Connected page).** Spot in his own wallets covers 56% of his $92.1M perp
+  short notional:
+  - LINK, AAVE and UNI are hedged to within 1%.
+  - He holds more ENA, ETH and HYPE in spot (sENA, wstETH/cbETH, staked HYPE)
+    than he is short, so he is net long all three.
+  - BTC is unhedged.
+
+  Copying his HYPE or ETH short alone takes the opposite of his net exposure.
+  Off Hyperliquid he also trades on Aster (`0x734c9213…` is a key-held
+  wallet, not an exchange deposit address), on Variational Omni (his own
+  pool `0x6fe3a1f8…`), on Lighter and on Ethereal.
 - **Capital leaving HL in size is routine treasury management, not by itself a
   migration.** The $31.8M to Monad (Circle domain 15) is idle HL capital parked
   in Aave on Monad and returned to his own HL account. Follow an outflow to
@@ -209,7 +231,7 @@ standing state and the rule each incident taught.
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held
   `0x793a3e8a…`, `0xda0932d2…`, `0x160f6ef9…`, `0x41ba52ee…` and the
-  `0xdd53c529…` watch question.
+  `0xdd53c529…` watch question; three of those were ruled his on 2026-12-09.
 - **Every scheduled workflow was failing on 2026-10-27, and trace had not
   finished since 2026-10-18** (eight days of no roster/casebook/accounting).
   Four causes, each measured and replayed: the keeper re-dispatching a
@@ -833,6 +855,15 @@ that it is.
 
 ## Operating facts
 
+- **Every connected wallet is on one page (2026-12-09).** `src/connected.py`
+  and `scripts/build_connected.py` (trace.yml, after the casebook; the only
+  writer of `data/connected/`) feed the dashboard's Connected page and the
+  phone's Linked tab. They list every wallet tied to him on any chain, with
+  its evidence, its sources and a link for every explorer. The rows merge
+  config, `research/connected_findings.json` (curated and sourced: add
+  findings there) and the stores. The hedge table above the list reads live
+  balances: an unread balance is shown as unread, never as 0. It is a view: no
+  vote, no tier, no alert.
 - **One quiet digest a day (2026-10-12).** `scripts/send_digest.py` (watch.yml, first run at or after 07:00 UTC, day remembered in `data/state/digest_sent_day.txt`) sends `src/digest.py`'s one-screen summary at LOW priority through `alerts.send_notice`: his last fill and silence against his own p90, hunt tiers beyond his known wallets, the casebook's top suspects, the execution gate and both ceilings, the tape's sketch count, feeds blind, alert health, data age and what paged in the last 24 h. It bypasses the severity gate on purpose, never buzzes and records nothing in delivery health; `data/digest/latest.json` holds the text. Silence from the phone now means a quiet day, not a dead system.
 - **His book reaches the phone (2026-10-14).** Every watch run diffs the
   positions of the target, his known wallets and roster CONFIRMED wallets

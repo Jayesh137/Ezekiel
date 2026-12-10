@@ -3363,3 +3363,95 @@ closes through `scripts/pipeline_status.py` like every other workflow (#458).
   would have enforced, not on its status.
 - A skip that logs nothing is an outage nobody can see.
 
+
+## 2026-12-09 (later) — the relay template, his Solana wallet decoded, three rulings, a hedge measured
+
+The day's flow trace (`reports/Recent HYPE and USDC flow trace.md`, kept local) found no
+new Hyperliquid wallet of his. It did find six places where the repo was blind
+or wrong without saying so. They were fixed the same day, along with the three
+rulings it called for.
+
+**His "Solana wallet" was a token account.**
+- `2xm4bb8K…`, the CCTP recipient of his $22.75M, is a USDC token account:
+  `getAccountInfo` answers spl-token. The wallet that owns it is
+  `3ZhLGSCb…`: 748 transactions since 2024-01-01, or 762 counting the token
+  account's.
+- The watch held only the token account and paged HIGH on any new signature
+  without reading it. It could not say what had happened, and it never saw
+  the wallet's own moves.
+- Both are now followed, and every new transaction is decoded
+  (`solana_flows.py`).
+  - A Circle receipt names its payer on any chain.
+  - A Circle burn names its destination.
+  - A direct transfer names a person only when the key is on the ed25519
+    curve: program-derived addresses are pools and vaults.
+
+**The v1 MessageTransmitter quoted from memory was wrong.** Read off his own
+20 v1 transactions, the program on chain ends in `TKaecd`; the one from
+memory ends in `YBi8M` (rule 3).
+
+**Circle flows could not see who paid him on Solana.** P160F paid his Solana
+wallet $2.1M by Circle from Ethereum on 2025-01-19. `circle_flows` reads
+HyperEVM's MessageTransmitter, so a Circle transfer between two other chains
+never reaches it, and the old Solana watch decoded nothing. Solana's
+`receive_message` carries the source `messageSender`, and is read now.
+
+**A deposit through the CCTP extension was credited to the extension.**
+- `circle_flows` takes the extension contract for the sender of every
+  deposit made through it. So the six P160F → target → Hyperliquid relays
+  ($20.4M, Aug-Sep, each under 80 s) never read as a pattern, and his own
+  wallet depositing straight into an outside account would have raised
+  nothing.
+- `relay_watch.py` now reads every Arbitrum deposit: extension, Bridge2, and
+  direct burns to domain 19. Each depositor is joined to his payments in the
+  preceding 24 h.
+- Positive control: 6 of 6 relays read CRITICAL.
+- Negative controls, 0 findings each:
+  - 3 days: 20,829 deposits, $261.8M.
+  - 35 days: 284,428 deposits, $5.33B.
+
+**Three of five "payments" were $0 forgeries.** In six days, 3 of the 5 USDC
+transfers logged from his Arbitrum wallets moved $0: address poisoning, with
+his address as the sender. A relay join on them would page on a poisoner's
+deposit. Payments under $1 are dropped (`MIN_PAYMENT_USD`).
+
+**A ruling did not put a wallet under watch.**
+- The close watch drew from `watch_wallets` and the roster's
+  CONFIRMED/PROBABLE. A wallet written into `known_self_wallets` by a ruling
+  was watched per wallet by nothing, P160F included, though $41.9M of his
+  November withdrawals had gone to it.
+- Every `known_self_wallets` wallet is now watched, and `MAX_WATCHED` rose
+  from 6 to 8.
+- A newly settled wallet's payee history is a baseline (`l1_seeded`), so
+  years of payees are not announced as new.
+
+**"0% hedged" on balances that were never read.** The connected view's
+first build ran without balance reads and said 0% of his short was covered
+($0.00). Read live, the figure is 56%.
+- With no hedge rows the coverage is now `None`, and the page says the
+  balances were not read in this build.
+- A failed balance read marks the coin `unknown`, never `unhedged`.
+
+**A spam fee payer was read as custody.** Counting fee payers over
+`getSignaturesForAddress(8dQH1VxZ…)` found `2sj6yUtd…` paying for 40 of its
+389 transactions, and the wallet was written up as custody-shaped. In those
+40 it neither signs nor moves a token. It signs its own 23 and pays every
+fee. Caught before commit. Signatures for a wallet also omit transfers into
+its token accounts: his three USDC payments to it are not among its 389.
+
+**Rules.**
+- A Solana address is either a wallet or a token account. Ask
+  `getAccountInfo` before following one, and follow the owner, who is the
+  one that signs.
+- A transfer log is not a payment until it moved value. Every join keyed on
+  "his payments" drops $0.
+- A ruling must reach every detector it is meant to arm. Check each consumer
+  of `known_self_wallets`, not only the perimeter.
+- Count a role (signer, fee payer) only on transactions in which the address
+  acted.
+- A figure that was not read is shown as not read, never as 0. This is rule
+  6, and it applies to a view too.
+- A new format for a file the old code still writes needs a seed that the old
+  code never touches. A run of the old code in flight at the merge writes
+  last, so the Solana watch falls back to `data/solana/backfill.json` when its
+  reading lacks the decoded state.

@@ -4,10 +4,12 @@
 	// Every rule lives in $lib/review.js; this file wires it to taps.
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
-	import { fetchRoster, fetchWatchlist, fetchCasebook, fetchXWatch, shortAddr } from '$lib/api.js';
+	import { fetchRoster, fetchWatchlist, fetchCasebook, fetchXWatch, fetchConnected, shortAddr } from '$lib/api.js';
 	import XWatch from '$lib/XWatch.svelte';
 	import { rankedFeed, isNew, readSeen, writeSeen } from '$lib/casebook.js';
 	import CasePost from './CasePost.svelte';
+	import LinkedPost from './LinkedPost.svelte';
+	import { linkedFeed, hedgeRows, hedgeSummary } from '$lib/connected.js';
 	import {
 		sessionFeed, tabCounts, progress, dropped, dismissDropped, markReviewed, markStorySeen,
 		checkIn, localDay, freshness, watchFreshIso, readState, writeState, emptyState,
@@ -27,6 +29,8 @@
 	let watch = null;
 	let casebook = null;
 	let xwatch = null;
+	// Every wallet tied to him on any chain (data/connected/latest.json): the Linked tab.
+	let connected = null;
 	// The casebook seen-time at the moment the Ranked tab was first opened this session,
 	// frozen so the dots do not vanish under your finger (the same rule as the feed order).
 	let rankedSeen = null;
@@ -59,8 +63,10 @@
 	async function load() {
 		loading = true;
 		// A failed casebook read never fails the roster view: the Ranked tab says so alone.
-		const [r, wl, cb, xw] = await Promise.all([fetchRoster(), fetchWatchlist(), fetchCasebook(), fetchXWatch()]);
+		const [r, wl, cb, xw, cn] = await Promise.all([fetchRoster(), fetchWatchlist(), fetchCasebook(), fetchXWatch(), fetchConnected()]);
 		xwatch = xw;
+		// Like the casebook, a failed read never fails the roster view: the Linked tab says so alone.
+		connected = cn;
 		now = Date.now();
 		loading = false;
 		if (!r) {
@@ -133,7 +139,10 @@
 
 	// The queue is whichever tab is open: reviewing the strong wallets and
 	// reviewing the weak leads are two different jobs with their own finish line.
-	$: rows = roster && tab !== 'ranked' ? sessionFeed(roster, orderState, state, tab) : [];
+	$: rows = roster && (tab === 'likely' || tab === 'leads') ? sessionFeed(roster, orderState, state, tab) : [];
+	$: linked = connected ? linkedFeed(connected, 30) : [];
+	$: hedges = connected ? hedgeRows(connected) : [];
+	$: hedgeLine = connected ? hedgeSummary(connected) : null;
 	$: ranked = casebook ? rankedFeed(casebook, 25) : [];
 	$: if (tab === 'ranked' && casebook && !rankedSeenFrozen) {
 		rankedSeen = readSeen(storage());
@@ -152,7 +161,8 @@
 	$: tabs = [
 		{ value: 'likely', label: 'Priority', count: counts?.likely ?? null },
 		{ value: 'leads', label: 'Leads', count: counts?.leads ?? null },
-		{ value: 'ranked', label: 'Ranked', count: casebook ? ranked.length : null }
+		{ value: 'ranked', label: 'Ranked', count: casebook ? ranked.length : null },
+		{ value: 'linked', label: 'Linked', count: connected ? connected.counts?.wallets ?? null : null }
 	];
 	$: sheetTitle = sheet?.kind === 'watch' ? 'Close watch'
 		: sheet?.kind === 'dropped' ? 'Left the list'
@@ -241,6 +251,48 @@
 			<p class="foot">
 				{casebook.counts?.unknown ?? 0} suspects are kept in all; the dashboard's Casebook page
 				lists every one, with its case file.
+			</p>
+		{/if}
+		{:else if tab === 'linked'}
+		<p class="tabnote">
+			Every wallet tied to him on any chain: his accounts, his wallets elsewhere, venues, deposit
+			addresses, suspects and links, each with its evidence and explorer links. A status is a
+			reading; only config and your rulings are ground truth.
+		</p>
+		{#if !connected}
+			<div class="empty">
+				<p class="title">Connected view unavailable</p>
+				<p class="sub">The list could not be loaded. That is not the same as nothing being connected.</p>
+			</div>
+		{:else}
+			{#if hedges.length}
+				<section class="hedgecard" aria-label="How his book is hedged">
+					<p class="title">How his book is hedged</p>
+					{#if hedgeLine}<p class="sub">{hedgeLine}</p>{/if}
+					<ul>
+						{#each hedges as h (h.coin)}
+							<li>
+								<strong>{h.coin}</strong>
+								<span class="badge badge-{h.reading.tone}">{h.reading.label}</span>
+								<span class="nums">short {h.short} · spot {h.spot} · {h.coverage}{h.incomplete ? '+' : ''}</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="sub">A short his own spot covers is a hedge, not a bet: copying it alone is a position he does not hold.</p>
+				</section>
+			{/if}
+			{#each linked as g (g.id)}
+				<h3 class="section">{g.title} <span>{g.rows.length + g.more}</span></h3>
+				<div class="stack">
+					{#each g.rows as r (r.address)}
+						<LinkedPost {r} doc={connected} on:copy={(e) => copy(e.detail)} />
+					{/each}
+				</div>
+				{#if g.more}<p class="foot">{g.more} more on the dashboard's Connected page.</p>{/if}
+			{/each}
+			<p class="foot">
+				Built {connected.computed_at ? connected.computed_at.slice(0, 16).replace('T', ' ') + ' UTC' : '—'}.
+				A transfer is not ownership: investigate before attributing anything.
 			</p>
 		{/if}
 		{:else}
@@ -513,4 +565,30 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.drop-list .sub { flex: 1; }
+	.section {
+		margin: 18px 2px 8px;
+		font-size: 0.95rem;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.section span {
+		font-size: 0.72rem;
+		padding: 1px 8px;
+		border-radius: 999px;
+		background: var(--tint-grey);
+		color: var(--accent-grey);
+	}
+	.hedgecard {
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--bg-secondary);
+		padding: 14px;
+		margin-bottom: 8px;
+	}
+	.hedgecard .title { margin: 0 0 4px; font-weight: 700; }
+	.hedgecard .sub { margin: 4px 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45; }
+	.hedgecard ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+	.hedgecard li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.84rem; }
+	.hedgecard .nums { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-size: 0.78rem; }
 </style>

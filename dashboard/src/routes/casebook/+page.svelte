@@ -17,6 +17,13 @@
 	let docLoading = false;
 
 	onMount(async () => {
+		// The Connected page links here as ?q=<address>: show that case wherever it lives.
+		const q = new URLSearchParams(window.location.search).get('q');
+		if (q) {
+			query = q;
+			hlOnly = false;
+			includeKnown = true;
+		}
 		index = await fetchCasebook();
 		loading = false;
 	});

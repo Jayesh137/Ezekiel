@@ -416,8 +416,9 @@ def test_the_cap_ranks_on_the_rosters_evidence_not_graph_confidence():
     weak = "0x" + "a1" * 20
     strong = "0x" + "b2" * 20
     roster = {"wallets": (
+        # Enough strong rows that the cap bites on exactly one of the last two.
         [{"wallet": f"0x{i:040x}", "tier": "PROBABLE", "confidence": 0.9, "vector_count": 2,
-          "is_service": False, "reasons": [], "evidence": {}} for i in range(1, 5)]
+          "is_service": False, "reasons": [], "evidence": {}} for i in range(1, wl.MAX_WATCHED - 1)]
         + [{"wallet": weak, "tier": "PROBABLE", "confidence": 0.17, "vector_count": 2,
             "is_service": False, "reasons": [], "evidence": {}},
            {"wallet": strong, "tier": "PROBABLE", "confidence": 0.0, "vector_count": 3,
@@ -454,3 +455,44 @@ def test_a_sub_account_whose_master_is_not_a_candidate_keeps_its_slot():
                            "vector_count": 2, "is_service": False, "reasons": [],
                            "evidence": {"operator_group": {"master": "0x" + "f6" * 20}}}]}
     assert sub in [w["address"] for w in wl.watched(CFG, roster=roster)]
+
+
+# --- 2026-12-09: a ruling puts a wallet under watch by itself ----------------
+
+K1, K2 = "0x" + "1" * 40, "0x" + "2" * 40
+
+
+def test_wallets_config_calls_his_are_watched_as_settled_after_the_operators_list():
+    cfg = {**CFG, "known_self_wallets": [K2.upper().replace("0X", "0x"), K1],
+           "casebook_rulings": {K1: {"verdict": "him", "note": "relays into his account"}}}
+    got = wl.watched(cfg)
+    assert [w["address"] for w in got] == [
+        "0xdd53c5297309130ab5fe5623dc905752e3342b13", K1, K2]
+    k1 = got[1]
+    assert k1["settled"] is True and k1["source"] == "config:known_self"
+    assert "relays into his account" in k1["why"]
+
+
+def test_the_roster_keeps_its_question_slots_when_config_fills_the_watch():
+    """Five known wallets and the operator's question used to leave the roster
+    nothing under a cap of six: its open questions keep ROSTER_QUESTION_SLOTS."""
+    known = [f"0x{i:040x}" for i in range(100, 100 + wl.MAX_WATCHED)]
+    roster = {"wallets": [{"wallet": f"0x{i:040x}", "tier": "PROBABLE", "confidence": 0.5,
+                           "is_service": False, "reasons": []} for i in range(1, 9)]}
+    got = wl.watched({**CFG, "known_self_wallets": known}, roster=roster)
+    sources = [w.get("source") for w in got]
+    assert sources.count("config:known_self") == len(known), "config is never capped"
+    assert sources.count("roster") == wl.ROSTER_QUESTION_SLOTS
+
+
+def test_a_known_wallet_on_the_roster_is_watched_once_as_config():
+    roster = {"wallets": [{"wallet": K1, "tier": "CONFIRMED", "confidence": 0.9,
+                           "is_service": False, "reasons": []}]}
+    got = wl.watched({**CFG, "known_self_wallets": [K1]}, roster=roster)
+    hits = [w for w in got if w["address"] == K1]
+    assert len(hits) == 1 and hits[0]["source"] == "config:known_self"
+
+
+def test_the_target_in_known_self_is_still_never_watched():
+    got = wl.watched({**CFG, "known_self_wallets": [CFG["target_wallet"], K1]})
+    assert CFG["target_wallet"] not in [w["address"] for w in got]

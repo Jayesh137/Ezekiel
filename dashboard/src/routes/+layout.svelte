@@ -17,6 +17,7 @@
 			{ href: `${base}/transfers`, label: 'Transfers', icon: 'transfers' },
 			{ href: `${base}/roster`, label: 'Roster', icon: 'users' },
 			{ href: `${base}/casebook`, label: 'Casebook', icon: 'casebook' },
+			{ href: `${base}/connected`, label: 'Connected', icon: 'link' },
 			{ href: `${base}/study`, label: 'Study', icon: 'study' },
 			{ href: `${base}/tripwires`, label: 'Tripwires', icon: 'tripwire' },
 		] },

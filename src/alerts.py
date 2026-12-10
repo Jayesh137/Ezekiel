@@ -1305,6 +1305,57 @@ def alert_solana_activity(address: str, signatures: list, last_activity: str | N
     return _send_with_cooldown(f"solana_{address}", 24, subject, body)
 
 
+def alert_solana_flow(row: dict, severity: str, hl_state: dict | None) -> bool:
+    """A decoded transaction of his Solana wallet (src/solana_watch.py): Circle
+    money in from a payer outside his world, Circle money out to an address or
+    Hyperliquid account outside it, a person paid or paying who was never seen
+    before, or a linked Solana wallet bridging out."""
+    from src import solana_watch as sw
+
+    headline = {
+        sw.KIND_CIRCLE_OUT_OUTSIDE: "His Solana Wallet Sent Circle Money Outside The Cluster",
+        sw.KIND_CIRCLE_IN_OUTSIDE: "An Outside Wallet Paid His Solana Wallet Through Circle",
+        sw.KIND_NEW_PAYEE: "His Solana Wallet Paid An Address Never Seen Before",
+        sw.KIND_NEW_PAYER: "An Address Never Seen Before Paid His Solana Wallet",
+        sw.KIND_LEAD_BRIDGED: "A Solana Wallet Linked To Him Bridged Out",
+    }.get(row.get("kind"), "His Solana Wallet Moved Money")
+    subject = f"[EZEKIEL] {severity}: {headline}"
+    from src.chain.bridges import CCTP_DOMAINS as _domains  # noqa: N811
+    domain = row.get("destination_domain", row.get("source_domain"))
+    chain = _domains.get(domain, f"Circle domain {domain}") if domain is not None else None
+    hl = hl_state or {}
+    if hl.get("read_ok"):
+        hl_line = (f"On Hyperliquid: role {hl.get('role')}, value "
+                   f"${float(hl.get('account_value') or 0):,.0f}, born "
+                   f"{hl.get('birth') or 'never funded'}, {hl.get('fills', 0)} recent fill(s)\n")
+    else:
+        hl_line = f"On Hyperliquid: {hl.get('error') or 'not asked (no EVM address on the other end)'}\n"
+    when = "unknown"
+    try:
+        if row.get("block_time"):
+            when = datetime.fromtimestamp(int(row["block_time"]), tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+    except (TypeError, ValueError, OSError):
+        pass
+    other = (row.get("hl_account") or row.get("recipient") or row.get("payer") or row.get("to")
+             or row.get("authority") or "?")
+    amount = row.get("amount_usd")
+    amount_line = (f"${float(amount):,.2f}" if amount is not None
+                   else f"{float(row.get('amount') or 0):,.4f} {row.get('asset')}")
+    body = (
+        f"When: {when}\n"
+        f"Solana tx: https://solscan.io/tx/{row.get('signature')}\n"
+        f"Other end{f' ({chain})' if chain else ''}: {other}\n"
+        + (f"Hyperliquid account named by the hook: {row['hl_account']}\n" if row.get("hl_account") else "")
+        + f"Amount: {amount_line}\n"
+        f"{hl_line}\n"
+        f"Decoded from the Solana transaction itself (Circle's receive_message names\n"
+        f"the payer on the source chain; a burn names its recipient). A payment is a\n"
+        f"financial association to check, not proof of who owns the other end.\n"
+    )
+    key = f"solana_{sw.finding_key(row)}".lower()
+    return _send_with_cooldown(key, 168, subject, body)
+
+
 def alert_watchlist_contact(wallet: str, contact: str, what: str,
                             why: str | None = None,
                             severity: str = "CRITICAL") -> bool:
@@ -1537,6 +1588,54 @@ def alert_circle_flow(kind: str, row: dict, hl_state: dict | None) -> bool:
         f"him, is a financial association to investigate; a transfer does not establish ownership.\n"
     )
     key = f"circle_{kind}_{(row.get('tx_hash') or '').lower()}"
+    return _send_with_cooldown(key, 168, subject, body)
+
+
+def alert_relay_deposit(row: dict, severity: str, hl_state: dict | None) -> bool:
+    """Money of his reached a deposit into Hyperliquid on Arbitrum
+    (src/relay_watch.py): through a relay address into an account outside the
+    cluster, straight from a wallet of his into an outside account, or through
+    a new relay address of his into his own account.
+
+    His measured template (2026-08-21..09-23): P160F forwarded a Circle mint to
+    the target 22-48 s after it landed, and the target deposited it 22-42 s
+    later. The same two keys with a fresh address in the target's place fund a
+    new account of his, and no other detector joins the two halves.
+    """
+    from src import relay_watch as rw
+
+    headline = {
+        rw.KIND_RELAY_OUTSIDE: "His Money Was Relayed Into A Hyperliquid Account Outside The Cluster",
+        rw.KIND_HIS_WALLET_OUTSIDE: "A Wallet Of His Deposited Into A Hyperliquid Account Outside The Cluster",
+        rw.KIND_HIS_RELAY: "A New Relay Address Of His Funded His Hyperliquid Account",
+    }.get(row.get("kind"), "His Money Reached A Hyperliquid Deposit")
+    subject = f"[EZEKIEL] {severity}: {headline}"
+    hl = hl_state or {}
+    if hl.get("read_ok"):
+        hl_line = (f"The credited account on Hyperliquid: role {hl.get('role')}, value "
+                   f"${float(hl.get('account_value') or 0):,.0f}, born "
+                   f"{hl.get('birth') or 'never funded'}, {hl.get('fills', 0)} recent fill(s)\n")
+    else:
+        hl_line = f"The credited account on Hyperliquid: could not be read ({hl.get('error') or 'not asked'})\n"
+    delay = row.get("delay_seconds")
+    funders = ", ".join(row.get("funders") or []) or "(the depositor itself)"
+    body = (
+        f"Route: {row.get('route')} on Arbitrum, {float(row.get('amount_usd') or 0):,.2f} USDC\n"
+        f"{address_line(row.get('hl_account') or '', 'Credited Hyperliquid account')}\n"
+        f"{address_line(row.get('depositor') or '', 'Depositing address')}\n"
+        f"Paid by his wallet(s): {funders}\n"
+        f"His payment: ${float(row.get('funded_usd') or 0):,.2f}"
+        + (f", {delay:,.0f} s before the deposit" if isinstance(delay, (int, float)) else "")
+        + (" (same transaction)" if row.get("same_transaction") else "") + "\n"
+        f"Deposit tx: {row.get('tx_hash')} (block {row.get('block')})\n"
+        f"Funding tx(s): {', '.join(row.get('funding_txs') or []) or 'n/a'}\n"
+        f"{hl_line}\n"
+        f"Read from Arbitrum logs: the deposit (Bridge2, the CCTP extension or a\n"
+        f"Circle burn to HyperCore) and the USDC his wallet paid the depositor.\n"
+        f"A payment followed by a deposit is a financial association to check;\n"
+        f"it does not establish who owns the account.\n"
+    )
+    key = f"relay_{rw.finding_key(row)}".lower()
     return _send_with_cooldown(key, 168, subject, body)
 
 

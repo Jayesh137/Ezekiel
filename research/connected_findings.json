@@ -1,0 +1,799 @@
+{
+  "schema": 1,
+  "updated": "2026-12-09",
+  "_comment": [
+    "Curated, sourced findings for the Connected wallets page (scripts/build_connected.py merges these with",
+    "config, the perimeter, the casebook, the roster, the sentinels, the Solana watch and the relay tripwire).",
+    "A status here is a reading of evidence, never ground truth: config is the only ground truth. 'his' means",
+    "config or a measured role says so; 'linked' means one family of evidence; 'historical' does not connect."
+  ],
+  "groups": [
+    {
+      "id": "his_hl",
+      "title": "His Hyperliquid accounts",
+      "blurb": "Copy-tradeable: the accounts config says are his, with their live books."
+    },
+    {
+      "id": "his_wallets",
+      "title": "His wallets on other chains",
+      "blurb": "Ruled or configured his; no Hyperliquid account of their own. Where his capital sits and how it moves."
+    },
+    {
+      "id": "venues",
+      "title": "Venues he trades off Hyperliquid",
+      "blurb": "Positions here cannot be followed on Hyperliquid."
+    },
+    {
+      "id": "deposit",
+      "title": "His exchange deposit addresses",
+      "blurb": "Each belongs to one exchange account; a new outside sender pages."
+    },
+    {
+      "id": "relays",
+      "title": "Relay addresses",
+      "blurb": "Addresses that carried his money into a Hyperliquid deposit (relay tripwire)."
+    },
+    {
+      "id": "leads",
+      "title": "Hyperliquid suspects",
+      "blurb": "Ranked by the casebook and the roster: evidence, not proof."
+    },
+    {
+      "id": "linked",
+      "title": "Linked wallets (one family of evidence)",
+      "blurb": "Money or infrastructure ties to his wallets, not enough to call them his."
+    },
+    {
+      "id": "history",
+      "title": "Historical (GCR hypothesis, 2021-2025)",
+      "blurb": "Confirmed on public claims; does not connect to the target."
+    },
+    {
+      "id": "ruled_out",
+      "title": "Checked and ruled out",
+      "blurb": "Kept so nobody re-chases them."
+    }
+  ],
+  "wallets": [
+    {
+      "address": "0x45d26f28196d226497130c4bac709d808fed4029",
+      "label": "Target (main account)",
+      "chains": [
+        "hyperliquid",
+        "arbitrum",
+        "ethereum",
+        "base",
+        "solana-via-circle"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "The account the owner copy-trades: net short ~49 coins with an equity pair book on xyz.",
+      "evidence": [
+        "Config target. Funded on Hyperliquid 2024-02-29; first perp trades 2024-05.",
+        "Deposits through Hyperliquid's CCTP extension from its own Arbitrum address (27 deposits Jun-Oct 2026, $106M, every one credited to itself).",
+        "Nine withdrawals since 2026-11-06 ($69.7M) landed at its own Arbitrum address and were forwarded within 1-21 minutes to F078 or P160F.",
+        "Runs a settlement pool on Variational Omni (0x6fe3a1f8...) since 2026-08-13.",
+        "Burned $25.75M by Circle to his Solana wallet (24 from Arbitrum, 2 from Ethereum)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x45d26f28196d226497130c4bac709d808fed4029"
+        }
+      ]
+    },
+    {
+      "address": "0x1419e75330c71ce463102e6a1eb62fe80b412d5f",
+      "label": "Treasury",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "His second Hyperliquid account: ~$35M, money both ways with the target inside Hyperliquid, rarely trades.",
+      "evidence": [
+        "Config known_self_wallets. Two-way with the target inside Hyperliquid (~$170M).",
+        "Sent the target the 20,000 HYPE deposit of 2026-12-04 (23:05:59 UTC) in the same browser session.",
+        "Has approved 19 agents since 2024-11; its frontend agent changes when he logs in.",
+        "Pre-deposited on Ethereal (a perp venue) and placed $11M in a Morpho USDC vault (Oct 2025)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan: the treasury's Hyperliquid account and its transfers with the target",
+          "url": "https://hypurrscan.io/address/0x1419e75330c71ce463102e6a1eb62fe80b412d5f"
+        }
+      ]
+    },
+    {
+      "address": "0xf078969e55cabf9ae3f26afeb5ec627b4430f19e",
+      "label": "F078",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum",
+        "bsc"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "His DeFi wallet: holds the spot his Hyperliquid shorts hedge (LINK, AAVE, sENA); ~$24.3M.",
+      "evidence": [
+        "Config known_self_wallets since 2026-09-17: two-way with the target at $135M/$148M, pays his private Binance deposit address, runs his Circle round trips.",
+        "Received $27.8M of his November withdrawals within minutes of each.",
+        "Holds 195,499.95 LINK, 15,717 AAVE and 7,604,917.94 sENA on Ethereum against his HL shorts of 195,500 LINK, 15,721 AAVE and 7,000,000 ENA.",
+        "Topped up his Aster wallet 0x734c9213... with 2,000,000.01 USDT on 2025-09-20.",
+        "Lighter LP and staked LIT (a perp venue he uses)."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0xf078969e55cabf9ae3f26afeb5ec627b4430f19e"
+        }
+      ]
+    },
+    {
+      "address": "0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b",
+      "label": "P160F",
+      "chains": [
+        "ethereum",
+        "arbitrum",
+        "base",
+        "monad",
+        "unichain"
+      ],
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Funds and receives his Hyperliquid account: six two-key relays in under 80 s; ~$63.7M in DeFi. Ruled his 2026-12-09.",
+      "evidence": [
+        "Six times (2026-08-21..09-23, $20.4M) a Circle mint landed at P160F, P160F sent it to the target 22-48 s later, and the target deposited it into Hyperliquid 22-42 s after that.",
+        "Paid his Solana wallet $2,099,998 by Circle from Ethereum on 2025-01-19 (3 burns, the same 32-byte recipient as the target's own burns), and received $999,999 back from it on 2025-01-23.",
+        "$131M/$107M two-way with the target; $41.9M of his November withdrawals forwarded to it within minutes.",
+        "Holds 132,327.64 UNI on Ethereum against his HL short of 131,000 UNI.",
+        "Shares Binance deposit address 0x373d7f33... with 0x793a3e8a... and 0x41ba52ee...; paid 0x793a3e8a...'s first Base gas 18 s before both claimed REZ (2025-05-09).",
+        "No Hyperliquid account of its own (userRole missing)."
+      ],
+      "sources": [
+        {
+          "label": "Relay 1 (P160F -> target, 2026-08-21)",
+          "url": "https://arbiscan.io/tx/0x1fb597f711056d855849059813df7d301ac943f24412a887aecd3b436b990ff2"
+        },
+        {
+          "label": "Relay 6 (2026-09-23)",
+          "url": "https://arbiscan.io/tx/0xcc8aeb99cefe930d0a3c280f4760f8016b8b8998f55a5fe4f7fd48c9ed302d18"
+        },
+        {
+          "label": "Its $999,999 Circle mint into his Solana wallet",
+          "url": "https://solscan.io/tx/3TC4GFrN2B1VVDDQGWk1Kxw6UPdKyGszTymgo3Y7Up45VzYE7UQGFVM5uyunYYBuvPCuod4SsRpUnVpVn35aptNs"
+        },
+        {
+          "label": "Basescan: its 69 Base transactions",
+          "url": "https://basescan.org/txs?a=0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b&ps=100"
+        },
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b"
+        },
+        {
+          "label": "DeBank",
+          "url": "https://debank.com/profile/0x160f6ef9fcdde6ff3febc7a57edbfd476a8aab5b"
+        }
+      ]
+    },
+    {
+      "address": "0x793a3e8a1f0e19719bfa39288436958bcd475dc4",
+      "label": "0x793a (Aster funder)",
+      "chains": [
+        "ethereum",
+        "base"
+      ],
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Gassed and funded his Aster trading wallet; P160F paid its gas to claim the same airdrop. Ruled his 2026-12-09.",
+      "evidence": [
+        "2025-09-20: sent 0.15 ETH gas then 2,000,000 USDT to 0x734c9213..., which signed its own deposit into Aster a minute later; added 1,500,000 USDT at 10:39.",
+        "Base, 2025-05-09: P160F claimed 189,200 REZ at 05:28:13, sent it 0.05 ETH at 05:31:53, and it claimed 59,900 REZ at 05:32:11 - its only Base transaction.",
+        "Deposits into Binance 0x373d7f33... (3 deposits), the account P160F feeds.",
+        "First funded 2023-12-24 by 0x236f233d... (984 ETH). No Hyperliquid account."
+      ],
+      "sources": [
+        {
+          "label": "Basescan: its Base transactions",
+          "url": "https://basescan.org/txs?a=0x793a3e8a1f0e19719bfa39288436958bcd475dc4&ps=100"
+        },
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x793a3e8a1f0e19719bfa39288436958bcd475dc4"
+        }
+      ]
+    },
+    {
+      "address": "0x41ba52eedc421bea6a3f59b6473edddd6caa6080",
+      "label": "0x41ba",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Two-way with the target and 29 deposits into P160F's Binance account. Ruled his 2026-12-09.",
+      "evidence": [
+        "Two-way with the target: $2.5M in, $5.12M out, 300 movements.",
+        "29 deposits into Binance deposit address 0x373d7f33..., shared with P160F and 0x793a3e8a...",
+        "No Hyperliquid account."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x41ba52eedc421bea6a3f59b6473edddd6caa6080"
+        }
+      ]
+    },
+    {
+      "address": "3ZhLGSCbnm1jsgfviS8fXmdzD1Z55MduG38Rgy6y9G9s",
+      "label": "His Solana wallet",
+      "chains": [
+        "solana"
+      ],
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Signs everything he does on Solana and owns the USDC account his Circle burns mint to; 762 transactions touch the two, 2024-01-01..2026-09-21.",
+      "evidence": [
+        "Owner of USDC token account 2xm4bb8K... (getAccountInfo, 2026-12-09). The repo had mistaken that token account for the wallet.",
+        "Circle in: $25.75M from the target (Arbitrum, Ethereum) and $2.1M from P160F (Ethereum). Circle out: $11.97M to the target and $999,999 to P160F on Ethereum.",
+        "Paid 8dQH1VxZ... $18.67M USDC (2025-10-10..2026-01-10) and received $14.25M back; paid 6Utcjpbd... $310,000.",
+        "Trades on Jupiter (incl. perps), Meteora DLMM, Orca and Raydium. First funded 2024-01-01 through deBridge.",
+        "Unit (Hyperliquid's SOL bridge): no operations. No Circle burn toward Hyperliquid in its history."
+      ],
+      "sources": [
+        {
+          "label": "Solscan",
+          "url": "https://solscan.io/account/3ZhLGSCbnm1jsgfviS8fXmdzD1Z55MduG38Rgy6y9G9s"
+        },
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/3ZhLGSCbnm1jsgfviS8fXmdzD1Z55MduG38Rgy6y9G9s"
+        }
+      ]
+    },
+    {
+      "address": "2xm4bb8KmpafeC2Zcb37J7UFNcLfmKvaZmyhYKhRtVSv",
+      "label": "His Solana USDC account",
+      "chains": [
+        "solana"
+      ],
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "The USDC token account every Circle burn of his to Solana minted to ($27.85M); 407,554.58 USDC on 2026-12-09.",
+      "evidence": [
+        "A token account (owner 3ZhLGSCb..., mint USDC), not a wallet: it cannot sign.",
+        "Named as mintRecipient by 24 of the target's burns from Arbitrum, 2 from Ethereum and P160F's 3 from Ethereum (decoded on Solana, 2026-12-09)."
+      ],
+      "sources": [
+        {
+          "label": "Solscan",
+          "url": "https://solscan.io/account/2xm4bb8KmpafeC2Zcb37J7UFNcLfmKvaZmyhYKhRtVSv"
+        }
+      ]
+    },
+    {
+      "address": "0x734c92135eb462b8ba5a5edfe4000c5d7f6a6ec4",
+      "label": "His Aster wallet",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "venues",
+      "status": "his",
+      "headline": "A key-held wallet trading on Aster (a perp DEX), funded by 0x793a3e8a... and F078 - not an exchange deposit address.",
+      "evidence": [
+        "2025-09-20: gassed by 0x793a3e8a..., then signed its own USDT approval and deposit into Aster's contract 0x604dd02d....",
+        "Funded $3.5M by 0x793a3e8a... and $2,000,000.01 by F078 the same morning, all forwarded to Aster.",
+        "Watched as a deposit sentinel: a new outside sender into it pages. No Hyperliquid account."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x734c92135eb462b8ba5a5edfe4000c5d7f6a6ec4"
+        },
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x604dd02d620633ae427888d41bfd15e38483736e"
+        }
+      ]
+    },
+    {
+      "address": "0x6fe3a1f8752531a08480914d84f864e8d77e831e",
+      "label": "His Variational Omni pool",
+      "chains": [
+        "arbitrum"
+      ],
+      "group": "venues",
+      "status": "his",
+      "headline": "His own settlement pool on Variational Omni (an Arbitrum perp venue): $500K in from the target on 2026-08-13, active today.",
+      "evidence": [
+        "Three depositUSDC calls on 2026-08-13 ($20K, $80K, $400K) pulled USDC from the target's own address under one account id.",
+        "9,726 USDC settlements with Variational's liquidity pool since; $260,750 still inside on 2026-12-09.",
+        "Only two addresses ever deposited: the target and Variational's pool. A deposit from any other address would be another wallet of his."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x74bbbb0e7f0bad6938509dd4b556a39a4db1f2cd"
+        }
+      ]
+    },
+    {
+      "address": "0x8570c2aebf16ebe51690674cc7116dac6f0eb68e",
+      "label": "Binance deposit (private)",
+      "chains": [
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "His private Binance deposit address: forwards 100% of $231.2M to Binance.",
+      "evidence": [
+        "An EOA that forwards everything to a Binance hot wallet; paid by the target and F078.",
+        "The only outsider ever to pay it: 0xda0932d2... ($249,993.84, 2024-07-31). Deposit sentinel."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x8570c2aebf16ebe51690674cc7116dac6f0eb68e"
+        }
+      ]
+    },
+    {
+      "address": "0x841b9e4f5b5edf84e71da3aae2db8d4b3fb2eed4",
+      "label": "Exchange deposit (private)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "Private exchange deposit address of his: forwards 100% of $39.4M.",
+      "evidence": [
+        "Paid from his known wallets; forwards everything to Binance. Deposit sentinel."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x841b9e4f5b5edf84e71da3aae2db8d4b3fb2eed4"
+        }
+      ]
+    },
+    {
+      "address": "0x499662e04c5bc589b60de7785963a1cdecc63693",
+      "label": "Exchange deposit (private)",
+      "chains": [
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "Private exchange deposit address of his: forwards 100% of $13.2M.",
+      "evidence": [
+        "The target paid it 3 times ($2.5M) on Arbitrum. Deposit sentinel."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x499662e04c5bc589b60de7785963a1cdecc63693"
+        }
+      ]
+    },
+    {
+      "address": "0x373d7f339a01a38ee879a6692f4bacd0416c8d9a",
+      "label": "Binance deposit (shared by P160F's circle)",
+      "chains": [
+        "ethereum",
+        "base"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "One Binance account fed by P160F (25), 0x41ba52ee (29), 0x8bc110db (51), 0xa05800f6 (4) and 0x793a3e8a (3).",
+      "evidence": [
+        "Forwards everything to Binance 14; gas from Binance's feeder; Arkham labels it 'Binance Deposit'.",
+        "P160F also paid it 1,021 ETH on Base (2025-02-15..09-20) and 2,971 MORPHO (2026-02-08).",
+        "A shared deposit address proves one exchange account receives the money; Binance sub-accounts each get their own address.",
+        "Received no Hyperliquid withdrawal of any kind."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x373d7f339a01a38ee879a6692f4bacd0416c8d9a"
+        }
+      ]
+    },
+    {
+      "address": "0x4aecac3b90dd0ad50d274c19221874e5ba8a4d45",
+      "label": "HyperCore deposit address",
+      "chains": [
+        "hyperliquid"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "A deposit address inside Hyperliquid his money reached: forwards whole amounts within 10 minutes to hub 0x1f6093d3....",
+      "evidence": [
+        "Found by the trace engine from config alone (2026-10-04)."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0x8bc110db7029197c3621bea8092ab1996d5dd7be",
+      "label": "0x8bc1 (2020-era DeFi wallet)",
+      "chains": [
+        "ethereum",
+        "bsc",
+        "optimism",
+        "hyperliquid"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "51 deposits into P160F's Binance account; ~$41.7M/$35.5M two-way with P160F; same first funder as P160F.",
+      "evidence": [
+        "First-funded on Ethereum, BSC and Optimism by 0x3dca07e1..., which also first-funded P160F on Base (Arkham).",
+        "Opened the Hyperliquid app on 2023-12-24 (agent 0x198cf892..., now gone) and never deposited; only airdrop dust there.",
+        "Busy (64,833 txs): the roster grades it INFRASTRUCTURE. Early UNI/YFI/SUSHI holder, token deployer, BLUR airdrop."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x8bc110db7029197c3621bea8092ab1996d5dd7be"
+        }
+      ]
+    },
+    {
+      "address": "0x3dca07e16b2becd3eb76a9f9ce240b525451f887",
+      "label": "0x3dca (common first funder)",
+      "chains": [
+        "ethereum",
+        "base"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "First funder of both P160F (Base, 470 ETH) and 0x8bc110db (Ethereum, BSC, Optimism).",
+      "evidence": [
+        "Personal wallet, 19,369 Ethereum txs, balance peaked ~$9.5M in 2021; no entity label.",
+        "Hyperliquid: airdrop dust only."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x3dca07e16b2becd3eb76a9f9ce240b525451f887"
+        }
+      ]
+    },
+    {
+      "address": "0x236f233dbf78341d25fb0f1bd14cb2ba4b8a777c",
+      "label": "0x236f (0x793a's first funder)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "First-funded 0x793a3e8a (984 ETH, 2023-12-24); paid P160F $27.9M and received $5.5M.",
+      "evidence": [
+        "Two-way with P160F 2024-06-11..2025-03-12 (27 movements: ETH, stETH, cbETH, EIGEN, REZ, stablecoins).",
+        "No Hyperliquid account."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x236f233dbf78341d25fb0f1bd14cb2ba4b8a777c"
+        }
+      ]
+    },
+    {
+      "address": "0x2bb7d1c7f4127ed31b18efbe6339592a469d5f90",
+      "label": "0x2bb7 (P160F DeFi counterparty)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "Two-way DeFi counterparty of P160F: $3.25M to P160F, $16.27M from it (2024-06..2025-04).",
+      "evidence": [
+        "Moves ETH, stETH, ezETH, rsETH, EIGEN and USDC with P160F.",
+        "No Hyperliquid account; no Circle burn toward Hyperliquid."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x2bb7d1c7f4127ed31b18efbe6339592a469d5f90"
+        }
+      ]
+    },
+    {
+      "address": "0xa05800f6367accd608dce3e74a804eeb9ea30c46",
+      "label": "0xa058",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "4 deposits ($2.1M) into P160F's Binance account 0x373d7f33.",
+      "evidence": [
+        "A casebook case. No Hyperliquid account; no Circle burn toward Hyperliquid."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0xa05800f6367accd608dce3e74a804eeb9ea30c46"
+        }
+      ]
+    },
+    {
+      "address": "0x9ea908bd2d294161c40b9accb095e91ff27f09df",
+      "label": "P160F's Snapshot delegate",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "The address P160F delegates its governance votes to (Snapshot).",
+      "evidence": [
+        "No Hyperliquid account; no Bridge2 payout or Circle mint."
+      ],
+      "sources": [
+        {
+          "label": "Arkham",
+          "url": "https://arkm.com/explorer/address/0x9ea908bd2d294161c40b9accb095e91ff27f09df"
+        }
+      ]
+    },
+    {
+      "address": "8dQH1VxZnD6N8iigY5EsjXbFyoETppzFEmVUfS7XKhMp",
+      "label": "8dQH (Solana, two-way with him)",
+      "chains": [
+        "solana"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "Two-way with his Solana wallet: $18.67M USDC from him, $14.25M back (latest 2026-08-21, minutes before he burned $1.65M to the target).",
+      "evidence": [
+        "A wallet with its own key: it signs its own 23 transactions and pays every fee. Of the other transactions that name it (2024-12-18..2026-12-06), 129 are dust airdrops from 88 senders and 40 are paid for by 2sj6yUtd... without moving any of its tokens.",
+        "On 2026-08-21 it paid him $1,445,250 at 02:50 UTC; he burned $650,000 and $1,000,000 to the target at 02:54 and 02:55: money into his Hyperliquid route within five minutes, the P160F relay shape on Solana. One family (money), so a lead.",
+        "Passed 47.9B BONK and $5.84M USDC on to 6Utcjpbd..., which he also paid ($310,000).",
+        "Address poisoners mint look-alikes of it (8dQH...KhMp), so treat any similar address with care.",
+        "No Circle burn and no Unit operation: no route to Hyperliquid seen. Watched as a Solana lead."
+      ],
+      "sources": [
+        {
+          "label": "Solscan",
+          "url": "https://solscan.io/account/8dQH1VxZnD6N8iigY5EsjXbFyoETppzFEmVUfS7XKhMp"
+        },
+        {
+          "label": "His $4.5M payment to it",
+          "url": "https://solscan.io/tx/2US7YbCS8iomUXFe8JXmp8B2jPoQ126MeqR6YFkk4qGGpLnBUCnoVxFnqbyoCLVw28WXWQwWFcrkf7rvtJ8HSojC"
+        }
+      ]
+    },
+    {
+      "address": "6Utcjpbd9GQb92NPXNLGSRUsoxGyTLK2XQcDdxwTD5mr",
+      "label": "6Utc (Solana)",
+      "chains": [
+        "solana"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "He paid it $310,000 USDC (2025-02-28); 8dQH1VxZ paid it $5.84M and 47.9B BONK.",
+      "evidence": [
+        "16 transactions 2025-01-26..2026-01-24; holds no SOL today."
+      ],
+      "sources": [
+        {
+          "label": "Solscan",
+          "url": "https://solscan.io/account/6Utcjpbd9GQb92NPXNLGSRUsoxGyTLK2XQcDdxwTD5mr"
+        }
+      ]
+    },
+    {
+      "address": "0xda0932d2a880bafa82bc2ac41ab0caafc5544f52",
+      "label": "0xda09 (paid his deposit address)",
+      "chains": [
+        "ethereum",
+        "hyperliquid"
+      ],
+      "group": "linked",
+      "status": "linked",
+      "headline": "The only outsider ever to pay his private Binance deposit address: $249,993.84 on 2024-07-31.",
+      "evidence": [
+        "A one-day wallet with a $6 Hyperliquid account that never traded. In the operator's ruling queue."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0x246ea68f4516f2d09de8754708255d567477ec21",
+      "label": "GCR-hypothesis wallet (2021)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "history",
+      "status": "historical",
+      "headline": "Confirmed on four public claims (the 2021 Sad Doge NFT sale); does NOT connect to the target.",
+      "evidence": [
+        "Funded 2021-06-11 with 676.8 ETH from Binance; sold Zora token 3372 for exactly 2,000,000 USDC on 2021-08-27.",
+        "No Hyperliquid account; no counterparty of the target. A tripwire (scripts/check_gcr_wallets.py)."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0xd7d8f266c637948846bd2fdc4d906f6ba112de39",
+      "label": "GCR-hypothesis conduit (2021)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "history",
+      "status": "historical",
+      "headline": "$66.6M moved through it in two weeks of 2021, on to Binance and MEXC.",
+      "evidence": [
+        "A conduit, not a treasury; last deliberate act Feb 2023."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0x7502aafc50fb35d44f885500c50852c5bb36051d",
+      "label": "GCR-hypothesis deposit address (2025)",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "history",
+      "status": "historical",
+      "headline": "363.2 ETH from two cluster wallets on 2025-01-19, forwarded to an exchange.",
+      "evidence": [
+        "Shared by 0x398d2824... and 0xc70a4ddd... within eighty minutes."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0x8def9f50456c6c4e37fa5d3d57f108ed23992dae",
+      "label": "'Loracle' (web stories)",
+      "chains": [
+        "hyperliquid"
+      ],
+      "group": "ruled_out",
+      "status": "ruled_out",
+      "headline": "The 'whale shorting HYPE and tech' in 2026 press stories - not the target.",
+      "evidence": [
+        "Held at WATCH under a style veto."
+      ],
+      "sources": []
+    },
+    {
+      "address": "0x9430801ebaf509ad49202aabc5f5bc6fd8a3daf8",
+      "label": "Exchange gas feeder",
+      "chains": [
+        "ethereum"
+      ],
+      "group": "ruled_out",
+      "status": "ruled_out",
+      "headline": "An exchange's gas feeder: settled no.",
+      "evidence": [],
+      "sources": []
+    }
+  ],
+  "hedge_tokens": {
+    "_comment": [
+      "Spot that could hedge his perp shorts, read live from his own wallets by scripts/build_connected.py.",
+      "Each contract was verified on-chain (name, symbol, decimals) before it was listed; never list one from memory.",
+      "rate: the selector that converts one token into the perp coin's units (wstETH stEthPerToken, cbETH exchangeRate,",
+      "sENA ERC-4626 convertToAssets(1e18)). Plain balances only: DeFi positions and loans are not read."
+    ],
+    "evm": [
+      {
+        "coin": "ETH",
+        "chain": "ethereum",
+        "token": "ETH",
+        "native": true,
+        "decimals": 18
+      },
+      {
+        "coin": "ETH",
+        "chain": "ethereum",
+        "token": "WETH",
+        "contract": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol WETH, 18 decimals"
+      },
+      {
+        "coin": "ETH",
+        "chain": "ethereum",
+        "token": "stETH",
+        "contract": "0xae7ab96520de3a18e5e111b5eaab095312d7fe84",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol stETH, 18 decimals"
+      },
+      {
+        "coin": "ETH",
+        "chain": "ethereum",
+        "token": "wstETH",
+        "contract": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0",
+        "decimals": 18,
+        "rate": {
+          "call": "0x035faf82"
+        },
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol wstETH, 18 decimals; stEthPerToken 1.2515"
+      },
+      {
+        "coin": "ETH",
+        "chain": "ethereum",
+        "token": "cbETH",
+        "contract": "0xbe9895146f7af43049ca1c1ae358b0541ea49704",
+        "decimals": 18,
+        "rate": {
+          "call": "0x3ba0b9a9"
+        },
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol cbETH, 18 decimals; exchangeRate 1.1462"
+      },
+      {
+        "coin": "BTC",
+        "chain": "ethereum",
+        "token": "WBTC",
+        "contract": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+        "decimals": 8,
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol WBTC, 8 decimals"
+      },
+      {
+        "coin": "BTC",
+        "chain": "ethereum",
+        "token": "cbBTC",
+        "contract": "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+        "decimals": 8,
+        "verified": "eth_call on Ethereum, 2026-12-09: symbol cbBTC, 8 decimals"
+      },
+      {
+        "coin": "LINK",
+        "chain": "ethereum",
+        "token": "LINK",
+        "contract": "0x514910771af9ca656af840dff83e8264ecf986ca",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: name ChainLink Token, symbol LINK, 18 decimals"
+      },
+      {
+        "coin": "AAVE",
+        "chain": "ethereum",
+        "token": "AAVE",
+        "contract": "0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: name Aave Token, symbol AAVE, 18 decimals"
+      },
+      {
+        "coin": "UNI",
+        "chain": "ethereum",
+        "token": "UNI",
+        "contract": "0x1f9840a85d5af5bf1d1762f925bdaddc4201f984",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: name Uniswap, symbol UNI, 18 decimals"
+      },
+      {
+        "coin": "ENA",
+        "chain": "ethereum",
+        "token": "ENA",
+        "contract": "0x57e114b691db790c35207b2e685d4a43181e6061",
+        "decimals": 18,
+        "verified": "eth_call on Ethereum, 2026-12-09: name ENA, symbol ENA, 18 decimals"
+      },
+      {
+        "coin": "ENA",
+        "chain": "ethereum",
+        "token": "sENA",
+        "contract": "0x8be3460a480c80728a8c4d7a5d5303c85ba7b3b9",
+        "decimals": 18,
+        "rate": {
+          "call": "0x07a2d13a",
+          "arg": 1000000000000000000
+        },
+        "verified": "eth_call on Ethereum, 2026-12-09: name Staked ENA, symbol sENA, 18 decimals; ERC-4626 asset() = ENA, convertToAssets(1e18) 1.0183"
+      }
+    ],
+    "hyperliquid": [
+      {
+        "coin": "HYPE",
+        "token": "HYPE",
+        "spot": "HYPE",
+        "staked": true,
+        "verified": "spotClearinghouseState + delegatorSummary, 2026-12-09: target 104,180.6 staked; treasury 506,900.5 staked + 92,760.9 spot"
+      }
+    ]
+  }
+}

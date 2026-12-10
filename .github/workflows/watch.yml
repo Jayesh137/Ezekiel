@@ -92,8 +92,10 @@ jobs:
     # 8 -> 15 on 2026-10-27 (three wallets at ~7s per Hyperliquid call on the
     # runner overran 8 on most runs), which lifts this to 39. 45 since
     # 2026-12-09: later steps took the caps to 40, past the ceiling, and
-    # checkout, pip and the push are uncapped (tests pin the sum).
-    timeout-minutes: 45
+    # checkout, pip and the push are uncapped (tests pin the sum). 55 since
+    # the relay tripwire (4) and the Solana watch (3) joined the job on the
+    # same day: caps 47, plus five uncapped minutes.
+    timeout-minutes: 55
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -177,6 +179,40 @@ jobs:
         # READ_SECONDS is 120; a hung call is bounded by its own 30s timeout.
         timeout-minutes: 4
         run: exec python scripts/check_circle_flows.py
+      # His relay template (src/relay_watch.py): every deposit into Hyperliquid
+      # on Arbitrum - the CCTP extension, Bridge2, Circle burns to HyperCore -
+      # joined against the USDC his wallets paid out in the day before it. He
+      # funds his account through two keys in under 80 seconds (P160F -> the
+      # target -> the extension, six times Aug-Sep 2026); the same template
+      # with a fresh address in the target's place funds a new account of his,
+      # and nothing else joins the two halves. Keyless public RPC: an hour of
+      # all three feeds is three calls (~300 deposits) in under a second.
+      - name: Watch his relay template on Arbitrum
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        env:
+          BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
+          BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          GITHUB_TOKEN: ${{ github.token }}
+        # READ_SECONDS is 100 (checked between chunks); a call is bounded by
+        # (10, 30) s per host, so a hung host costs one step, never the job.
+        timeout-minutes: 4
+        run: exec python scripts/check_relays.py
+      # His Solana wallet (3ZhLGSCb..., owner of the token account 2xm4bb8K...
+      # his Circle burns mint to), decoded transaction by transaction: who pays
+      # it through Circle from any chain, where its burns go, new people paid
+      # or paying. Moved here from trace.yml on 2026-12-09: one writer of
+      # data/solana/, every ~10 minutes instead of every ~3 hours.
+      - name: Watch his Solana wallet
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        env:
+          BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
+          BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          GITHUB_TOKEN: ${{ github.token }}
+        # A signature read per address and one getTransaction per new one.
+        timeout-minutes: 3
+        run: exec python scripts/check_solana.py
       # Hyperliquid's own edge, read on Arbitrum: Bridge2's FinalizedWithdrawal
       # names the account that withdrew AND where the money went, for every
       # account (docs/superpowers/specs/2026-10-06-boundary-trace-design.md).

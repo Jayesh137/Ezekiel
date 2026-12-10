@@ -136,8 +136,13 @@ dashboard/
             ├── Stories.svelte         close-watch row
             ├── WatchDetail.svelte     sheet body for one watched wallet
             ├── ReviewProgress.svelte  progress ring card + "all caught up"
-            └── WalletPost.svelte      one roster wallet as a feed post
+            ├── WalletPost.svelte      one roster wallet as a feed post
+            └── LinkedPost.svelte      one connected wallet (Linked tab)
 ```
+
+The Linked tab (2026-12-09) and the dashboard's Connected page share
+`src/lib/connected.js` (pure, `connected.test.js`): sections, filters,
+explorer links built from the FULL address only, the hedge table.
 
 **The boundary that matters:** `review.js` holds **all** the decisions (what
 is shown, in what order, what counts as new, what the streak is) as pure
@@ -440,6 +445,13 @@ committed, and the script is run by hand.
 opens Safari's in-app browser over the app, and **Done** returns to the same
 scroll position.
 
+Every address links to Hypurrscan, with one exception (2026-12-09): the
+Linked tab and the Connected page also list each chain's explorers
+(`explorerLinks` in `src/lib/connected.js`), because the wallets there live
+on any chain. Hypurrscan still comes first for an EVM address, every link is
+built from the full address, and a shortened address gets none. Both
+`connected.test.js` and `tests/test_wallet_links.py` pin this.
+
 ---
 
 ## 8. Data contract
@@ -471,6 +483,22 @@ unless a change landed in the last 7 days): `computed_at`, `accounts_watched`, `
 `accounts{id}`: `.handle`, `.status`, `.last_read`, `.profile.protected`, `.profile.tweets`.
 Written by `scripts/check_x_profiles.py`. A missing file hides the card on the phone.
 
+**`data/connected/latest.json`** (the Linked tab and the Connected page; written by
+`scripts/build_connected.py` in trace.yml): `computed_at`, `groups[]` (`.id`, `.title`,
+`.blurb`), `counts.wallets`, `counts.on_hl`, `counts.solana`, `inputs{name}` (`.ok`, `.error`),
+`hedge_note`, `book` (`.short_usd`, `.long_usd`, `.positions`, `.hedged_short_usd`,
+`.hedged_share`, null when the balances were not read), `hedges[]` (`.coin`, `.short`,
+`.short_usd`, `.spot`, `.coverage`, `.reading`, `.complete`, `.net`, `.net_usd`,
+`.holdings[]` with `.wallet`, `.token`, `.amount`, `.underlying`), and for each of
+`wallets[]`: `.address`, `.label`, `.group`, `.status`, `.target`, `.headline`,
+`.evidence[]`, `.sources[]` (`.label`, `.url`: only https is rendered), `.chains[]`,
+`.basis[]`, `.flows[]` (`.direction`, `.counterparty`, `.asset`, `.amount`, `.usd`,
+`.count`, `.first`, `.last`, `.via`), `.ruling`, `.perimeter`, `.tier`, `.vectors[]`,
+`.casebook` (`.rank`, `.p`, `.families[]`), `.sentinel` (`.cluster_paid_usd`,
+`.outside_senders[]`), `.solana.last_activity`, and `.hl` (`.on_hl`, `.role`, `.value`,
+`.value_source`, `.perp_value`, `.positions`, `.month_volume`, `.last_fill_ms`). A missing
+file shows "Connected view unavailable" on that tab only.
+
 **Vector labels** cover every name `src/roster.py` defines: `transfer`,
 `linkage`, `correlation`, `behavioural`, `hl_native`, `shared_agent`,
 `explicit_link`, `dormancy_handoff` and `referral`. An unknown name renders
@@ -485,6 +513,8 @@ raw rather than disappearing.
 | Roster fetch fails | "Couldn't load the roster", plus Retry. State is untouched. |
 | Watchlist fetch fails | The feed still renders, and the stories row says it could not load |
 | Casebook fetch fails | The Ranked tab says "Casebook unavailable"; the other tabs are untouched |
+| Connected fetch fails | The Linked tab says "Connected view unavailable"; the other tabs are untouched |
+| A builder input was unreadable | The Connected page names it ("Built without: …") instead of looking complete |
 | Data over 6h old | Red freshness line. The feed still renders, clearly dated. |
 | Watched wallet `read_ok: false` | Red story ring, and the sheet says "could not read" with the errors |
 | Figure absent | `—` |

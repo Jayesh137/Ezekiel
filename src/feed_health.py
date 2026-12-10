@@ -29,6 +29,8 @@ WATCH_FEEDS = {
     "Circle flows": ("circle_flows/latest.json", "computed_at", 360),
     "boundary attribution": ("boundary/latest.json", "computed_at", 360),
     "X profiles": ("x_watch/latest.json", "computed_at", 360),
+    "relay tripwire": ("relays/latest.json", "computed_at", 360),
+    "Solana wallet": ("solana/latest.json", "computed_at", 360),
 }
 OTHER_FEEDS = {
     "roster": ("roster/latest.json", "computed_at", 720),
@@ -139,6 +141,30 @@ def _circle(doc: dict):
     if isinstance(blocks, int) and blocks >= CIRCLE_MIN_BLOCKS_FOR_ZERO and \
             (doc.get("deposits_read") or 0) + (doc.get("withdrawals_read") or 0) == 0:
         return f"0 Circle transfers decoded in {blocks:,} blocks"
+    return None
+
+
+# Every Arbitrum deposit into Hyperliquid, three routes: ~300 an hour
+# (measured 2026-12-09), so a quarter of an hour with none read is blindness.
+RELAY_MIN_BLOCKS_FOR_ZERO = 3_600
+
+
+def _relays(doc: dict):
+    if doc.get("read_ok") is False and doc.get("error"):
+        return f"reads failing: {str(doc['error'])[:120]}"
+    blocks = doc.get("blocks_read")
+    if isinstance(blocks, int) and blocks >= RELAY_MIN_BLOCKS_FOR_ZERO and not doc.get("deposits_read"):
+        return f"0 deposits into Hyperliquid read in {blocks:,} Arbitrum blocks"
+    return None
+
+
+def _solana(doc: dict):
+    wallets = [w for w in doc.get("wallets") or [] if isinstance(w, dict)]
+    if wallets and all(w.get("read_ok") is False for w in wallets):
+        return f"every one of {len(wallets)} Solana address(es) unreadable"
+    held = doc.get("pending") or []
+    if len(held) >= 5:
+        return f"{len(held)} Solana transaction(s) held unread"
     return None
 
 
@@ -255,6 +281,8 @@ BLIND_CHECKS = {
     "close watch": _watch,
     "X profiles": _x_profiles,
     "Circle flows": _circle,
+    "relay tripwire": _relays,
+    "Solana wallet": _solana,
     "roster": _roster,
     "HL account surface": _surface,
     "identities": _identities,
