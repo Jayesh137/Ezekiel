@@ -1,13 +1,13 @@
 {
-  "computed_at": "2026-12-10T02:16:47.186864+00:00",
+  "computed_at": "2026-12-10T03:01:24.618939+00:00",
   "target": "0x45d26f28196d226497130c4bac709d808fed4029",
-  "wallet_count": 6172,
+  "wallet_count": 6168,
   "behavioural_counts_as_a_vector": false,
   "tier_counts": {
     "CONFIRMED": 5,
-    "POSSIBLE": 25,
-    "WATCH": 5649,
-    "INFRASTRUCTURE": 493
+    "POSSIBLE": 24,
+    "WATCH": 5645,
+    "INFRASTRUCTURE": 494
   },
   "tier_semantics": "CONFIRMED=configured trusted seed; other tiers=investigation priority",
   "demoted_count": 53,
@@ -38,6 +38,11 @@
       "was": "POSSIBLE"
     },
     {
+      "wallet": "0x3b2d7db2e70b4f4ea83043a8dc00f7e40198b5cc",
+      "tier": "WATCH",
+      "was": "PROBABLE"
+    },
+    {
       "wallet": "0x02745fb27d7cee999fccf295f9d4a897fd22a7f7",
       "tier": "WATCH",
       "was": "POSSIBLE"
@@ -49,11 +54,6 @@
     },
     {
       "wallet": "0xddea98275cefb1e5ee70e43eeb404a0d977a0472",
-      "tier": "WATCH",
-      "was": "PROBABLE"
-    },
-    {
-      "wallet": "0x3b2d7db2e70b4f4ea83043a8dc00f7e40198b5cc",
       "tier": "WATCH",
       "was": "PROBABLE"
     },
@@ -156,7 +156,7 @@
         "behavioural_threshold": 0.8,
         "hl_role": "user",
         "hl_account_value": 54.0,
-        "hl_total_value": 51437.866695,
+        "hl_total_value": 51436.427157,
         "hl_month_volume": 0.0,
         "hl_birth_ms": 1735768080050,
         "hyperevm_nonce": 0
@@ -254,7 +254,7 @@
         "behavioural_threshold": 0.8,
         "hl_role": "user",
         "hl_account_value": 0.0,
-        "hl_total_value": 37706450.767203,
+        "hl_total_value": 37657276.895025,
         "hl_month_volume": 0.0,
         "hl_birth_ms": 1723677360091,
         "frontend_agent": "0xc3cf516f3db0d15a8d45432061d824e0490f743a",
@@ -1916,7 +1916,7 @@
       "confidence": 0.1125,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
-        "Repeated transfers (29645 separate movements)",
+        "Repeated transfers (29654 separate movements)",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -1924,7 +1924,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 29645,
+          "edge_count": 29654,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 2514967.4,
@@ -2046,7 +2046,7 @@
       "confidence": 0.1125,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
-        "Repeated transfers (2522 separate movements)",
+        "Repeated transfers (2535 separate movements)",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -2054,7 +2054,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2522,
+          "edge_count": 2535,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 33627922.96,
@@ -2258,105 +2258,6 @@
       "rank_strength": 0.1125
     },
     {
-      "wallet": "0x690c3eebf6ee237f00fc96f9766282f096c191cc",
-      "vectors": [
-        "transfer"
-      ],
-      "confidence": 0.1125,
-      "classification": "OPERATIONAL_COUNTERPARTY",
-      "reasons": [
-        "Repeated transfers (15 separate movements)",
-        "Reached at 2 hops from target \u2014 confidence discounted"
-      ],
-      "evidence": {
-        "service_reason": null,
-        "totals": {
-          "received_from_target_usd": 0,
-          "sent_to_target_usd": 0,
-          "edge_count": 15,
-          "unvalued_edge_count": 0
-        },
-        "self_flow_usd": 2950767.59,
-        "depth": 2,
-        "chains": [
-          "ethereum"
-        ],
-        "behavioural_score": 0.0,
-        "behavioural_tier": null,
-        "behavioural_scored_at": null,
-        "behavioural_scorer_current": false,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "hl_role": "missing",
-        "hl_account_value": 0.0,
-        "hl_total_value": 0.0,
-        "hl_month_volume": 0.0,
-        "hl_birth_ms": null
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 1,
-      "observations": [
-        {
-          "wallet": "0x690c3eebf6ee237f00fc96f9766282f096c191cc",
-          "source": "funding_route",
-          "positive": true,
-          "event_id": "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0",
-          "parent_event_ids": [
-            "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0"
-          ],
-          "assertion": "observed_transfer",
-          "confirms_owner": false,
-          "status": "ok",
-          "observed_at": "2026-12-10T01:20:05.298461+00:00",
-          "category": "financial"
-        },
-        {
-          "source": "transfer",
-          "category": "financial"
-        }
-      ],
-      "evidence_summary": {
-        "families": [
-          {
-            "sources": [
-              "funding_route",
-              "transfer"
-            ],
-            "categories": [
-              "financial"
-            ],
-            "parent_event_ids": [
-              "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0"
-            ],
-            "provenance_complete": false,
-            "research_only": false
-          }
-        ],
-        "independent_groups": 1,
-        "promotable_groups": 1,
-        "categories": {
-          "protocol": [],
-          "financial": [
-            0
-          ],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 1,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 1,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "POSSIBLE",
-      "peak_tier": "POSSIBLE",
-      "tier_dropped_from": null,
-      "rank_strength": 0.1125
-    },
-    {
       "wallet": "0x9696f59e4d72e237be84ffd425dcad154bf96976",
       "vectors": [
         "transfer"
@@ -2364,7 +2265,7 @@
       "confidence": 0.1125,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
-        "Repeated transfers (2473 separate movements)",
+        "Repeated transfers (2478 separate movements)",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -2372,7 +2273,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2473,
+          "edge_count": 2478,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 48955775.55,
@@ -3844,7 +3745,12 @@
           "chains": [
             "ethereum"
           ]
-        }
+        },
+        "hl_role": "missing",
+        "hl_account_value": 0.0,
+        "hl_total_value": 0.0,
+        "hl_month_volume": 0.0,
+        "hl_birth_ms": null
       },
       "is_service": false,
       "known_self": false,
@@ -50947,46 +50853,139 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0x7570206ce9891ba4106be650e07ffb94df7ca8ec",
+      "wallet": "0x251f933e62283b6178d6f8c5629859dfa8b96e5d",
       "vectors": [],
       "confidence": 0.0,
       "classification": null,
       "reasons": [],
       "evidence": {
-        "behavioural_score": 0.338,
+        "behavioural_score": 0.5296,
         "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-11-08T06:21:56.830253+00:00",
+        "behavioural_scored_at": "2026-12-06T23:57:48.775367+00:00",
         "behavioural_scorer_current": true,
-        "style_vetoes": [
-          "Decision frequency 12x apart (1.67 vs 20.50 position episodes/day)",
-          "Incompatible hold style: 80% vs 4% of holds under 1h"
-        ],
+        "style_vetoes": [],
         "behavioural_threshold": 0.8,
-        "portfolio_overlap": 0.0754,
-        "shared_rare_markets": [
-          "2Z",
-          "INIT",
-          "SEI",
-          "kSHIB",
-          "VIRTUAL"
-        ],
-        "hl_role": "user",
-        "hl_account_value": 110644.843113,
-        "hl_total_value": 287415.908266,
-        "hl_month_volume": 57677282.33,
-        "hl_birth_ms": 1784761440054,
-        "dormancy_handoff": {
-          "score": 0.8095,
-          "gap_length": 13,
-          "delay_days": 1,
-          "candidate_first_day": 20656
+        "study": {
+          "as_of": "2026-12-10T00:21:07.160000+00:00",
+          "rank": 0.0,
+          "coverage_days": 17,
+          "families": {
+            "tooling": {
+              "verdict": "neutral",
+              "lr": null,
+              "by": [],
+              "key": {
+                "style": "MANUAL_UI",
+                "client_ids": 0.0,
+                "maker": 0.0,
+                "rhythm_s": null,
+                "clip_strength": null
+              },
+              "basis": null
+            }
+          }
         },
+        "hl_role": "user",
+        "hl_account_value": 0.0,
+        "hl_total_value": 665550.726123,
+        "hl_month_volume": 117260410.6,
+        "hl_birth_ms": 1780528080033,
+        "dormancy_handoff": {
+          "score": 0.5079,
+          "gap_length": 11,
+          "delay_days": 2,
+          "candidate_first_day": 20607
+        },
+        "referral_pairs": [
+          {
+            "with": "0x36874c195c02152a42e8db30c7053b71d7342067",
+            "role": "referred",
+            "code_accounts": 2
+          }
+        ]
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.5079
+    },
+    {
+      "wallet": "0xf29c6bc1147a841519b382459a6d7a373c6b9971",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "behavioural_score": 0.3098,
+        "behavioural_tier": "BACKGROUND",
+        "behavioural_scored_at": "2026-12-07T18:54:28.726539+00:00",
+        "behavioural_scorer_current": true,
+        "style_vetoes": [],
+        "behavioural_threshold": 0.8,
+        "study": {
+          "as_of": "2026-12-10T00:21:07.160000+00:00",
+          "rank": 0.0,
+          "coverage_days": 17,
+          "families": {
+            "tooling": {
+              "verdict": "neutral",
+              "lr": null,
+              "by": [],
+              "key": {
+                "style": "MANUAL_UI",
+                "client_ids": 0.0,
+                "maker": 0.4875,
+                "rhythm_s": 0.5235,
+                "clip_strength": null
+              },
+              "basis": null
+            }
+          }
+        },
+        "hl_role": "user",
+        "hl_account_value": 493099.851978,
+        "hl_total_value": 5198087.19781,
+        "hl_month_volume": 263342124.02,
+        "hl_birth_ms": 1780530480077,
+        "frontend_agent": "0x7d964a3d0a668c30aadb14677f292123e45a9b90",
+        "dormancy_handoff": {
+          "score": 0.5079,
+          "gap_length": 11,
+          "delay_days": 2,
+          "candidate_first_day": 20607
+        },
+        "referral_pairs": [
+          {
+            "with": "0x7da85a334e43a6b1c2c0da9623409d9ee9047747",
+            "role": "referred",
+            "code_accounts": 1
+          }
+        ],
         "operator_group": {
-          "master": "0x7570206ce9891ba4106be650e07ffb94df7ca8ec",
+          "master": "0xf29c6bc1147a841519b382459a6d7a373c6b9971",
           "subaccounts": [
-            "0xa9e9aa6850e73ac3e8670afa8343e38eed3802fc",
-            "0xbcbb3b76689065f06ace0079b78e39f540336b1e",
-            "0xcec9566a39808401fffb142cad91f0e9996ac105"
+            "0xcb13d362950a0b0ecd2f0b06a7e47c5bef1f011c"
           ]
         },
         "vectors_via_group": [],
@@ -51016,7 +51015,155 @@
       "tier": "WATCH",
       "peak_tier": "WATCH",
       "tier_dropped_from": null,
-      "rank_strength": 0.8095
+      "rank_strength": 0.5079
+    },
+    {
+      "wallet": "0x696d1265c8fc4f14797abebfae3c43ebfa9d8e28",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "behavioural_score": 0.4823,
+        "behavioural_tier": "BACKGROUND",
+        "behavioural_scored_at": "2026-12-09T13:55:53.838761+00:00",
+        "behavioural_scorer_current": true,
+        "style_vetoes": [],
+        "behavioural_threshold": 0.8,
+        "study": {
+          "as_of": "2026-12-10T00:21:07.160000+00:00",
+          "rank": 0.0,
+          "coverage_days": 17,
+          "families": {
+            "tooling": {
+              "verdict": "insufficient",
+              "lr": null,
+              "by": [],
+              "key": {
+                "style": null,
+                "client_ids": null,
+                "maker": null,
+                "rhythm_s": null,
+                "clip_strength": null
+              },
+              "basis": null
+            }
+          }
+        },
+        "hl_role": "user",
+        "hl_account_value": 0.0,
+        "hl_total_value": 0.0,
+        "hl_month_volume": 256672146.39,
+        "hl_birth_ms": 1781736720020,
+        "dormancy_handoff": {
+          "score": 0.4921,
+          "gap_length": 10,
+          "delay_days": 2,
+          "candidate_first_day": 20621
+        }
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.4921
+    },
+    {
+      "wallet": "0x3b2d7db2e70b4f4ea83043a8dc00f7e40198b5cc",
+      "vectors": [],
+      "confidence": 0.1719,
+      "classification": "OPERATIONAL_COUNTERPARTY",
+      "reasons": [
+        "Repeated transfers (4 separate movements)",
+        "Behavioural similarity only 29% \u2014 weak on its own",
+        "Actively trading on Hyperliquid after receiving funds",
+        "Last movement 92 days ago \u2014 transfer evidence aged to 100%",
+        "Reached at 2 hops from target \u2014 confidence discounted"
+      ],
+      "evidence": {
+        "service_reason": null,
+        "totals": {
+          "received_from_target_usd": 0,
+          "sent_to_target_usd": 0,
+          "edge_count": 4,
+          "unvalued_edge_count": 0
+        },
+        "self_flow_usd": 0,
+        "depth": 2,
+        "chains": [
+          "arbitrum"
+        ],
+        "graph_reach_only": true,
+        "behavioural_score": 0.2876,
+        "behavioural_tier": "BACKGROUND",
+        "behavioural_scored_at": "2026-10-19T01:55:59.524232+00:00",
+        "behavioural_scorer_current": true,
+        "style_vetoes": [],
+        "behavioural_threshold": 0.8,
+        "hl_role": "user",
+        "hl_account_value": 30750.025508,
+        "hl_total_value": 99831.985917,
+        "hl_month_volume": 0.0,
+        "hl_birth_ms": 1788991680040,
+        "dormancy_handoff": {
+          "score": 0.2381,
+          "gap_length": 9,
+          "delay_days": 3,
+          "candidate_first_day": 20705
+        },
+        "referral_pairs": [
+          {
+            "with": "0x4c78a97cef589b01bb91dbf893fffa14243d2444",
+            "role": "referred",
+            "code_accounts": 2
+          }
+        ]
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "PROBABLE",
+      "tier_dropped_from": "PROBABLE",
+      "rank_strength": 0.2381
     },
     {
       "wallet": "0xe980f0581d038a3a7cefa85ec2dd40476840a710",
@@ -51063,13 +51210,7 @@
         "hl_account_value": 198.311556,
         "hl_total_value": 198.311556,
         "hl_month_volume": 7779.19,
-        "hl_birth_ms": 1780525440059,
-        "dormancy_handoff": {
-          "score": 0.5079,
-          "gap_length": 11,
-          "delay_days": 2,
-          "candidate_first_day": 20607
-        }
+        "hl_birth_ms": 1780525440059
       },
       "is_service": false,
       "known_self": false,
@@ -51095,138 +51236,7 @@
       "tier": "WATCH",
       "peak_tier": "WATCH",
       "tier_dropped_from": null,
-      "rank_strength": 0.5079
-    },
-    {
-      "wallet": "0x345e9d43c865d6ba40d2e38194e0ff881b9c292c",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "behavioural_score": 0.0,
-        "behavioural_tier": null,
-        "behavioural_scored_at": null,
-        "behavioural_scorer_current": false,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "study": {
-          "as_of": "2026-12-10T00:21:07.160000+00:00",
-          "rank": 0.0,
-          "coverage_days": 36,
-          "families": {
-            "tooling": {
-              "verdict": "neutral",
-              "lr": null,
-              "by": [],
-              "key": {
-                "style": "MAKER",
-                "client_ids": 0.9988,
-                "maker": 0.994,
-                "rhythm_s": null,
-                "clip_strength": null
-              },
-              "basis": null
-            }
-          }
-        },
-        "hl_role": "user",
-        "hl_account_value": 40501.54,
-        "hl_total_value": 3609319.737488,
-        "hl_month_volume": 429421800.06,
-        "hl_birth_ms": 1788991440058,
-        "frontend_agent": "0xb9e4c856286e77237dfe301f180f3dc0df266164",
-        "dormancy_handoff": {
-          "score": 0.2381,
-          "gap_length": 9,
-          "delay_days": 3,
-          "candidate_first_day": 20705
-        },
-        "operator_group": {
-          "master": "0x345e9d43c865d6ba40d2e38194e0ff881b9c292c",
-          "subaccounts": [
-            "0x6e4058c441e7783e6b13f2a05d30cd1c355acb0b",
-            "0x761c4564948f4a62d7742ee0bdb786a41a1a12f1",
-            "0xda3bb56e927785236163778bbe47a3dc516c5b26",
-            "0xf6d3296f0a5fb03b89f7950c2908c382dfc9ce20"
-          ]
-        },
-        "vectors_via_group": [],
-        "group_confidence": 0.0
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.2381
-    },
-    {
-      "wallet": "0xd34b06f6b0eaf80ac3f0e8f319dd8eac53244c0f",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "behavioural_score": 0.45,
-        "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-12-02T01:44:54.650634+00:00",
-        "behavioural_scorer_current": true,
-        "style_vetoes": [
-          "Decision frequency 147x apart (1.75 vs 257.00 position episodes/day)"
-        ],
-        "behavioural_threshold": 0.8,
-        "dormancy_handoff": {
-          "score": 0.2302,
-          "gap_length": 8,
-          "delay_days": 3,
-          "candidate_first_day": 20766
-        }
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.2302
+      "rank_strength": 0.1821
     },
     {
       "wallet": "0x02745fb27d7cee999fccf295f9d4a897fd22a7f7",
@@ -51507,77 +51517,6 @@
       "rank_strength": 0.1725
     },
     {
-      "wallet": "0x3b2d7db2e70b4f4ea83043a8dc00f7e40198b5cc",
-      "vectors": [],
-      "confidence": 0.1719,
-      "classification": "OPERATIONAL_COUNTERPARTY",
-      "reasons": [
-        "Repeated transfers (4 separate movements)",
-        "Behavioural similarity only 29% \u2014 weak on its own",
-        "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 92 days ago \u2014 transfer evidence aged to 100%",
-        "Reached at 2 hops from target \u2014 confidence discounted"
-      ],
-      "evidence": {
-        "service_reason": null,
-        "totals": {
-          "received_from_target_usd": 0,
-          "sent_to_target_usd": 0,
-          "edge_count": 4,
-          "unvalued_edge_count": 0
-        },
-        "self_flow_usd": 0,
-        "depth": 2,
-        "chains": [
-          "arbitrum"
-        ],
-        "graph_reach_only": true,
-        "behavioural_score": 0.2876,
-        "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-10-19T01:55:59.524232+00:00",
-        "behavioural_scorer_current": true,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "hl_role": "user",
-        "hl_account_value": 30750.025508,
-        "hl_total_value": 99831.985917,
-        "hl_month_volume": 0.0,
-        "hl_birth_ms": 1788991680040,
-        "referral_pairs": [
-          {
-            "with": "0x4c78a97cef589b01bb91dbf893fffa14243d2444",
-            "role": "referred",
-            "code_accounts": 2
-          }
-        ]
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "PROBABLE",
-      "tier_dropped_from": "PROBABLE",
-      "rank_strength": 0.1719
-    },
-    {
       "wallet": "0x4e5b2e1dc63f6b91cb6cd759936495434c7e972f",
       "vectors": [],
       "confidence": 0.1125,
@@ -51814,7 +51753,7 @@
         "Repeated transfers (3 separate movements)",
         "Behavioural similarity only 50% \u2014 weak on its own",
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -51927,7 +51866,7 @@
       "reasons": [
         "Repeated transfers (3 separate movements)",
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52007,7 +51946,7 @@
       "reasons": [
         "Repeated transfers (3 separate movements)",
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52303,6 +52242,72 @@
       "rank_strength": 0.0789
     },
     {
+      "wallet": "0x7570206ce9891ba4106be650e07ffb94df7ca8ec",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "behavioural_score": 0.338,
+        "behavioural_tier": "BACKGROUND",
+        "behavioural_scored_at": "2026-11-08T06:21:56.830253+00:00",
+        "behavioural_scorer_current": true,
+        "style_vetoes": [
+          "Decision frequency 12x apart (1.67 vs 20.50 position episodes/day)",
+          "Incompatible hold style: 80% vs 4% of holds under 1h"
+        ],
+        "behavioural_threshold": 0.8,
+        "portfolio_overlap": 0.0741,
+        "shared_rare_markets": [
+          "2Z",
+          "INIT",
+          "SEI",
+          "kSHIB",
+          "CASHCAT"
+        ],
+        "hl_role": "user",
+        "hl_account_value": 110644.843113,
+        "hl_total_value": 287415.908266,
+        "hl_month_volume": 57677282.33,
+        "hl_birth_ms": 1784761440054,
+        "operator_group": {
+          "master": "0x7570206ce9891ba4106be650e07ffb94df7ca8ec",
+          "subaccounts": [
+            "0xa9e9aa6850e73ac3e8670afa8343e38eed3802fc",
+            "0xbcbb3b76689065f06ace0079b78e39f540336b1e",
+            "0xcec9566a39808401fffb142cad91f0e9996ac105"
+          ]
+        },
+        "vectors_via_group": [],
+        "group_confidence": 0.0
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0741
+    },
+    {
       "wallet": "0x4a897096911570e8a7e6eafacfa8d3a040b51620",
       "vectors": [],
       "confidence": 0.0642,
@@ -52373,7 +52378,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52437,7 +52442,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52510,7 +52515,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52583,7 +52588,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52646,7 +52651,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52724,7 +52729,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52787,7 +52792,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52843,7 +52848,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52899,7 +52904,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -52955,7 +52960,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53020,7 +53025,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53077,7 +53082,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53134,7 +53139,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53198,7 +53203,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53254,7 +53259,7 @@
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
         "Actively trading on Hyperliquid after receiving funds",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53440,7 +53445,7 @@
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
         "Repeated transfers (3 separate movements)",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -53567,7 +53572,7 @@
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
         "Repeated transfers (9 separate movements)",
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -56574,16 +56579,7 @@
         "hl_total_value": 11638.505985,
         "hl_month_volume": 7003.62,
         "hl_birth_ms": 1707348600106,
-        "frontend_agent": "0xca9b0795c144507c6daa5e9e3550afb069f26191",
-        "operator_group": {
-          "master": "0x010e1f4890d3905053ce0cbec8792345ea54808d",
-          "subaccounts": [
-            "0x0c5e67d1939d38833521da9661cf5143a93e2dd2",
-            "0x68ff46e1be338148fa3743880b1a1da4090fb05f"
-          ]
-        },
-        "vectors_via_group": [],
-        "group_confidence": 0.0
+        "frontend_agent": "0xca9b0795c144507c6daa5e9e3550afb069f26191"
       },
       "is_service": false,
       "known_self": false,
@@ -81734,50 +81730,6 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0x0c5e67d1939d38833521da9661cf5143a93e2dd2",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "subaccount_of": "0x010e1f4890d3905053ce0cbec8792345ea54808d",
-        "operator_group": {
-          "master": "0x010e1f4890d3905053ce0cbec8792345ea54808d",
-          "subaccounts": [
-            "0x0c5e67d1939d38833521da9661cf5143a93e2dd2",
-            "0x68ff46e1be338148fa3743880b1a1da4090fb05f"
-          ]
-        },
-        "vectors_via_group": [],
-        "group_confidence": 0.0
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
       "wallet": "0x0c63b4a3d69109806f737357be5badc7f5caefde",
       "vectors": [],
       "confidence": 0.0,
@@ -86326,6 +86278,49 @@
         "hl_total_value": 0.0,
         "hl_month_volume": 5559433.58,
         "hl_birth_ms": 1781134440056
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0
+    },
+    {
+      "wallet": "0x0eab1f02d4b23569859dc56a71816d66e384bfda",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "subaccount_of": "0x48b1381d9df262129474c527c525a74c30e4593d",
+        "operator_group": {
+          "master": "0x48b1381d9df262129474c527c525a74c30e4593d",
+          "subaccounts": [
+            "0x0eab1f02d4b23569859dc56a71816d66e384bfda"
+          ]
+        },
+        "vectors_via_group": [],
+        "group_confidence": 0.0
       },
       "is_service": false,
       "known_self": false,
@@ -101783,7 +101778,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -126355,78 +126350,6 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0x251f933e62283b6178d6f8c5629859dfa8b96e5d",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "behavioural_score": 0.5296,
-        "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-12-06T23:57:48.775367+00:00",
-        "behavioural_scorer_current": true,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "study": {
-          "as_of": "2026-12-10T00:21:07.160000+00:00",
-          "rank": 0.0,
-          "coverage_days": 17,
-          "families": {
-            "tooling": {
-              "verdict": "neutral",
-              "lr": null,
-              "by": [],
-              "key": {
-                "style": "MANUAL_UI",
-                "client_ids": 0.0,
-                "maker": 0.0,
-                "rhythm_s": null,
-                "clip_strength": null
-              },
-              "basis": null
-            }
-          }
-        },
-        "hl_role": "user",
-        "hl_account_value": 0.0,
-        "hl_total_value": 665550.726123,
-        "hl_month_volume": 117260410.6,
-        "hl_birth_ms": 1780528080033,
-        "referral_pairs": [
-          {
-            "with": "0x36874c195c02152a42e8db30c7053b71d7342067",
-            "role": "referred",
-            "code_accounts": 2
-          }
-        ]
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
       "wallet": "0x2520e215d5440989c938a8bb6985c22920a41b05",
       "vectors": [],
       "confidence": 0.0,
@@ -128770,47 +128693,6 @@
         "behavioural_scorer_current": true,
         "style_vetoes": [],
         "behavioural_threshold": 0.8
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
-      "wallet": "0x2646dcec62c31f507cbad5e54aba086aed8cab2f",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "referral_pairs": [
-          {
-            "with": "0xa67f9b81ed05f4aa120f4f45618494989e04ce8a",
-            "role": "referrer",
-            "code_accounts": 2
-          }
-        ]
       },
       "is_service": false,
       "known_self": false,
@@ -152612,6 +152494,83 @@
       "rank_strength": 0.0
     },
     {
+      "wallet": "0x345e9d43c865d6ba40d2e38194e0ff881b9c292c",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "behavioural_score": 0.0,
+        "behavioural_tier": null,
+        "behavioural_scored_at": null,
+        "behavioural_scorer_current": false,
+        "style_vetoes": [],
+        "behavioural_threshold": 0.8,
+        "study": {
+          "as_of": "2026-12-10T00:21:07.160000+00:00",
+          "rank": 0.0,
+          "coverage_days": 36,
+          "families": {
+            "tooling": {
+              "verdict": "neutral",
+              "lr": null,
+              "by": [],
+              "key": {
+                "style": "MAKER",
+                "client_ids": 0.9988,
+                "maker": 0.994,
+                "rhythm_s": null,
+                "clip_strength": null
+              },
+              "basis": null
+            }
+          }
+        },
+        "hl_role": "user",
+        "hl_account_value": 40501.54,
+        "hl_total_value": 3609319.737488,
+        "hl_month_volume": 429421800.06,
+        "hl_birth_ms": 1788991440058,
+        "frontend_agent": "0xb9e4c856286e77237dfe301f180f3dc0df266164",
+        "operator_group": {
+          "master": "0x345e9d43c865d6ba40d2e38194e0ff881b9c292c",
+          "subaccounts": [
+            "0x6e4058c441e7783e6b13f2a05d30cd1c355acb0b",
+            "0x761c4564948f4a62d7742ee0bdb786a41a1a12f1",
+            "0xda3bb56e927785236163778bbe47a3dc516c5b26",
+            "0xf6d3296f0a5fb03b89f7950c2908c382dfc9ce20"
+          ]
+        },
+        "vectors_via_group": [],
+        "group_confidence": 0.0
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0
+    },
+    {
       "wallet": "0x3465c261e3de131623a5818ad3422ee0159ea8a2",
       "vectors": [],
       "confidence": 0.0,
@@ -154980,47 +154939,6 @@
         "hl_month_volume": 212309.19,
         "hl_birth_ms": 1755733080072,
         "frontend_agent": "0x4cdc5c322546c19702c0b5cae67645c1b5017173"
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
-      "wallet": "0x360b062b25544a15918d6ce38c273f34d50dc68b",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "referral_pairs": [
-          {
-            "with": "0xacf38fc1301382b2d462bf4855abe80552923a7e",
-            "role": "referrer",
-            "code_accounts": 3
-          }
-        ]
       },
       "is_service": false,
       "known_self": false,
@@ -162003,7 +161921,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -178516,7 +178434,15 @@
         "behavioural_scored_at": null,
         "behavioural_scorer_current": false,
         "style_vetoes": [],
-        "behavioural_threshold": 0.8
+        "behavioural_threshold": 0.8,
+        "operator_group": {
+          "master": "0x48b1381d9df262129474c527c525a74c30e4593d",
+          "subaccounts": [
+            "0x0eab1f02d4b23569859dc56a71816d66e384bfda"
+          ]
+        },
+        "vectors_via_group": [],
+        "group_confidence": 0.0
       },
       "is_service": false,
       "known_self": false,
@@ -179965,7 +179891,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -200447,7 +200373,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -204524,7 +204450,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -207185,7 +207111,14 @@
         "behavioural_scored_at": null,
         "behavioural_scorer_current": false,
         "style_vetoes": [],
-        "behavioural_threshold": 0.8
+        "behavioural_threshold": 0.8,
+        "referral_pairs": [
+          {
+            "with": "0xd59bd895e0657e0d8ada3ef4f7267b1f89141573",
+            "role": "referred",
+            "code_accounts": 9
+          }
+        ]
       },
       "is_service": false,
       "known_self": false,
@@ -208061,50 +207994,6 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0x68ff46e1be338148fa3743880b1a1da4090fb05f",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "subaccount_of": "0x010e1f4890d3905053ce0cbec8792345ea54808d",
-        "operator_group": {
-          "master": "0x010e1f4890d3905053ce0cbec8792345ea54808d",
-          "subaccounts": [
-            "0x0c5e67d1939d38833521da9661cf5143a93e2dd2",
-            "0x68ff46e1be338148fa3743880b1a1da4090fb05f"
-          ]
-        },
-        "vectors_via_group": [],
-        "group_confidence": 0.0
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
       "wallet": "0x6906a1a9682d4276726395332f0c52b0bff77733",
       "vectors": [],
       "confidence": 0.0,
@@ -208446,71 +208335,6 @@
         "behavioural_scorer_current": false,
         "style_vetoes": [],
         "behavioural_threshold": 0.8
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
-      "wallet": "0x696d1265c8fc4f14797abebfae3c43ebfa9d8e28",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "behavioural_score": 0.4823,
-        "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-12-09T13:55:53.838761+00:00",
-        "behavioural_scorer_current": true,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "study": {
-          "as_of": "2026-12-10T00:21:07.160000+00:00",
-          "rank": 0.0,
-          "coverage_days": 17,
-          "families": {
-            "tooling": {
-              "verdict": "insufficient",
-              "lr": null,
-              "by": [],
-              "key": {
-                "style": null,
-                "client_ids": null,
-                "maker": null,
-                "rhythm_s": null,
-                "clip_strength": null
-              },
-              "basis": null
-            }
-          }
-        },
-        "hl_role": "user",
-        "hl_account_value": 0.0,
-        "hl_total_value": 0.0,
-        "hl_month_volume": 256672146.39,
-        "hl_birth_ms": 1781736720020
       },
       "is_service": false,
       "known_self": false,
@@ -217662,7 +217486,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -225040,7 +224864,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -239768,47 +239592,6 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0xa67f9b81ed05f4aa120f4f45618494989e04ce8a",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "referral_pairs": [
-          {
-            "with": "0x2646dcec62c31f507cbad5e54aba086aed8cab2f",
-            "role": "referred",
-            "code_accounts": 2
-          }
-        ]
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
       "wallet": "0xa6a1140c06c35619038823f58a54f25eb33c29eb",
       "vectors": [],
       "confidence": 0.0,
@@ -241565,7 +241348,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -242435,7 +242218,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -242530,7 +242313,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -242553,47 +242336,6 @@
         "hl_month_volume": 0.0,
         "hl_birth_ms": 1746055200062,
         "frontend_agent": "0xdeb276a0d8e75256c070b91ae66d002ca077ea26"
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
-      "wallet": "0xacf38fc1301382b2d462bf4855abe80552923a7e",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "referral_pairs": [
-          {
-            "with": "0x360b062b25544a15918d6ce38c273f34d50dc68b",
-            "role": "referred",
-            "code_accounts": 3
-          }
-        ]
       },
       "is_service": false,
       "known_self": false,
@@ -243388,7 +243130,7 @@
       "confidence": 0.0,
       "classification": "DIRECT_RECIPIENT",
       "reasons": [
-        "Last movement 469 days ago \u2014 transfer evidence aged to 40%",
+        "Last movement 470 days ago \u2014 transfer evidence aged to 40%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -259744,6 +259486,48 @@
       "rank_strength": 0.0
     },
     {
+      "wallet": "0xd34b06f6b0eaf80ac3f0e8f319dd8eac53244c0f",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "behavioural_score": 0.45,
+        "behavioural_tier": "BACKGROUND",
+        "behavioural_scored_at": "2026-12-02T01:44:54.650634+00:00",
+        "behavioural_scorer_current": true,
+        "style_vetoes": [
+          "Decision frequency 147x apart (1.75 vs 257.00 position episodes/day)"
+        ],
+        "behavioural_threshold": 0.8
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0
+    },
+    {
       "wallet": "0xd351d71bfa2b0df7bc784efc38c6778f029240e8",
       "vectors": [],
       "confidence": 0.0,
@@ -260654,6 +260438,47 @@
         "behavioural_scorer_current": true,
         "style_vetoes": [],
         "behavioural_threshold": 0.8
+      },
+      "is_service": false,
+      "known_self": false,
+      "detector_count": 0,
+      "evidence_summary": {
+        "families": [],
+        "independent_groups": 0,
+        "promotable_groups": 0,
+        "categories": {
+          "protocol": [],
+          "financial": [],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 0,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 0,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "WATCH",
+      "peak_tier": "WATCH",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0
+    },
+    {
+      "wallet": "0xd59bd895e0657e0d8ada3ef4f7267b1f89141573",
+      "vectors": [],
+      "confidence": 0.0,
+      "classification": null,
+      "reasons": [],
+      "evidence": {
+        "referral_pairs": [
+          {
+            "with": "0x67d6530017f7d41f8c9b74585dc9756710757cbc",
+            "role": "referrer",
+            "code_accounts": 9
+          }
+        ]
       },
       "is_service": false,
       "known_self": false,
@@ -273576,87 +273401,6 @@
       "rank_strength": 0.0
     },
     {
-      "wallet": "0xf29c6bc1147a841519b382459a6d7a373c6b9971",
-      "vectors": [],
-      "confidence": 0.0,
-      "classification": null,
-      "reasons": [],
-      "evidence": {
-        "behavioural_score": 0.3098,
-        "behavioural_tier": "BACKGROUND",
-        "behavioural_scored_at": "2026-12-07T18:54:28.726539+00:00",
-        "behavioural_scorer_current": true,
-        "style_vetoes": [],
-        "behavioural_threshold": 0.8,
-        "study": {
-          "as_of": "2026-12-10T00:21:07.160000+00:00",
-          "rank": 0.0,
-          "coverage_days": 17,
-          "families": {
-            "tooling": {
-              "verdict": "neutral",
-              "lr": null,
-              "by": [],
-              "key": {
-                "style": "MANUAL_UI",
-                "client_ids": 0.0,
-                "maker": 0.4875,
-                "rhythm_s": 0.5235,
-                "clip_strength": null
-              },
-              "basis": null
-            }
-          }
-        },
-        "hl_role": "user",
-        "hl_account_value": 493099.851978,
-        "hl_total_value": 5198087.19781,
-        "hl_month_volume": 263342124.02,
-        "hl_birth_ms": 1780530480077,
-        "frontend_agent": "0x7d964a3d0a668c30aadb14677f292123e45a9b90",
-        "referral_pairs": [
-          {
-            "with": "0x7da85a334e43a6b1c2c0da9623409d9ee9047747",
-            "role": "referred",
-            "code_accounts": 1
-          }
-        ],
-        "operator_group": {
-          "master": "0xf29c6bc1147a841519b382459a6d7a373c6b9971",
-          "subaccounts": [
-            "0xcb13d362950a0b0ecd2f0b06a7e47c5bef1f011c"
-          ]
-        },
-        "vectors_via_group": [],
-        "group_confidence": 0.0
-      },
-      "is_service": false,
-      "known_self": false,
-      "detector_count": 0,
-      "evidence_summary": {
-        "families": [],
-        "independent_groups": 0,
-        "promotable_groups": 0,
-        "categories": {
-          "protocol": [],
-          "financial": [],
-          "behaviour": [],
-          "successor": []
-        },
-        "legacy_observations": 0,
-        "identity_confirmed": false,
-        "count_kind": "observation_groups_not_owners",
-        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
-      },
-      "vector_count": 0,
-      "identity_confirmed": false,
-      "tier_basis": "investigation_priority_not_ownership",
-      "tier": "WATCH",
-      "peak_tier": "WATCH",
-      "tier_dropped_from": null,
-      "rank_strength": 0.0
-    },
-    {
       "wallet": "0xf30120f0487a9093dbd47a69527ac9a9edbb7895",
       "vectors": [],
       "confidence": 0.0,
@@ -283880,7 +283624,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 915,
+          "edge_count": 923,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 54.66,
@@ -285616,7 +285360,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 102,
+          "edge_count": 103,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 18.61,
@@ -290714,7 +290458,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1570,
+          "edge_count": 1574,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 0,
@@ -293062,7 +292806,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 721,
+          "edge_count": 747,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 0,
@@ -299655,7 +299399,7 @@
       "vectors": [
         "transfer"
       ],
-      "confidence": 0.0794,
+      "confidence": 0.0793,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
         "Repeated transfers (203 separate movements)",
@@ -299823,14 +299567,14 @@
       "tier": "INFRASTRUCTURE",
       "peak_tier": "POSSIBLE",
       "tier_dropped_from": null,
-      "rank_strength": 0.0794
+      "rank_strength": 0.0793
     },
     {
       "wallet": "0x26acdcb807aacb74afe07a58c9ae0e47e4a15e72",
       "vectors": [
         "transfer"
       ],
-      "confidence": 0.0786,
+      "confidence": 0.0785,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
         "Repeated transfers (4 separate movements)",
@@ -299923,7 +299667,7 @@
       "tier": "INFRASTRUCTURE",
       "peak_tier": "POSSIBLE",
       "tier_dropped_from": null,
-      "rank_strength": 0.0786
+      "rank_strength": 0.0785
     },
     {
       "wallet": "0x87283edb0f12e7cd0ed3e18baeab20aaf43b5f6e",
@@ -300152,11 +299896,11 @@
       "vectors": [
         "transfer"
       ],
-      "confidence": 0.0458,
+      "confidence": 0.0457,
       "classification": "OPERATIONAL_COUNTERPARTY",
       "reasons": [
         "Repeated transfers (39 separate movements)",
-        "Last movement 306 days ago \u2014 transfer evidence aged to 41%",
+        "Last movement 307 days ago \u2014 transfer evidence aged to 41%",
         "Reached at 2 hops from target \u2014 confidence discounted"
       ],
       "evidence": {
@@ -300262,7 +300006,7 @@
       "tier": "INFRASTRUCTURE",
       "peak_tier": "INFRASTRUCTURE",
       "tier_dropped_from": null,
-      "rank_strength": 0.0458
+      "rank_strength": 0.0457
     },
     {
       "wallet": "0x0b25c51637c43decd6cc1c1e3da4518d54ddb528",
@@ -301535,7 +301279,7 @@
         "totals": {
           "received_from_target_usd": 136642577.09,
           "sent_to_target_usd": 499368541.81,
-          "edge_count": 234508,
+          "edge_count": 234754,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 364741939.02,
@@ -304415,7 +304159,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 4963,
+          "edge_count": 4965,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 4390806.02,
@@ -304570,7 +304314,7 @@
         "totals": {
           "received_from_target_usd": 752691.45,
           "sent_to_target_usd": 0,
-          "edge_count": 6236,
+          "edge_count": 6244,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 31659.31,
@@ -304649,7 +304393,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 5019,
+          "edge_count": 5020,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 26416537.91,
@@ -304976,7 +304720,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 999994.72,
-          "edge_count": 38995,
+          "edge_count": 39001,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 663362.89,
@@ -305109,7 +304853,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1190,
+          "edge_count": 1191,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 4317628.32,
@@ -305263,7 +305007,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 999999.97,
-          "edge_count": 3091,
+          "edge_count": 3093,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -305647,7 +305391,7 @@
         "totals": {
           "received_from_target_usd": 1816000.0,
           "sent_to_target_usd": 0,
-          "edge_count": 9814,
+          "edge_count": 9816,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 66682345.4,
@@ -305823,7 +305567,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 19134,
+          "edge_count": 19183,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 524.13,
@@ -305921,7 +305665,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 25714,
+          "edge_count": 25775,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 50774.55,
@@ -306083,7 +305827,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2583,
+          "edge_count": 2585,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 3626466.59,
@@ -306183,7 +305927,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 14737,
+          "edge_count": 14751,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1554563.27,
@@ -306433,7 +306177,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 68627,
+          "edge_count": 68977,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 500000.0,
@@ -307183,7 +306927,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 348,
+          "edge_count": 349,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 314868.62,
@@ -307258,7 +307002,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1489,
+          "edge_count": 1490,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 84893029.42,
@@ -307418,7 +307162,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 9282918.5,
-          "edge_count": 3141,
+          "edge_count": 3144,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 80433679.46,
@@ -308056,7 +307800,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 724,
+          "edge_count": 726,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1920000.0,
@@ -308308,7 +308052,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 10689918.59,
-          "edge_count": 1217,
+          "edge_count": 1221,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -308589,7 +308333,7 @@
         "totals": {
           "received_from_target_usd": 1000000.0,
           "sent_to_target_usd": 0,
-          "edge_count": 6610,
+          "edge_count": 6612,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 45864943.86,
@@ -308664,7 +308408,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 1500097.32,
-          "edge_count": 6324,
+          "edge_count": 6328,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 109114954.22,
@@ -309272,7 +309016,7 @@
         "totals": {
           "received_from_target_usd": 383447848.82,
           "sent_to_target_usd": 449899851.0,
-          "edge_count": 40677,
+          "edge_count": 40926,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 7126636.43,
@@ -311620,7 +311364,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 811,
+          "edge_count": 814,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1700292.65,
@@ -311979,7 +311723,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 7109,
+          "edge_count": 7110,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 105908.16,
@@ -312227,7 +311971,7 @@
         "totals": {
           "received_from_target_usd": 4999999.0,
           "sent_to_target_usd": 0,
-          "edge_count": 853,
+          "edge_count": 854,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 4740000.0,
@@ -312456,7 +312200,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 12809998.43,
-          "edge_count": 1247,
+          "edge_count": 1249,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 2149515.87,
@@ -312704,7 +312448,7 @@
         "totals": {
           "received_from_target_usd": 319771573.13,
           "sent_to_target_usd": 0,
-          "edge_count": 7252,
+          "edge_count": 7417,
           "unvalued_edge_count": 3
         },
         "self_flow_usd": 31866921.38,
@@ -312911,7 +312655,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1469,
+          "edge_count": 1471,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 3500000.0,
@@ -312986,7 +312730,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2525,
+          "edge_count": 2526,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 350195.85,
@@ -314325,7 +314069,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 8196,
+          "edge_count": 8243,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 15893.62,
@@ -314645,7 +314389,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1303,
+          "edge_count": 1314,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1890579.36,
@@ -314905,7 +314649,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 768,
+          "edge_count": 810,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 176522581.55,
@@ -315134,7 +314878,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 9345,
+          "edge_count": 9397,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 20914958.92,
@@ -315462,7 +315206,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1736,
+          "edge_count": 1738,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 7135834.06,
@@ -315537,7 +315281,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3935,
+          "edge_count": 3940,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 97430.06,
@@ -315984,7 +315728,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 6131,
+          "edge_count": 6174,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 3821269.75,
@@ -316112,7 +315856,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3314,
+          "edge_count": 3317,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 146229369.73,
@@ -316557,7 +316301,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3082,
+          "edge_count": 3088,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1516201.73,
@@ -316637,7 +316381,7 @@
         "totals": {
           "received_from_target_usd": 5000000.0,
           "sent_to_target_usd": 0,
-          "edge_count": 26189,
+          "edge_count": 26192,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 19788374.15,
@@ -316738,7 +316482,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2532,
+          "edge_count": 2534,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -316931,6 +316675,104 @@
       "rank_strength": 0.0
     },
     {
+      "wallet": "0x690c3eebf6ee237f00fc96f9766282f096c191cc",
+      "vectors": [
+        "transfer"
+      ],
+      "confidence": 0.0,
+      "classification": "SERVICE",
+      "reasons": [
+        "Excluded: global activity: 1,711,663 txs, 1,700,385 token transfers"
+      ],
+      "evidence": {
+        "service_reason": "global activity: 1,711,663 txs, 1,700,385 token transfers",
+        "totals": {
+          "received_from_target_usd": 0,
+          "sent_to_target_usd": 0,
+          "edge_count": 15,
+          "unvalued_edge_count": 0
+        },
+        "self_flow_usd": 2950767.59,
+        "depth": 2,
+        "chains": [
+          "ethereum"
+        ],
+        "behavioural_score": 0.0,
+        "behavioural_tier": null,
+        "behavioural_scored_at": null,
+        "behavioural_scorer_current": false,
+        "style_vetoes": [],
+        "behavioural_threshold": 0.8,
+        "hl_role": "missing",
+        "hl_account_value": 0.0,
+        "hl_total_value": 0.0,
+        "hl_month_volume": 0.0,
+        "hl_birth_ms": null
+      },
+      "is_service": true,
+      "known_self": false,
+      "detector_count": 1,
+      "observations": [
+        {
+          "wallet": "0x690c3eebf6ee237f00fc96f9766282f096c191cc",
+          "source": "funding_route",
+          "positive": true,
+          "event_id": "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0",
+          "parent_event_ids": [
+            "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0"
+          ],
+          "assertion": "observed_transfer",
+          "confirms_owner": false,
+          "status": "ok",
+          "observed_at": "2026-12-10T01:20:05.298461+00:00",
+          "category": "financial"
+        },
+        {
+          "source": "transfer",
+          "category": "financial"
+        }
+      ],
+      "evidence_summary": {
+        "families": [
+          {
+            "sources": [
+              "funding_route",
+              "transfer"
+            ],
+            "categories": [
+              "financial"
+            ],
+            "parent_event_ids": [
+              "ethereum:0xd731df035040e10bcd42aa5061c38ec1fc988c25fc4361116bb4f4bd810b5d89:erc20:0"
+            ],
+            "provenance_complete": false,
+            "research_only": false
+          }
+        ],
+        "independent_groups": 1,
+        "promotable_groups": 1,
+        "categories": {
+          "protocol": [],
+          "financial": [
+            0
+          ],
+          "behaviour": [],
+          "successor": []
+        },
+        "legacy_observations": 1,
+        "identity_confirmed": false,
+        "count_kind": "observation_groups_not_owners",
+        "caveat": "Distinct events may still share an unobserved cause; shared authority is not beneficial ownership."
+      },
+      "vector_count": 1,
+      "identity_confirmed": false,
+      "tier_basis": "investigation_priority_not_ownership",
+      "tier": "INFRASTRUCTURE",
+      "peak_tier": "POSSIBLE",
+      "tier_dropped_from": null,
+      "rank_strength": 0.0
+    },
+    {
       "wallet": "0x699e04f98de2fc395a7dcbf36b48ec837a976490",
       "vectors": [
         "transfer"
@@ -317020,7 +316862,7 @@
         "totals": {
           "received_from_target_usd": 1700000.0,
           "sent_to_target_usd": 0,
-          "edge_count": 13368,
+          "edge_count": 13379,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 40232317.06,
@@ -317604,7 +317446,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 6554,
+          "edge_count": 6557,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 64700012.92,
@@ -318168,7 +318010,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 579,
+          "edge_count": 592,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 36827582.92,
@@ -319122,7 +318964,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 9091,
+          "edge_count": 9121,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 83903216.65,
@@ -319201,7 +319043,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2432,
+          "edge_count": 2442,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 2629339.65,
@@ -319550,7 +319392,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1399,
+          "edge_count": 1401,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 13936.59,
@@ -319629,7 +319471,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 31,
+          "edge_count": 32,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 40000.0,
@@ -319704,7 +319546,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 33549,
+          "edge_count": 33721,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 62460756.28,
@@ -319837,7 +319679,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 95811,
+          "edge_count": 95868,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 3115225.62,
@@ -320140,7 +319982,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2135,
+          "edge_count": 2140,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 44506915.4,
@@ -320290,7 +320132,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3500,
+          "edge_count": 3503,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 42976846.74,
@@ -320800,7 +320642,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 500,
+          "edge_count": 502,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1000000.0,
@@ -321785,7 +321627,7 @@
         "totals": {
           "received_from_target_usd": 105964687.14,
           "sent_to_target_usd": 0,
-          "edge_count": 5417,
+          "edge_count": 5418,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -322020,7 +321862,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3911,
+          "edge_count": 3915,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 249000.0,
@@ -322329,7 +322171,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1914,
+          "edge_count": 1918,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 122741410.81,
@@ -323262,7 +323104,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 480,
+          "edge_count": 481,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 9550000.0,
@@ -323416,7 +323258,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 35795207.21,
-          "edge_count": 9651,
+          "edge_count": 9684,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -325957,7 +325799,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3156,
+          "edge_count": 3160,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 78829941.25,
@@ -327472,7 +327314,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 5800081.45,
-          "edge_count": 5039,
+          "edge_count": 5043,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 21228270.97,
@@ -327750,7 +327592,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 18575,
+          "edge_count": 18596,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 402180.65,
@@ -328720,7 +328562,7 @@
         "totals": {
           "received_from_target_usd": 1999998.0,
           "sent_to_target_usd": 0,
-          "edge_count": 843,
+          "edge_count": 845,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 9294022.16,
@@ -329220,7 +329062,7 @@
         "totals": {
           "received_from_target_usd": 600.0,
           "sent_to_target_usd": 0,
-          "edge_count": 14423,
+          "edge_count": 14429,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 25748.48,
@@ -333465,7 +333307,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 11137,
+          "edge_count": 11152,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 75388.64,
@@ -334075,7 +333917,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 3441,
+          "edge_count": 3446,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 2050.0,
@@ -334151,7 +333993,7 @@
         "totals": {
           "received_from_target_usd": 1264963.49,
           "sent_to_target_usd": 0,
-          "edge_count": 40184,
+          "edge_count": 40239,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 55025586.9,
@@ -334267,7 +334109,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 386,
+          "edge_count": 393,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 1048852.78,
@@ -334458,7 +334300,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2968,
+          "edge_count": 2971,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 78903734.14,
@@ -335165,7 +335007,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 29376,
+          "edge_count": 29454,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 710151.6,
@@ -337297,7 +337139,7 @@
         "totals": {
           "received_from_target_usd": 5100000.0,
           "sent_to_target_usd": 0,
-          "edge_count": 2611,
+          "edge_count": 2620,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 15081386.22,
@@ -339214,7 +339056,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 591,
+          "edge_count": 596,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 0,
@@ -339698,7 +339540,7 @@
         "totals": {
           "received_from_target_usd": 57760728.95,
           "sent_to_target_usd": 0,
-          "edge_count": 19326,
+          "edge_count": 19329,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 192065314.44,
@@ -340987,7 +340829,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 756,
+          "edge_count": 759,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -341034,14 +340876,14 @@
       "confidence": 0.0,
       "classification": "SERVICE",
       "reasons": [
-        "Excluded: many-to-many flow (146 senders, 41 recipients)"
+        "Excluded: many-to-many flow (147 senders, 41 recipients)"
       ],
       "evidence": {
-        "service_reason": "many-to-many flow (146 senders, 41 recipients)",
+        "service_reason": "many-to-many flow (147 senders, 41 recipients)",
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 4373,
+          "edge_count": 4375,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -341824,7 +341666,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 1494,
+          "edge_count": 1496,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
@@ -341937,7 +341779,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2632,
+          "edge_count": 2635,
           "unvalued_edge_count": 1
         },
         "self_flow_usd": 0,
@@ -342089,7 +341931,7 @@
         "totals": {
           "received_from_target_usd": 0,
           "sent_to_target_usd": 0,
-          "edge_count": 2270190,
+          "edge_count": 2270223,
           "unvalued_edge_count": 0
         },
         "self_flow_usd": 0,
