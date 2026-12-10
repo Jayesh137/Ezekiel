@@ -59,6 +59,9 @@
 		padding-inline: 16px;
 		scrollbar-width: none;
 		scroll-snap-type: x proximity;
+		/* Snap to the padded edge, or the first item snaps flush to the screen
+		   and its label is clipped. */
+		scroll-padding-inline: 16px;
 	}
 	.row::-webkit-scrollbar { display: none; }
 	.story {
@@ -71,6 +74,9 @@
 		color: inherit;
 		padding: 0;
 		min-width: 76px;
+		/* The row scrolls; an item never shrinks below its label (six watched
+		   wallets squeezed each to 76px and the addresses ran together). */
+		flex: 0 0 auto;
 		cursor: pointer;
 		scroll-snap-align: start;
 		transition: transform var(--dur-fast) var(--ease-out);
