@@ -2,19 +2,20 @@
  "address": "0x793a3e8a1f0e19719bfa39288436958bcd475dc4",
  "evidence": {
   "direct_transfer": {
-   "absent_since": "2026-09-16T21:04:34Z",
-   "ended_at": "2026-09-17T21:40:30Z",
+   "absent_since": null,
+   "ended_at": null,
    "facts": {
     "chains": [
+     "base",
      "ethereum"
     ],
     "depth": 2,
     "reasons": [
-     "Repeated transfers (17 separate movements)",
+     "Repeated transfers (121 separate movements)",
      "Reached at 2 hops from target — confidence discounted"
     ],
     "totals": {
-     "edge_count": 17,
+     "edge_count": 121,
      "received_from_target_usd": 0,
      "sent_to_target_usd": 0,
      "unvalued_edge_count": 0
@@ -22,20 +23,20 @@
    },
    "first_seen": "2026-09-11T15:59:37Z",
    "kind": "direct_transfer",
-   "last_seen": "2026-09-16",
-   "live": false,
+   "last_seen": "2026-12-10",
+   "live": true,
    "origin": "backfill",
    "peak_at": null,
    "peak_strength": null,
    "peak_summary": null,
    "refuted_seen": false,
-   "seen_days": 6,
-   "status": "historical",
+   "seen_days": 7,
+   "status": "current",
    "strength": null,
-   "summary": "Observed transfer with one of his wallets (17 movements)"
+   "summary": "Observed transfer with one of his wallets (121 movements)"
   },
   "graph_reach": {
-   "absent_since": null,
+   "absent_since": "2026-12-10T02:16:47Z",
    "ended_at": null,
    "facts": {
     "chains": [
@@ -58,8 +59,28 @@
    "strength": null,
    "summary": "Reached by the transfer graph with no direct flow (reach, not a vote)"
   },
-  "private_deposit_address": {
+  "hyperevm_nonce": {
    "absent_since": null,
+   "ended_at": null,
+   "facts": {
+    "nonce": 0
+   },
+   "first_seen": "2026-12-10T02:16:47Z",
+   "kind": "hyperevm_nonce",
+   "last_seen": "2026-12-10",
+   "live": true,
+   "origin": "live",
+   "peak_at": null,
+   "peak_strength": null,
+   "peak_summary": null,
+   "refuted_seen": false,
+   "seen_days": 1,
+   "status": "current",
+   "strength": null,
+   "summary": "HyperEVM nonce 0"
+  },
+  "private_deposit_address": {
+   "absent_since": "2026-12-10T02:16:47Z",
    "ended_at": null,
    "facts": {
     "chains": [
@@ -437,8 +458,8 @@
   "total_value": 0.0,
   "week_volume": 0.0
  },
- "known": null,
- "last_change": "2026-10-05T05:07:20Z",
+ "known": "config:known_self",
+ "last_change": "2026-12-10T02:16:47Z",
  "links": {},
  "opened_at": "2026-09-11T15:59:37Z",
  "opened_by": [
@@ -446,19 +467,17 @@
   "direct_transfer"
  ],
  "origin": "backfill",
- "pinned": null,
+ "pinned": "config:known_self",
  "roster": {
   "last_in_roster": "2026-12-10",
-  "peak_at": "2026-09-11",
-  "peak_tier": "POSSIBLE",
+  "peak_at": "2026-12-10",
+  "peak_tier": "CONFIRMED",
   "reasons": [
-   "Repeated transfers (120 separate movements)",
-   "Last movement 97 days ago — transfer evidence aged to 98%",
-   "Reached at 2 hops from target — confidence discounted",
-   "Paid his private deposit address 0x734c9213..."
+   "Repeated transfers (121 separate movements)",
+   "Reached at 2 hops from target — confidence discounted"
   ],
   "reasons_at": "2026-12-10",
-  "tier": "POSSIBLE",
+  "tier": "CONFIRMED",
   "tiers": [
    [
     "2026-09-11",
@@ -471,14 +490,22 @@
    [
     "2026-10-04",
     "POSSIBLE"
+   ],
+   [
+    "2026-12-10",
+    "CONFIRMED"
    ]
   ]
  },
- "ruling": null,
+ "ruling": {
+  "at": "2026-12-09T20:08:06.241563+00:00",
+  "note": "P160F paid its Base gas 18s before both claimed REZ (2025-05-09); gassed+funded his Aster wallet 0x734c9213 with F078; shares P160F's Binance deposit 0x373d7f33",
+  "verdict": "him"
+ },
  "schema": "casebook-case/1",
  "score": {
   "ceiling": -0.35,
-  "central": -1.5,
+  "central": -1.15,
   "cluster": null,
   "cluster_size": 1,
   "families": {
@@ -489,22 +516,28 @@
    },
    "money": {
     "ceiling": 1.3,
-    "central": 0.0,
-    "now": 0.0
+    "central": 0.7,
+    "now": 0.3
    }
   },
   "model": "casebook-model/2026-11-14.1",
-  "now": -2.3,
+  "now": -2.15,
   "p_ceiling": 0.308764,
-  "p_central": 0.0306534,
-  "p_now": 0.00498688,
-  "solo_central": -1.5
+  "p_central": 0.0661141,
+  "p_now": 0.00702969,
+  "solo_central": -1.15
  },
  "score_days": [
   [
    "2026-10-08",
    -2.3,
    -1.5,
+   -0.35
+  ],
+  [
+   "2026-12-10",
+   -2.15,
+   -1.15,
    -0.35
   ]
  ],

@@ -30,18 +30,19 @@
    "facts": {
     "chains": [
      "base",
-     "ethereum"
+     "ethereum",
+     "polygon"
     ],
     "depth": 1,
     "reasons": [
      "Received funds directly from the target wallet",
      "Sent funds to the target wallet",
-     "Repeated transfers (300 separate movements)",
+     "Repeated transfers (301 separate movements)",
      "Two-way flow — funds move both to and from this wallet",
      "Last movement 341 days ago — transfer evidence aged to 40%"
     ],
     "totals": {
-     "edge_count": 300,
+     "edge_count": 301,
      "received_from_target_usd": 2500000.0,
      "sent_to_target_usd": 5123216.08,
      "unvalued_edge_count": 1
@@ -60,6 +61,26 @@
    "status": "current",
    "strength": 5123216.08,
    "summary": "Moved money with the target (received $2,500,000, sent $5,123,216)"
+  },
+  "hyperevm_nonce": {
+   "absent_since": null,
+   "ended_at": null,
+   "facts": {
+    "nonce": 0
+   },
+   "first_seen": "2026-12-10T02:16:47Z",
+   "kind": "hyperevm_nonce",
+   "last_seen": "2026-12-10",
+   "live": true,
+   "origin": "live",
+   "peak_at": null,
+   "peak_strength": null,
+   "peak_summary": null,
+   "refuted_seen": false,
+   "seen_days": 1,
+   "status": "current",
+   "strength": null,
+   "summary": "HyperEVM nonce 0"
   },
   "linkage_graph": {
    "absent_since": "2026-09-10T07:41:32Z",
@@ -438,8 +459,8 @@
   "total_value": 0.0,
   "week_volume": 0.0
  },
- "known": null,
- "last_change": "2026-10-08T23:03:27Z",
+ "known": "config:known_self",
+ "last_change": "2026-12-10T02:16:47Z",
  "links": {},
  "opened_at": "2026-09-10T06:27:47Z",
  "opened_by": [
@@ -449,20 +470,20 @@
   "linkage_graph"
  ],
  "origin": "backfill",
- "pinned": null,
+ "pinned": "config:known_self",
  "roster": {
   "last_in_roster": "2026-12-10",
-  "peak_at": "2026-09-10",
-  "peak_tier": "PROBABLE",
+  "peak_at": "2026-12-10",
+  "peak_tier": "CONFIRMED",
   "reasons": [
    "Received funds directly from the target wallet",
    "Sent funds to the target wallet",
-   "Repeated transfers (300 separate movements)",
+   "Repeated transfers (301 separate movements)",
    "Two-way flow — funds move both to and from this wallet",
    "Last movement 341 days ago — transfer evidence aged to 40%"
   ],
   "reasons_at": "2026-12-10",
-  "tier": "POSSIBLE",
+  "tier": "CONFIRMED",
   "tiers": [
    [
     "2026-09-10",
@@ -471,10 +492,18 @@
    [
     "2026-09-11",
     "POSSIBLE"
+   ],
+   [
+    "2026-12-10",
+    "CONFIRMED"
    ]
   ]
  },
- "ruling": null,
+ "ruling": {
+  "at": "2026-12-09T20:08:06.589077+00:00",
+  "note": "Two-way with the target ($2.5M in, $5.12M out, 300 movements); 29 deposits into P160F's Binance deposit address 0x373d7f33: two independent vectors",
+  "verdict": "him"
+ },
  "schema": "casebook-case/1",
  "score": {
   "ceiling": -1.3,
