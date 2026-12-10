@@ -1,12 +1,12 @@
 {
   "wallet": "0x61a3a9f991fba2a1ead7dbb091ea37e1871d48bf",
-  "last_checked": "2026-12-10T05:10:40.584076+00:00",
-  "last_read_status": "partial",
+  "last_checked": "2026-12-10T06:50:21.195426+00:00",
+  "last_read_status": "ok",
   "first_seen": "2026-11-22T22:11:01.084485+00:00",
   "discovery_sources": [
     "bridge_depositor"
   ],
-  "last_successful_read": "2026-12-06T21:15:41.517994+00:00",
+  "last_successful_read": "2026-12-10T06:50:21.195426+00:00",
   "observations": [
     {
       "status": "ok",
@@ -125,6 +125,29 @@
     },
     {
       "status": "ok",
+      "next_cursor_ms": 1796723283483,
+      "coverage": {
+        "start_ms": 1795071000585,
+        "end_ms": 1796885400585,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796723283483,
+        "requested_start_ms": 1795071000585,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1796885400585,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-10T06:50:03.083556+00:00"
+    },
+    {
+      "status": "ok",
       "next_cursor_ms": 1793571049658,
       "coverage": {
         "start_ms": 1793571049658,
@@ -199,23 +222,23 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795064978199,
-    "end_ms": 1796879378199,
-    "pages": 6,
-    "complete_available_window": false,
+    "start_ms": 1795071000585,
+    "end_ms": 1796885400585,
+    "pages": 1,
+    "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795064978199,
-    "requested_start_ms": 1795064978199,
+    "fetched_start_ms": 1796723283483,
+    "requested_start_ms": 1795071000585,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1795386087237,
-  "last_positive_evidence": "2026-12-06T21:15:26.992009+00:00",
-  "last_seen": "2026-12-06T21:15:41.517994+00:00",
-  "last_scored": "2026-12-06T21:15:41.517994+00:00",
-  "best_score": 0.4414,
-  "latest_score": 0.4414,
+  "last_positive_evidence": "2026-12-10T06:50:03.083556+00:00",
+  "last_seen": "2026-12-10T06:50:21.195426+00:00",
+  "last_scored": "2026-12-10T06:50:21.195426+00:00",
+  "best_score": 0.5254,
+  "latest_score": 0.5254,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
@@ -224,35 +247,35 @@
       "Shares rare HIP-3 markets: xyz:ANT",
       "Matching trade frequency and cadence",
       "Similar scaling/TWAP/clip-size habits",
-      "xyz:ANT: traded by ~32.0% of scanned wallets \u2014 too common to be evidence (no bonus)"
+      "xyz:ANT: traded by ~30.2% of scanned wallets \u2014 too common to be evidence (no bonus)"
     ],
-    "warnings": [
-      "Weak asset overlap"
-    ],
+    "warnings": [],
     "vetoes": [],
     "asset_overlap": {
       "overlap": [
+        "@107",
         "BTC",
         "xyz:ANT"
       ],
       "target_only": [
-        "@107",
         "DOGE",
         "LIT",
         "xyz:SP500"
       ],
       "candidate_only": [
+        "ETH",
+        "HYPE",
         "xyz:GOOGL",
         "xyz:INTC",
         "xyz:MU",
         "xyz:NVDA",
         "xyz:SKHX"
       ],
-      "overlap_count": 2,
+      "overlap_count": 3,
       "rare_overlap": [
         "xyz:ANT"
       ],
-      "jaccard": 0.1818
+      "jaccard": 0.2308
     },
     "market_rarity": {
       "shared_markets": [
@@ -262,15 +285,15 @@
       "classification": {
         "xyz:ANT": "COMMON"
       },
-      "description": "xyz:ANT (common, ~32.0% of wallets)",
+      "description": "xyz:ANT (common, ~30.2% of wallets)",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.4414,
+      "score_without_bonus": 0.5254,
       "explanations": [
-        "xyz:ANT: traded by ~32.0% of scanned wallets \u2014 too common to be evidence (no bonus)"
+        "xyz:ANT: traded by ~30.2% of scanned wallets \u2014 too common to be evidence (no bonus)"
       ],
       "frequencies": {
-        "xyz:ANT": 0.31985
+        "xyz:ANT": 0.30153
       }
     },
     "episodes": {
@@ -281,7 +304,7 @@
         "relative_size_dispersion": 0.0049,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
-        "round_100_fraction": 0.1366,
+        "round_100_fraction": 0.1977,
         "maker_share": 0.0
       },
       "independent_sessions": 4,
@@ -290,6 +313,50 @@
         "market_conditions"
       ],
       "parent_event_ids": [
+        "fill::@107:1796723895981:1009431473278210",
+        "fill::@107:1796723895981:1071400959997719",
+        "fill::@107:1796723895981:1124576052481837",
+        "fill::@107:1796723895981:114659503942637",
+        "fill::@107:1796723895981:151671112720564",
+        "fill::@107:1796723895981:15722144689008",
+        "fill::@107:1796723895981:174256117125326",
+        "fill::@107:1796723895981:174859863943716",
+        "fill::@107:1796723895981:176958477038055",
+        "fill::@107:1796723895981:223603661047499",
+        "fill::@107:1796723895981:232703908352307",
+        "fill::@107:1796723895981:233323063197128",
+        "fill::@107:1796723895981:278049417451509",
+        "fill::@107:1796723895981:312614183781006",
+        "fill::@107:1796723895981:314060340106434",
+        "fill::@107:1796723895981:337266072288991",
+        "fill::@107:1796723895981:378748157274459",
+        "fill::@107:1796723895981:405801182286792",
+        "fill::@107:1796723895981:410504044117428",
+        "fill::@107:1796723895981:454008400092690",
+        "fill::@107:1796723895981:479367202970104",
+        "fill::@107:1796723895981:523744175184857",
+        "fill::@107:1796723895981:529429125736360",
+        "fill::@107:1796723895981:555040438378067",
+        "fill::@107:1796723895981:559457434081307",
+        "fill::@107:1796723895981:565534429487396",
+        "fill::@107:1796723895981:611140925021451",
+        "fill::@107:1796723895981:631116291976870",
+        "fill::@107:1796723895981:63464341186402",
+        "fill::@107:1796723895981:641302584607436",
+        "fill::@107:1796723895981:664438211277890",
+        "fill::@107:1796723895981:68112659883758",
+        "fill::@107:1796723895981:72212868328608",
+        "fill::@107:1796723895981:811268048682907",
+        "fill::@107:1796723895981:823278436206321",
+        "fill::@107:1796723895981:824481931157409",
+        "fill::@107:1796723895981:885042251524814",
+        "fill::@107:1796723895981:885987996441929",
+        "fill::@107:1796723895981:902528008074292",
+        "fill::@107:1796723895981:913203748788784",
+        "fill::@107:1796723895981:913803819560874",
+        "fill::@107:1796723895981:915064591933792",
+        "fill::@107:1796723895981:916991862674142",
+        "fill::@107:1796723895981:993708062669172",
         "fill::BTC:1796296067983:1009165321445702",
         "fill::BTC:1796296067983:1012932467393048",
         "fill::BTC:1796296067983:1022695078052248",
@@ -501,57 +568,13 @@
         "fill::BTC:1796296067983:963459287759375",
         "fill::BTC:1796296067983:972438708174297",
         "fill::BTC:1796296067983:97539476368245",
-        "fill::BTC:1796296067983:978641949695085",
-        "fill::BTC:1796296067983:99332987955241",
-        "fill::BTC:1796296067983:995125424380113",
-        "fill::BTC:1796296067983:996384291731747",
-        "fill::BTC:1796296096647:100006537137595",
-        "fill::BTC:1796296096647:1002342584799483",
-        "fill::BTC:1796296096647:1037794889454269",
-        "fill::BTC:1796296096647:1039973156452603",
-        "fill::BTC:1796296096647:1044314408215804",
-        "fill::BTC:1796296096647:1047943386650646",
-        "fill::BTC:1796296096647:105572786630914",
-        "fill::BTC:1796296096647:1057675102303693",
-        "fill::BTC:1796296096647:1059763857889922",
-        "fill::BTC:1796296096647:1067538514147751",
-        "fill::BTC:1796296096647:1080730754927626",
-        "fill::BTC:1796296096647:1099817104766557",
-        "fill::BTC:1796296096647:1105333257441789",
-        "fill::BTC:1796296096647:1109928100393923",
-        "fill::BTC:1796296096647:1113545335145776",
-        "fill::BTC:1796296096647:1116092904825255",
-        "fill::BTC:1796296096647:114003298924114",
-        "fill::BTC:1796296096647:119263172891270",
-        "fill::BTC:1796296096647:138110266490458",
-        "fill::BTC:1796296096647:14794526014184",
-        "fill::BTC:1796296096647:159478604133301",
-        "fill::BTC:1796296096647:163460259112587",
-        "fill::BTC:1796296096647:176362981978037",
-        "fill::BTC:1796296096647:181516777097779",
-        "fill::BTC:1796296096647:196355033005867",
-        "fill::BTC:1796296096647:203336331135851",
-        "fill::BTC:1796296096647:213555681772336",
-        "fill::BTC:1796296096647:235321025177072",
-        "fill::BTC:1796296096647:239074123369659",
-        "fill::BTC:1796296096647:245417072871159",
-        "fill::BTC:1796296096647:245544093249390",
-        "fill::BTC:1796296096647:264870063346783",
-        "fill::BTC:1796296096647:265846310043833",
-        "fill::BTC:1796296096647:325144364561584",
-        "fill::BTC:1796296096647:326041700649162",
-        "fill::BTC:1796296096647:343121683929100",
-        "fill::BTC:1796296096647:35184576201456",
-        "fill::BTC:1796296096647:35912216255609",
-        "fill::BTC:1796296096647:373069457328306",
-        "fill::BTC:1796296096647:376481242227040",
-        "fill::BTC:1796296096647:384769822692213"
+        "fill::BTC:1796296067983:978641949695085"
       ]
     },
     "tooling": {
-      "requests": 757.0,
-      "cum_volume_usd": 60966345.63,
-      "requests_per_1k_usd": 0.0124
+      "requests": 1219.0,
+      "cum_volume_usd": 102118627.33,
+      "requests_per_1k_usd": 0.0119
     }
   },
   "score_history": [
@@ -657,6 +680,27 @@
         "direction_bias": 0.7609,
         "position_management": 0.9359,
         "loss_handling": 0.0668
+      },
+      "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-10T06:50:21.195426+00:00",
+      "score": 0.5254,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.2638,
+        "timing_profile": null,
+        "leverage_profile": 0.2667,
+        "entry_exit_style": 0.7057,
+        "hold_duration": 0.6596,
+        "account_size": 0.3962,
+        "trade_sequencing": 0.8426,
+        "position_sizing": 0.254,
+        "order_profile": 0.6432,
+        "activity": 0.7756,
+        "direction_bias": 0.6452,
+        "position_management": 0.9534,
+        "loss_handling": 0.0982
       },
       "scoring_schema": "2026-09-26.2"
     }
