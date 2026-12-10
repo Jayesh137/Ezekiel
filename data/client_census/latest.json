@@ -1,5 +1,5 @@
 {
-  "computed_at": "2026-12-10T19:57:50.446579+00:00",
+  "computed_at": "2026-12-10T20:19:24.363893+00:00",
   "base_rate": {
     "read": 29994,
     "measured": 18305,
@@ -15,6 +15,22 @@
     }
   },
   "his_class_wallets": [
+    {
+      "wallet": "0xef37631c83c38b07a8c60d5bdf58f6ff2af20ce1",
+      "t": 1796933817833,
+      "n": 1046,
+      "sd": 21.31,
+      "ioc": 1.0,
+      "fe": 0.0,
+      "cl": 0.0,
+      "rs": 0.0,
+      "rd": 0.0545,
+      "runs": 21,
+      "opa": 1.0,
+      "cp": [],
+      "lab": "sdk_ioc_loop",
+      "his": true
+    },
     {
       "wallet": "0xcc34a385bfdf725987e3c83720866581974d5df5",
       "cl": 0.0,
@@ -812,22 +828,6 @@
       "runs": 1,
       "sd": 7.33,
       "t": 1796472839331
-    },
-    {
-      "wallet": "0xd4feb49572d777f0f4f378314fa67a6f4e38b4e5",
-      "cl": 0.0,
-      "cp": [],
-      "fe": 0.0082,
-      "his": true,
-      "ioc": 0.9699,
-      "lab": "sdk_ioc_loop",
-      "n": 366,
-      "opa": 1.0,
-      "rd": 0.9863,
-      "rs": 0.0191,
-      "runs": 1,
-      "sd": 6.18,
-      "t": 1796470426622
     }
   ],
   "controls": {
@@ -947,19 +947,26 @@
   },
   "run": {
     "candidates": 40,
-    "read": 40,
-    "failed": [],
-    "his_class_new": [],
+    "read": 27,
+    "failed": [
+      {
+        "wallet": "0x404f26ff25c7698dec6b5c93498230139ba75350",
+        "error": "time_budget"
+      }
+    ],
+    "his_class_new": [
+      "0xef37631c83c38b07a8c60d5bdf58f6ff2af20ce1"
+    ],
     "budget": {
-      "calls": 41,
-      "weight": 1189,
+      "calls": 28,
+      "weight": 1567,
       "failed_reads": 0,
       "incomplete_histories": 0,
-      "elapsed_seconds": 107.36,
-      "stopped_reason": null,
+      "elapsed_seconds": 145.13,
+      "stopped_reason": "time_budget",
       "phases": {},
-      "status": "ok"
+      "status": "partial"
     }
   },
-  "population_pending": 16827
+  "population_pending": 16844
 }
