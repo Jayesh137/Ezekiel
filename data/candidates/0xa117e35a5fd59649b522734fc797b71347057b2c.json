@@ -1,13 +1,14 @@
 {
   "wallet": "0xa117e35a5fd59649b522734fc797b71347057b2c",
-  "last_checked": "2026-12-09T19:58:28.251883+00:00",
+  "last_checked": "2026-12-11T21:06:38.476028+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-12-09T19:58:22.634692+00:00",
   "discovery_sources": [
+    "bridge_depositor",
     "newborn"
   ],
-  "last_successful_read": "2026-12-09T19:58:28.251883+00:00",
-  "last_positive_evidence": "2026-12-09T19:58:22.634692+00:00",
+  "last_successful_read": "2026-12-11T21:06:38.476028+00:00",
+  "last_positive_evidence": "2026-12-11T21:06:28.859680+00:00",
   "observations": [
     {
       "status": "ok",
@@ -31,35 +32,57 @@
       "source": "newborn",
       "positive": true,
       "observed_at": "2026-12-09T19:58:22.634692+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1795208787851,
+      "coverage": {
+        "start_ms": 1795208787851,
+        "end_ms": 1797023187851,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1795208787851,
+        "requested_start_ms": 1795208787851,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1797023187851,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-11T21:06:28.859680+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795031890856,
-    "end_ms": 1796846290856,
+    "start_ms": 1795208787851,
+    "end_ms": 1797023187851,
     "pages": 1,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795031890856,
-    "requested_start_ms": 1795031890856,
+    "fetched_start_ms": 1795208787851,
+    "requested_start_ms": 1795208787851,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_seen": "2026-12-09T19:58:28.251883+00:00",
-  "last_scored": "2026-12-09T19:58:28.251883+00:00",
+  "last_seen": "2026-12-11T21:06:38.476028+00:00",
+  "last_scored": "2026-12-11T21:06:38.476028+00:00",
   "best_score": 0.3499,
-  "latest_score": 0.3499,
+  "latest_score": 0.3122,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
       "Similar market/limit execution style",
-      "Matching long/short bias"
+      "Similar scaling/TWAP/clip-size habits"
     ],
     "warnings": [
-      "Weak asset overlap",
-      "Too few position episodes to compare holding style"
+      "Weak asset overlap"
     ],
     "vetoes": [],
     "asset_overlap": {
@@ -73,10 +96,12 @@
         "xyz:ANT",
         "xyz:SP500"
       ],
-      "candidate_only": [],
+      "candidate_only": [
+        "ETH"
+      ],
       "overlap_count": 1,
       "rare_overlap": [],
-      "jaccard": 0.1667
+      "jaccard": 0.1429
     },
     "market_rarity": {
       "shared_markets": [],
@@ -85,7 +110,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.3499,
+      "score_without_bonus": 0.3122,
       "explanations": [],
       "frequencies": {}
     },
@@ -94,13 +119,13 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.0048,
+        "relative_size_dispersion": 0.004,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
         "round_100_fraction": 0.0,
         "maker_share": 0.0
       },
-      "independent_sessions": 4,
+      "independent_sessions": 3,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -270,13 +295,104 @@
         "fill::BTC:1796828415434:928094902666346",
         "fill::BTC:1796828415434:933078957311318",
         "fill::BTC:1796828415434:947819821791997",
-        "fill::BTC:1796828415434:964240263371563"
+        "fill::BTC:1796828415434:964240263371563",
+        "fill::BTC:1796867239795:1034203224122927",
+        "fill::BTC:1796867239795:1056515968591853",
+        "fill::BTC:1796867239795:1071786829278159",
+        "fill::BTC:1796867239795:1077716396665076",
+        "fill::BTC:1796867239795:112356062168727",
+        "fill::BTC:1796867239795:135402942828222",
+        "fill::BTC:1796867239795:136038559274291",
+        "fill::BTC:1796867239795:168844173620718",
+        "fill::BTC:1796867239795:235532832436994",
+        "fill::BTC:1796867239795:282647703461120",
+        "fill::BTC:1796867239795:297796421568452",
+        "fill::BTC:1796867239795:308668604952760",
+        "fill::BTC:1796867239795:328884710393543",
+        "fill::BTC:1796867239795:338727822558474",
+        "fill::BTC:1796867239795:378480321614008",
+        "fill::BTC:1796867239795:378611872217403",
+        "fill::BTC:1796867239795:397273250197749",
+        "fill::BTC:1796867239795:402852093372668",
+        "fill::BTC:1796867239795:43820976527692",
+        "fill::BTC:1796867239795:448530165807489",
+        "fill::BTC:1796867239795:500358388108671",
+        "fill::BTC:1796867239795:53731368072825",
+        "fill::BTC:1796867239795:54606084284090",
+        "fill::BTC:1796867239795:560562450621272",
+        "fill::BTC:1796867239795:569447262965136",
+        "fill::BTC:1796867239795:574212885567298",
+        "fill::BTC:1796867239795:599526412524493",
+        "fill::BTC:1796867239795:610978480090716",
+        "fill::BTC:1796867239795:730383797901063",
+        "fill::BTC:1796867239795:741822594947334",
+        "fill::BTC:1796867239795:760275731666864",
+        "fill::BTC:1796867239795:763796928653643",
+        "fill::BTC:1796867239795:802152357812950",
+        "fill::BTC:1796867239795:806548016290230",
+        "fill::BTC:1796867239795:819733419655692",
+        "fill::BTC:1796867239795:848559357541837",
+        "fill::BTC:1796867239795:852649540299051",
+        "fill::BTC:1796867239795:85387860612331",
+        "fill::BTC:1796867239795:858898510386830",
+        "fill::BTC:1796867239795:862044212146431",
+        "fill::BTC:1796867239795:865107992044079",
+        "fill::BTC:1796867239795:879634587663646",
+        "fill::BTC:1796867239795:88271320325249",
+        "fill::BTC:1796867239795:894126239964253",
+        "fill::BTC:1796867239795:899216216304790",
+        "fill::BTC:1796867239795:900657887657917",
+        "fill::BTC:1796867239795:91951887257749",
+        "fill::BTC:1796867239795:944674259960225",
+        "fill::BTC:1796867239795:94919849053617",
+        "fill::BTC:1796867239795:995604084265613",
+        "fill::ETH:1797001219060:1017489913110293",
+        "fill::ETH:1797001219060:1019426139698013",
+        "fill::ETH:1797001219060:102576869856394",
+        "fill::ETH:1797001219060:1039205068506978",
+        "fill::ETH:1797001219060:1086070343962124",
+        "fill::ETH:1797001219060:1093310909255024",
+        "fill::ETH:1797001219060:1101130961523559",
+        "fill::ETH:1797001219060:1104315830354135",
+        "fill::ETH:1797001219060:117482132567240",
+        "fill::ETH:1797001219060:125295348014369",
+        "fill::ETH:1797001219060:128962701275185",
+        "fill::ETH:1797001219060:144784824150558",
+        "fill::ETH:1797001219060:163099118790763",
+        "fill::ETH:1797001219060:187027677889939",
+        "fill::ETH:1797001219060:188260373985968",
+        "fill::ETH:1797001219060:189175409392239",
+        "fill::ETH:1797001219060:20881228749164",
+        "fill::ETH:1797001219060:214459311121257",
+        "fill::ETH:1797001219060:238166146818334",
+        "fill::ETH:1797001219060:256547835373841",
+        "fill::ETH:1797001219060:258706571672129",
+        "fill::ETH:1797001219060:267497112410370",
+        "fill::ETH:1797001219060:290407726203958",
+        "fill::ETH:1797001219060:303391503898304",
+        "fill::ETH:1797001219060:320010387478433",
+        "fill::ETH:1797001219060:322092377892061",
+        "fill::ETH:1797001219060:344346177904541",
+        "fill::ETH:1797001219060:358969228944253",
+        "fill::ETH:1797001219060:384866472805936",
+        "fill::ETH:1797001219060:384977765786942",
+        "fill::ETH:1797001219060:395994525959682",
+        "fill::ETH:1797001219060:398155095201135",
+        "fill::ETH:1797001219060:462752260896903",
+        "fill::ETH:1797001219060:467753727543525",
+        "fill::ETH:1797001219060:501291151333952",
+        "fill::ETH:1797001219060:523411390416935",
+        "fill::ETH:1797001219060:528717124922784",
+        "fill::ETH:1797001219060:553091252345537",
+        "fill::ETH:1797001219060:556224717919565",
+        "fill::ETH:1797001219060:563689500819819",
+        "fill::ETH:1797001219060:572717835409647"
       ]
     },
     "tooling": {
-      "requests": 126.0,
-      "cum_volume_usd": 2020268.79,
-      "requests_per_1k_usd": 0.0624
+      "requests": 192.0,
+      "cum_volume_usd": 22194660.84,
+      "requests_per_1k_usd": 0.0087
     }
   },
   "score_history": [
@@ -298,6 +414,27 @@
         "direction_bias": 1.0,
         "position_management": 0.7801,
         "loss_handling": 0.0356
+      },
+      "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-11T21:06:38.476028+00:00",
+      "score": 0.3122,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.1429,
+        "timing_profile": null,
+        "leverage_profile": null,
+        "entry_exit_style": 1.0,
+        "hold_duration": 0.4123,
+        "account_size": 0.415,
+        "trade_sequencing": 0.3936,
+        "position_sizing": 0.5,
+        "order_profile": 0.398,
+        "activity": 0.6566,
+        "direction_bias": 0.2225,
+        "position_management": 0.8502,
+        "loss_handling": 0.0719
       },
       "scoring_schema": "2026-09-26.2"
     }
