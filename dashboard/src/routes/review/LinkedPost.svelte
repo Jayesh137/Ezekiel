@@ -1,5 +1,5 @@
 <script>
-	// One connected wallet on the phone's Linked tab. Read-only: every explorer
+	// One of his accounts on the phone's list. Read-only: every explorer
 	// link carries the full address, and Copy hands it to the page's copy helper.
 	import { createEventDispatcher } from 'svelte';
 	import Avatar from '$lib/ui/Avatar.svelte';
@@ -13,10 +13,15 @@
 
 	const dispatch = createEventDispatcher();
 	$: links = explorerLinks(r.address, r.chains);
+	// Hyperliquid is where he is followed: Hypurrscan stays on the card, every
+	// other explorer sits with the evidence.
+	$: hypurrscan = links.find((l) => l.label === 'Hypurrscan') || null;
+	$: others = links.filter((l) => l !== hypurrscan);
+	$: primary = hypurrscan || links[0] || null;
 	$: sources = sourceLinks(r);
 	$: flows = flowLines(r, doc);
 	$: readings = readingLines(r);
-	$: more = (r.evidence?.length || 0) + readings.length + flows.length + sources.length;
+	$: more = (r.evidence?.length || 0) + readings.length + flows.length + sources.length + others.length;
 </script>
 
 <article class="post" class:target={r.target}>
@@ -24,8 +29,8 @@
 		<Avatar address={r.address} size={40} />
 		<div class="who">
 			<span class="name">{r.label}</span>
-			{#if links[0]}
-				<a class="address mono" href={links[0].url} target="_blank" rel="noopener noreferrer">{shortAddress(r.address)}</a>
+			{#if primary}
+				<a class="address mono" href={primary.url} target="_blank" rel="noopener noreferrer">{shortAddress(r.address)}</a>
 			{:else}
 				<span class="address mono">{shortAddress(r.address)}</span>
 			{/if}
@@ -53,11 +58,16 @@
 					{#each sources as s, i}{i ? ' · ' : ''}<a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}</a>{/each}
 				</p>
 			{/if}
+			{#if others.length}
+				<p class="sources">
+					{#each others as l, i}{i ? ' · ' : ''}<a href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>{/each}
+				</p>
+			{/if}
 		</details>
 	{/if}
 	<footer>
 		<div class="links">
-			{#each links as l}<a href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>{/each}
+			{#if hypurrscan}<a href={hypurrscan.url} target="_blank" rel="noopener noreferrer">Hypurrscan</a>{/if}
 		</div>
 		<button class="btn small" on:click={() => dispatch('copy', r.address)}>Copy</button>
 	</footer>
