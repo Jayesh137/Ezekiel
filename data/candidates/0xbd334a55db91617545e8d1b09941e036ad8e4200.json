@@ -1,21 +1,20 @@
 {
   "wallet": "0xbd334a55db91617545e8d1b09941e036ad8e4200",
   "first_seen": "2026-10-14T21:49:20.717552+00:00",
-  "last_seen": "2026-12-08T16:28:39.519607+00:00",
-  "last_checked": "2026-12-11T11:59:28.527434+00:00",
-  "last_successful_read": "2026-12-08T16:28:39.519607+00:00",
-  "last_scored": "2026-12-08T16:28:39.519607+00:00",
+  "last_seen": "2026-12-11T13:48:24.123392+00:00",
+  "last_checked": "2026-12-11T13:48:24.123392+00:00",
+  "last_successful_read": "2026-12-11T13:48:24.123392+00:00",
+  "last_scored": "2026-12-11T13:48:24.123392+00:00",
   "best_score": 0.5388,
-  "latest_score": 0.5388,
+  "latest_score": 0.503,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
       "Shares rare HIP-3 markets: xyz:ANT",
-      "Matching trade frequency and cadence",
       "Similar scaling/TWAP/clip-size habits",
-      "xyz:ANT: traded by ~32.9% of scanned wallets \u2014 too common to be evidence (no bonus)"
+      "xyz:ANT: traded by ~30.5% of scanned wallets \u2014 too common to be evidence (no bonus)"
     ],
     "warnings": [],
     "vetoes": [],
@@ -33,7 +32,6 @@
       "candidate_only": [
         "@151",
         "xyz:CL",
-        "xyz:NBIS",
         "xyz:NVDA",
         "xyz:SOXL",
         "xyz:XYZ100"
@@ -42,7 +40,7 @@
       "rare_overlap": [
         "xyz:ANT"
       ],
-      "jaccard": 0.3333
+      "jaccard": 0.3636
     },
     "market_rarity": {
       "shared_markets": [
@@ -52,15 +50,15 @@
       "classification": {
         "xyz:ANT": "COMMON"
       },
-      "description": "xyz:ANT (common, ~32.9% of wallets)",
+      "description": "xyz:ANT (common, ~30.5% of wallets)",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.5388,
+      "score_without_bonus": 0.503,
       "explanations": [
-        "xyz:ANT: traded by ~32.9% of scanned wallets \u2014 too common to be evidence (no bonus)"
+        "xyz:ANT: traded by ~30.5% of scanned wallets \u2014 too common to be evidence (no bonus)"
       ],
       "frequencies": {
-        "xyz:ANT": 0.32946
+        "xyz:ANT": 0.30469
       }
     },
     "episodes": {
@@ -68,13 +66,13 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.0049,
+        "relative_size_dispersion": 0.0042,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
-        "round_100_fraction": 0.855,
+        "round_100_fraction": 0.386,
         "maker_share": 0.0
       },
-      "independent_sessions": 4,
+      "independent_sessions": 3,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -738,16 +736,37 @@
         "loss_handling": 0.2036
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-11T13:48:24.123392+00:00",
+      "score": 0.503,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.5186,
+        "timing_profile": null,
+        "leverage_profile": 0.4499,
+        "entry_exit_style": 0.4159,
+        "hold_duration": 0.2629,
+        "account_size": 0.2705,
+        "trade_sequencing": 0.769,
+        "position_sizing": 0.1164,
+        "order_profile": null,
+        "activity": 0.7361,
+        "direction_bias": 0.4894,
+        "position_management": 0.9374,
+        "loss_handling": 0.366
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.32,
+  "recent_avg_score": 0.3522,
   "last_investigated_ms": 1794840332657,
-  "last_read_status": "partial",
+  "last_read_status": "ok",
   "discovery_sources": [
     "leaderboard"
   ],
-  "last_positive_evidence": "2026-12-08T16:28:36.733255+00:00",
+  "last_positive_evidence": "2026-12-11T13:48:21.238426+00:00",
   "observations": [
     {
       "status": "ok",
@@ -1164,6 +1183,29 @@
       "observed_at": "2026-12-08T16:28:36.733255+00:00"
     },
     {
+      "status": "ok",
+      "next_cursor_ms": 1796914978059,
+      "coverage": {
+        "start_ms": 1795182500983,
+        "end_ms": 1796996900983,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796914978059,
+        "requested_start_ms": 1795182500983,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1796996900983,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-11T13:48:21.238426+00:00"
+    },
+    {
       "status": "partial",
       "next_cursor_ms": 1794825936536,
       "coverage": {
@@ -1389,14 +1431,14 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795175908057,
-    "end_ms": 1796990308057,
-    "pages": 6,
-    "complete_available_window": false,
+    "start_ms": 1795182500983,
+    "end_ms": 1796996900983,
+    "pages": 1,
+    "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795175908057,
-    "requested_start_ms": 1795175908057,
+    "fetched_start_ms": 1796914978059,
+    "requested_start_ms": 1795182500983,
     "cached": true,
     "local_retention_fills": 50000
   }
