@@ -314,3 +314,9 @@ export function unavailableInputs(doc) {
 export function linkedFeed(doc, perGroup = 12) {
 	return connectedView(doc).map((g) => ({ ...g, more: Math.max(0, g.rows.length - perGroup), rows: g.rows.slice(0, perGroup) }));
 }
+
+/** The phone's first list: his Hyperliquid accounts, the ones to follow. */
+export function hisAccounts(doc) {
+	if (!doc || typeof doc !== 'object') return [];
+	return connectedView(doc).find((g) => g.id === 'his_hl')?.rows || [];
+}

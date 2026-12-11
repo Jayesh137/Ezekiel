@@ -1,5 +1,5 @@
 <script>
-	// One casebook suspect as a feed post on the phone's Ranked tab. Read-only: the
+	// One candidate on the phone's list, from the casebook. Read-only: the
 	// address opens Hypurrscan, and Copy hands the address to the page's copy helper.
 	import { createEventDispatcher } from 'svelte';
 	import { addressUrl, shortAddr } from '$lib/api.js';
@@ -8,6 +8,8 @@
 
 	export let c;
 	export let fresh = false;
+	/** Its place in the phone's list (the casebook rank counts his known wallets too). */
+	export let n = null;
 
 	const dispatch = createEventDispatcher();
 	$: href = addressUrl(c.address);
@@ -23,7 +25,7 @@
 			{:else}
 				<span class="address mono">{shortAddr(c.address)}</span>
 			{/if}
-			<span class="rank">#{c.rank}{c.cluster_size > 1 ? ` · one of ${c.cluster_size} linked accounts` : ''}</span>
+			<span class="rank">#{n ?? c.rank}{c.cluster_size > 1 ? ` · one of ${c.cluster_size} linked accounts` : ''}</span>
 		</div>
 		{#if fresh}<span class="dot" role="img" aria-label="Changed since you last looked"></span>{/if}
 		<div class="likely">

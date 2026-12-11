@@ -172,7 +172,7 @@ export function lifeChart(caseDoc, gaps = [], width = 600, height = 120) {
 	return { path, silences, birthX: isNum(birth) && birth >= t0 && birth <= t1 ? x(birth) : null, top, t0, t1 };
 }
 
-/** The phone's Ranked tab: unknown suspects Hyperliquid knows, best first. */
+/** The phone's candidate list: unknown suspects Hyperliquid knows, best first. */
 export function rankedFeed(index, limit = 25) {
 	const rows = Array.isArray(index?.cases) ? index.cases : [];
 	return rows

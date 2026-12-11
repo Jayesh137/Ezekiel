@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import {
 	addressKind, explorerLinks, safeUrl, sourceLinks, hlLine, flowLines, readingLines,
-	connectedView, statusCounts, hedgeRows, hedgeSummary, unavailableInputs, linkedFeed, nameOf
+	connectedView, statusCounts, hedgeRows, hedgeSummary, unavailableInputs, linkedFeed, nameOf, hisAccounts
 } from './connected.js';
 
 const T = '0x45d26f28196d226497130c4bac709d808fed4029';
@@ -120,4 +120,11 @@ test('the hedge table says where the spot sits and never calls an incomplete rea
 	assert.equal(hedgeSummary({ book: { ...doc.book, hedged_share: null, hedged_short_usd: null } }),
 		'His book is $92.08M short and $15.28M long across 52 positions. How much of it his own spot covers was not read in this build.');
 	assert.deepEqual(unavailableInputs(doc), ['roster (missing)']);
+});
+
+test('hisAccounts: the phone lists only his Hyperliquid accounts, target first', () => {
+	const rows = hisAccounts(doc);
+	assert.deepEqual(rows.map((r) => r.address), [T, TREASURY]);
+	assert.deepEqual(hisAccounts(null), []);
+	assert.deepEqual(hisAccounts({ groups: [], rows: [] }), []);
 });
