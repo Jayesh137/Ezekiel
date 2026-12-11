@@ -346,3 +346,18 @@ def test_a_rows_evidence_shows_the_money_its_transfer_vote_rests_on(tmp_path, mo
     row = next(r for r in roster.build_roster({"target_wallet": TARGET,
                                "known_self_wallets": [treasury]})["wallets"] if r['wallet'] == W)
     assert row["evidence"]["self_flow_usd"] == 97_430.0
+
+
+def test_a_rare_hedge_match_is_evidence_and_never_a_vote(tmp_path, monkeypatch):
+    common = "0x" + "3c" * 20
+    base = {"coin": "BTC", "side": "long", "basis": "short", "size": 400.4, "want_size": 400.0,
+            "deviation": 0.001, "pool": "hl_spot", "token": "UBTC", "on_hl": True,
+            "known": False, "first_seen": "2026-12-11T10:00:00+00:00", "tracked": 0, "untracked": 0}
+    _setup(tmp_path, monkeypatch, hedge_match=("matches", [
+        {**base, "address": W, "chance_any": 0.02},
+        {**base, "address": common, "chance_any": 0.4},
+        {**base, "address": TARGET, "chance_any": 0.01, "known": True}]))
+    rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
+    assert rows[W]["evidence"]["hedge_match"]["chance_any"] == 0.02
+    assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH
+    assert common not in rows

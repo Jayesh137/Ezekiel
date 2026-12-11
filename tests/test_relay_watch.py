@@ -268,3 +268,21 @@ def test_a_run_alerts_a_relay_once_and_moves_the_cursor(monkeypatch, tmp_path):
     assert saved["to_block"] == head and saved["read_ok"] is True
     assert saved["by_route"][rw.ROUTE_EXTENSION]["count"] == 1
     assert cr.main() == 0 and len(fired) == 1, "nothing new on the next run"
+
+
+def test_judge_can_measure_its_look_back_and_delay_in_seconds():
+    """Base changed its block time from 2 s to 0.2 s inside one backlog, so a
+    block count says nothing about time there: the Base watch judges on ts."""
+    his = "0x" + "11" * 20
+    relay = "0x" + "ab" * 20
+    outside = "0x" + "cd" * 20
+    pay = {"from": his, "to": relay, "amount_usd": 5_000.0, "tx_hash": "0xp", "block": 1, "ts": 1_000,
+           "log_index": 0}
+    dep = {"route": rw.ROUTE_DIRECT, "depositor": relay, "hl_account": outside, "amount_usd": 4_990.0,
+           "tx_hash": "0xd", "block": 900_000, "ts": 1_090, "log_index": 1}
+    index = {his: {"weight": 1.0}}
+    rows = rw.judge([dep], [pay], index=index, cluster={his}, axis="ts", per_second=1.0,
+                    lookback_blocks=86_400)
+    assert len(rows) == 1 and rows[0]["delay_seconds"] == 90 and rows[0]["strong"] is True
+    # On blocks, 900,000 blocks is far outside the look-back: nothing.
+    assert rw.judge([dep], [pay], index=index, cluster={his}) == []

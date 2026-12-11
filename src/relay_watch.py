@@ -193,7 +193,8 @@ def weight(index, address) -> float:
 
 
 def judge(deposit_rows, payments, *, index, cluster: set, is_contract=None,
-          lookback_blocks: int = LOOKBACK_BLOCKS, min_usd: float = 0.0) -> list[dict]:
+          lookback_blocks: int = LOOKBACK_BLOCKS, min_usd: float = 0.0,
+          axis: str = "block", per_second: float = BLOCKS_PER_SECOND) -> list[dict]:
     """Which deposits his money reached, and how. Pure.
 
     `payments`: `transfers()` rows FROM addresses of his. `index`: a perimeter
@@ -201,7 +202,9 @@ def judge(deposit_rows, payments, *, index, cluster: set, is_contract=None,
     Hyperliquid accounts that are his (config). `is_contract(address)` -> bool or
     None (unknown), asked only for a depositor his money reached in an EARLIER
     transaction: a router or a pool his wallet paid hours ago did not fund
-    everyone it later deposits for.
+    everyone it later deposits for. `axis`/`per_second`: what the look-back and
+    the delay are measured on - Arbitrum's blocks by default; the Base watch
+    passes "ts" and 1.0, because Base's block time changed inside its backlog.
     """
     cluster = {_low(c) for c in cluster or ()}
     by_recipient: dict[str, list] = {}
@@ -222,7 +225,7 @@ def judge(deposit_rows, payments, *, index, cluster: set, is_contract=None,
                         "strong": True, "hook_read": bool(y)})
             continue
         funding = [p for p in by_recipient.get(x, [])
-                   if d["block"] - lookback_blocks <= p["block"] <= d["block"]
+                   if d[axis] - lookback_blocks <= p[axis] <= d[axis]
                    and weight(index, p["from"]) >= HIS_MIN_WEIGHT]
         if not funding:
             continue
@@ -232,8 +235,8 @@ def judge(deposit_rows, payments, *, index, cluster: set, is_contract=None,
             continue
         used = same_tx or funding
         funded = round(sum(p["amount_usd"] for p in used), 6)
-        last = max(p["block"] for p in used)
-        delay = round((d["block"] - last) / BLOCKS_PER_SECOND, 1)
+        last = max(p[axis] for p in used)
+        delay = round((d[axis] - last) / per_second, 1)
         top = max(weight(index, p["from"]) for p in used)
         strong = (top >= 1.0 and delay <= STRONG_DELAY_SECONDS
                   and min(funded, d["amount_usd"]) >= STRONG_SHARE * max(funded, d["amount_usd"]))

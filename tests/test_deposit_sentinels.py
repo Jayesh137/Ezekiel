@@ -367,3 +367,12 @@ def test_main_hands_the_sweeps_the_time_left_in_the_step(monkeypatch):
     except SystemExit:
         pass
     assert seen == [("budget-for", True)]
+
+
+def test_a_mint_is_not_a_sender():
+    """The zero address 'paid' 0x236f...777c $22M (DAI and USDC.e mints, 2023)
+    and was listed as a wallet linked to him on the Connected page."""
+    zero = "0x" + "0" * 40
+    valued, unvalued = ds.senders([rec(zero, DEPOSIT, 22_063_050.91), rec(zero, DEPOSIT, None)],
+                                  DEPOSIT, CLUSTER)
+    assert valued == {} and unvalued == set()

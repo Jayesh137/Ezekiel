@@ -237,3 +237,15 @@ def test_a_graph_reach_without_a_transfer_vote_refutes_the_transfer_item():
     assert "direct_transfer" in refutes
     voted = {**row, "vectors": ["transfer"], "evidence": {}}
     assert "direct_transfer" not in extract.extract_items(voted, CONFIG)[1]
+
+
+def test_a_hedge_match_is_an_item_scaled_by_its_chance():
+    hedge = {"coin": "BTC", "side": "long", "basis": "short", "size": 400.4, "want_size": 400.0,
+             "deviation": 0.001, "chance_any": 0.02, "pool": "hl_spot", "token": "UBTC",
+             "tracked": 0, "untracked": 0}
+    got = kinds({"wallet": A, "tier": "WATCH", "vectors": [], "evidence": {"hedge_match": hedge}})
+    item = got["hedge_match"]
+    assert item["strength"] == 0.02
+    assert item["summary"] == ("Holds 400.4 BTC against his 400 BTC short "
+                               "(spot UBTC, 0.100% off, chance 0.02)")
+    assert item["summary"].isascii()

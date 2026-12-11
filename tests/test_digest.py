@@ -306,3 +306,50 @@ def test_the_script_screen_line_names_wallets_seen_on_his_silent_days():
 def test_no_script_screen_line_before_the_first_day_is_read():
     _, body = digest.render(digest.build(_readings(), {"target_wallet": "0xabc"}, NOW))
     assert "Script screen:" not in body
+
+
+def test_the_hedge_match_line_reports_recall_and_the_rarest_matches():
+    readings = _readings(hedge_match={
+        "read_ok": True,
+        "pools": [{"read_ok": True}] * 25 + [{"read_ok": False}],
+        "control_recall": {"expected": 3, "read": 3, "found": 3},
+        "counts": {"matches": 2, "hl": 1, "hl_rare": 0},
+        "matches": [
+            {"address": "0x469e9a7f624b04c24f0e64edf8d8a277e6bf58a5", "coin": "ETH", "side": "short",
+             "size": 5000.0, "chance_any": 0.383, "on_hl": True},
+            {"address": "0x1d5a591eebb5bcb20f440d121e4f62e8d1689997", "coin": "BTC", "side": "long",
+             "size": 400.5295, "chance_any": 0.466, "on_hl": False}]})
+    _, body = digest.render(digest.build(readings, {"target_wallet": "0xabc"}, NOW))
+    line = next(row for row in body.splitlines() if row.startswith("Hedge match:"))
+    assert "25/26 pools read" in line and "his own hedge wallets found 3/3" in line
+    assert "2 match(es), 1 on Hyperliquid, 0 rare there" in line
+    assert "0x469e9a7f… short 5,000 ETH (HL, chance 0.38)" in line
+
+
+def test_no_hedge_match_line_before_its_first_reading():
+    _, body = digest.render(digest.build(_readings(), {"target_wallet": "0xabc"}, NOW))
+    assert "Hedge match:" not in body
+
+
+def test_the_base_line_reports_the_tip_the_history_and_any_relay():
+    readings = _readings(
+        base={"read_ok": True, "last_day": "2026-12-11", "lag_seconds": 120, "watched": ["a"] * 16,
+              "findings": [{"severity": "CRITICAL"}]},
+        base_history={"read_ok": True, "complete": False, "through_day": "2026-10-02",
+                      "left_blocks": 17_000_000, "start_block": 51_720_000})
+    _, body = digest.render(digest.build(readings, {"target_wallet": "0xabc"}, NOW))
+    line = next(row for row in body.splitlines() if row.startswith("Base:"))
+    assert "16 wallet(s) at the tip (2 min behind)" in line
+    assert "history read through 2026-10-02" in line and "1 relay finding(s)" in line
+    done = _readings(base={"read_ok": True, "lag_seconds": 30, "watched": ["a"], "findings": []},
+                     base_history={"read_ok": True, "complete": True})
+    _, body = digest.render(digest.build(done, {"target_wallet": "0xabc"}, NOW))
+    assert "history complete" in next(r for r in body.splitlines() if r.startswith("Base:"))
+    _, body = digest.render(digest.build(_readings(base={"read_ok": False, "error": "head unreadable: 503"}),
+                                         {"target_wallet": "0xabc"}, NOW))
+    assert "Base: tip unread (head unreadable: 503)" in body
+
+
+def test_no_base_line_before_its_first_reading():
+    _, body = digest.render(digest.build(_readings(), {"target_wallet": "0xabc"}, NOW))
+    assert "Base:" not in body

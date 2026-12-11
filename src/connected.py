@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import re
 
+from src import not_wallets
+
 EVM = re.compile(r"^0x[0-9a-fA-F]{40}$")
 BASE58 = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
@@ -65,14 +67,19 @@ def _short(a: str) -> str:
 
 
 class _Book:
-    """The entries under construction, keyed by normalised address."""
+    """The entries under construction, keyed by normalised address. An address
+    that is no one's wallet (the zero address of a mint, a precompile, a token
+    contract: src/not_wallets.py) is never an entry."""
 
-    def __init__(self):
+    def __init__(self, config: dict | None = None):
         self.rows: dict[str, dict] = {}
+        self.config = config or {}
 
     def get(self, address: str, **seed) -> dict | None:
         key = norm(address)
         if not kind_of(key):
+            return None
+        if kind_of(key) == "evm" and not_wallets.classify(key, config=self.config):
             return None
         row = self.rows.get(key)
         if row is None:
@@ -294,10 +301,10 @@ def book_summary(aggregate: dict | None, hedges: list[dict] | None, at: str | No
 
 def build(findings: dict | None, config: dict, *, perimeter=None, sentinels=None,
           casebook=None, roster=None, watchlist=None, positions=None, solana=None,
-          relays=None, trace=None, solana_labels=None, holdings=None,
+          relays=None, trace=None, solana_labels=None, holdings=None, base=None, base_history=None,
           inputs: dict | None = None, computed_at: str | None = None) -> dict:
     """The Connected page's document. Pure."""
-    book = _Book()
+    book = _Book(config)
     findings = findings or {}
     target = norm(config.get("target_wallet"))
     known = [norm(a) for a in config.get("known_self_wallets") or []]
@@ -556,17 +563,19 @@ def build(findings: dict | None, config: dict, *, perimeter=None, sentinels=None
             _set_status(row, "linked", "linked",
                         "his Solana wallet paid it" if direction == "out" else "paid his Solana wallet")
 
-    # 10. The relay tripwire: who carried his money into a deposit, and for whom.
-    for a in (relays or {}).get("relay_addresses") or []:
+    # 10. The relay tripwire: who carried his money into a deposit, and for
+    # whom, on Arbitrum (relays) and on Base (the Base watch's tip and history).
+    relay_docs = [d or {} for d in (relays, base, base_history)]
+    for a in [a for d in relay_docs for a in d.get("relay_addresses") or []]:
         row = book.get(a)
         if row is not None:
             _set_status(row, "linked", "relays", "relay tripwire: carried his money into a Hyperliquid deposit")
-    for f in (relays or {}).get("findings") or []:
+    for f in [f for d in relay_docs for f in d.get("findings") or [] if isinstance(f, dict)]:
         dep = book.get(f.get("depositor"))
         if dep is not None:
             dep["flows"].append(_flow("out", f.get("hl_account"), asset="USDC",
                                       usd=f.get("amount_usd"), via=f"{f.get('route')} deposit"))
-            _add(dep, "chains", ["arbitrum"])
+            _add(dep, "chains", [f.get("chain") or "arbitrum"])
         acct = book.get(f.get("hl_account")) if f.get("hl_account") else None
         if acct is not None and norm(f.get("hl_account")) not in cluster:
             _set_status(acct, "suspect", "leads",

@@ -1160,6 +1160,23 @@ def build_roster(config: dict | None = None) -> dict:
                                        ("verdict", "pairs", "lead_share", "excess",
                                         "median_lag_min")}
 
+    # Holds his size on the other side of his book (scripts/check_hedge_match.py).
+    # Evidence for the casebook, never a vote: one reading of a sizing habit.
+    from src.hedge_match import EVIDENCE_MAX_CHANCE
+
+    for m in _read(DATA_DIR / "hedge_match" / "latest.json", "matches"):
+        a = (m.get("address") or "").lower()
+        chance = m.get("chance_any")
+        if (not a or a == target or m.get("known") or not isinstance(chance, (int, float))
+                or chance > EVIDENCE_MAX_CHANCE):
+            continue
+        held = entry(a)["evidence"].get("hedge_match")
+        if held is None or chance < (held.get("chance_any") or float("inf")):
+            entry(a)["evidence"]["hedge_match"] = {
+                k: m.get(k) for k in ("coin", "side", "basis", "size", "want_size", "deviation",
+                                      "chance_any", "pool", "token", "on_hl", "first_seen",
+                                      "tracked", "untracked")}
+
     for acct in _read(DATA_DIR / "hyperevm" / "latest.json", "wallets"):
         a = (acct.get("address") or "").lower()
         if not a or a == target:

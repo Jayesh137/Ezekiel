@@ -44,6 +44,8 @@ All pure: the I/O lives in `scripts/check_deposit_sentinels.py`.
 
 from pathlib import Path
 
+from src import not_wallets
+
 # His cluster must have put real money in before an address is called his.
 MIN_CLUSTER_USD = 1_000.0
 # Below this a payment is dust, and dust into a known address is poisoning.
@@ -206,6 +208,10 @@ def senders(records, sentinel: str, cluster: set) -> tuple[dict, set]:
             continue
         src = _low(rec.get("src"))
         if not src or src == sentinel or src in cluster:
+            continue
+        # A mint (the zero address), a precompile or a token contract is no one
+        # paying: 0x0 "paid" 0x236f...777c $22M of DAI/USDC.e mints (2023).
+        if not_wallets.classify(src):
             continue
         usd = rec.get("amount_usd")
         try:

@@ -49,6 +49,8 @@ INPUTS = {
     "positions": ("watchlist/positions.json", "computed_at"),
     "solana": ("solana/latest.json", "computed_at"),
     "relays": ("relays/latest.json", "computed_at"),
+    "base": ("base/latest.json", "computed_at"),
+    "base_history": ("base_history/latest.json", "computed_at"),
     "trace": ("trace/latest.json", "computed_at"),
     "solana_labels": ("labels/solana_addresses.json", "updated"),
 }

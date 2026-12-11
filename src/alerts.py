@@ -1593,7 +1593,7 @@ def alert_circle_flow(kind: str, row: dict, hl_state: dict | None) -> bool:
 
 def alert_relay_deposit(row: dict, severity: str, hl_state: dict | None) -> bool:
     """Money of his reached a deposit into Hyperliquid on Arbitrum
-    (src/relay_watch.py): through a relay address into an account outside the
+    (src/relay_watch.py) or Base (src/base_watch.py, `row["chain"]`): through a relay address into an account outside the
     cluster, straight from a wallet of his into an outside account, or through
     a new relay address of his into his own account.
 
@@ -1619,8 +1619,9 @@ def alert_relay_deposit(row: dict, severity: str, hl_state: dict | None) -> bool
         hl_line = f"The credited account on Hyperliquid: could not be read ({hl.get('error') or 'not asked'})\n"
     delay = row.get("delay_seconds")
     funders = ", ".join(row.get("funders") or []) or "(the depositor itself)"
+    chain = str(row.get("chain") or "arbitrum").capitalize()
     body = (
-        f"Route: {row.get('route')} on Arbitrum, {float(row.get('amount_usd') or 0):,.2f} USDC\n"
+        f"Route: {row.get('route')} on {chain}, {float(row.get('amount_usd') or 0):,.2f} USDC\n"
         f"{address_line(row.get('hl_account') or '', 'Credited Hyperliquid account')}\n"
         f"{address_line(row.get('depositor') or '', 'Depositing address')}\n"
         f"Paid by his wallet(s): {funders}\n"
@@ -1630,12 +1631,52 @@ def alert_relay_deposit(row: dict, severity: str, hl_state: dict | None) -> bool
         f"Deposit tx: {row.get('tx_hash')} (block {row.get('block')})\n"
         f"Funding tx(s): {', '.join(row.get('funding_txs') or []) or 'n/a'}\n"
         f"{hl_line}\n"
-        f"Read from Arbitrum logs: the deposit (Bridge2, the CCTP extension or a\n"
+        f"Read from {chain} logs: the deposit (Bridge2, the CCTP extension or a\n"
         f"Circle burn to HyperCore) and the USDC his wallet paid the depositor.\n"
         f"A payment followed by a deposit is a financial association to check;\n"
         f"it does not establish who owns the account.\n"
     )
     key = f"relay_{rw.finding_key(row)}".lower()
+    return _send_with_cooldown(key, 168, subject, body)
+
+
+def alert_hedge_match(match: dict, hl_state: dict | None) -> bool:
+    """A Hyperliquid account holds his size on the other side of his book
+    (src/hedge_match.py): spot at the size of a short his own wallets leave
+    open, or a perp position squaring spot he holds beyond his short.
+
+    He sizes hedges to his shorts (195,500 LINK short against 195,499.95 LINK
+    in 0xf078969e, 2026-12-11), so this is a fingerprint, but one vector: HIGH,
+    never CRITICAL, and it casts no roster vote.
+    """
+    side = {"long": "holds", "short": "is short"}.get(match.get("side"), "holds")
+    basis = {"short": "his short", "residual": "what his spot leaves of his short",
+             "excess": "the spot he holds beyond his short",
+             "long": "his long"}.get(match.get("basis"), match.get("basis"))
+    subject = (f"[EZEKIEL] HIGH: Hedge Match - A Hyperliquid Account {side.title()} "
+               f"{match.get('coin')} At His Size")
+    hl = hl_state or {}
+    if hl.get("read_ok"):
+        hl_line = (f"On Hyperliquid: role {hl.get('role')}, value "
+                   f"${float(hl.get('account_value') or 0):,.0f}, born "
+                   f"{hl.get('birth') or 'never funded'}, {hl.get('fills', 0)} recent fill(s)\n")
+    else:
+        hl_line = f"On Hyperliquid: could not be read ({hl.get('error') or 'not asked'})\n"
+    where = {"hl_spot": f"spot {match.get('token')}", "hl_perp": "a perp position",
+             "ethereum": f"{match.get('token')} on Ethereum"}.get(match.get("pool"), match.get("pool"))
+    body = (
+        f"{address_line(match.get('address') or '', 'Account')}\n"
+        f"It {side} {float(match.get('size') or 0):,.4f} {match.get('coin')} ({where}).\n"
+        f"His size: {float(match.get('want_size') or 0):,.4f} ({basis}), "
+        f"{100 * float(match.get('deviation') or 0):.3f}% away.\n"
+        f"Strangers expected this close across every search this run: "
+        f"{float(match.get('chance_any') or 0):.3f}.\n"
+        f"{hl_line}\n"
+        f"He sizes his hedges to his shorts, so a holding at his size against\n"
+        f"his position is a fingerprint. It is one reading: check it against a\n"
+        f"money link, a shared deposit address or his timing before trusting it.\n"
+    )
+    key = f"hedge_{match.get('key')}".lower()
     return _send_with_cooldown(key, 168, subject, body)
 
 

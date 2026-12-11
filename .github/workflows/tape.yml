@@ -65,7 +65,7 @@ jobs:
     concurrency:
       group: tape-data
       cancel-in-progress: false
-    timeout-minutes: 40  # caps sum to 34, + checkout/pip/push (2026-12-09). tape ~2 min, co-firing ~2.5, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, commit
+    timeout-minutes: 47  # caps sum to 41, + checkout/pip/push (2026-12-11). tape ~2 min, co-firing ~2.5, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, Base history ≤7 (budget 300s), commit
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -128,6 +128,18 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 8
         run: exec python scripts/screen_program_history.py --max-days 1 --time-budget 390
+      # His wallets' Base history (scripts/check_base.py --mode history): each
+      # wallet read from 2026-09-24 up to where watch.yml's tip took it, in
+      # resumable segments. Measured 2026-12-11: ~70% of archive requests are
+      # refused as overloaded and retried; a 300 s run reads ~39 hours of chain,
+      # so the backlog since September is ~48 runs. Until it is complete the
+      # close watch keeps Base payees out of its new-payee check.
+      - name: Read his wallets' history on Base
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        timeout-minutes: 7
+        run: exec python scripts/check_base.py --mode history
       - name: Commit and push
         if: always()
         run: |
