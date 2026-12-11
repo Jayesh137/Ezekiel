@@ -3504,8 +3504,19 @@ and the substrate's Base records stop at block 52,023,206 (2026-10-01). SQD's
 - One response covers about 15 minutes of chain whatever range is asked:
   ~400 blocks in September (2 s blocks), ~4,500 after Base's upgrade (0.2 s).
   The backlog since 2026-09-24 is therefore ~7,500 responses; a 300 s run read
-  70,452 September blocks (39 hours of chain), so ~48 tape runs.
+  70,452 September blocks (39 hours of chain), so ~48 tape runs. **Corrected
+  the same evening:** on GitHub's runners a run gets about half that — ~73
+  successful responses, ~0.8 days of chain (five production runs, 26,733-58,541
+  blocks each, 121-173 overloads) — so the backlog is ~100 tape runs, about
+  1.5 days at tape's ~21-minute cadence. A number measured from this PC does
+  not size the runner.
 - His Base activity is sparse: 2 records in those 39 hours.
+- The hedge match's first production run (trace, 2026-12-11 22:09) read 25 of
+  26 pools: walking four Ethereum holder lists from scratch spent the shared
+  read budget before UNI, so P160F's UNI control was unread (2 of 2 read were
+  found). A finished walk is skipped for 6 h and served for 24 h, so the next
+  run's budget should reach UNI (not yet observed when this was written); the
+  walks alternate rather than starve.
 
 How it is built, and why:
 - **Two writers, two directories.** The tip runs in watch.yml (the fast
