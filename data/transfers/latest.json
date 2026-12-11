@@ -1,17 +1,19 @@
 {
-  "computed_at": "2026-12-11T15:41:14.782185+00:00",
+  "computed_at": "2026-12-11T16:25:22.818403+00:00",
   "wallets": 1,
   "records": 4,
-  "spam_suppressed": 5,
+  "spam_suppressed": 4,
   "unpriced": 2,
   "spam_by_reason": {
-    "lookalike": 3,
+    "lookalike": 2,
     "zero_value": 2
   },
-  "calls": 32,
+  "calls": 29,
   "possible_gaps": 0,
   "incomplete": {},
-  "degraded_sources": [],
+  "degraded_sources": [
+    "polygon"
+  ],
   "unsupported_sources": [
     "base",
     "bsc"
@@ -111,18 +113,20 @@
         },
         "polygon": {
           "records": 0,
-          "spam": 1,
-          "calls": 6,
+          "spam": 0,
+          "calls": 3,
           "cursor": 79283383,
           "gaps": [],
           "truncated": false,
-          "error": null,
+          "error": "502 Server Error: Bad Gateway for url: https://api.etherscan.io/v2/api?chainid=137&apikey=YF5T88G4Z3J1MPTWPIY8H6551134G3T1YU&module=account&action=txlistinternal&address=0x45d26f28196d226497130c4bac709d808fed4029&startblock=0&endblock=latest&page=1&offset=1000&sort=asc",
           "probed_inactive": false,
           "unpriced": 0,
-          "spam_by_reason": {
-            "lookalike": 1
+          "spam_by_reason": {},
+          "errors_by_kind": {
+            "erc20": "502 Server Error: Bad Gateway for url: https://api.etherscan.io/v2/api?chainid=137&apikey=YF5T88G4Z3J1MPTWPIY8H6551134G3T1YU&module=account&action=tokentx&address=0x45d26f28196d226497130c4bac709d808fed4029&startblock=79283383&endblock=latest&page=1&offset=1000&sort=asc",
+            "native": "502 Server Error: Bad Gateway for url: https://api.etherscan.io/v2/api?chainid=137&apikey=YF5T88G4Z3J1MPTWPIY8H6551134G3T1YU&module=account&action=txlist&address=0x45d26f28196d226497130c4bac709d808fed4029&startblock=0&endblock=latest&page=1&offset=1000&sort=asc",
+            "internal": "502 Server Error: Bad Gateway for url: https://api.etherscan.io/v2/api?chainid=137&apikey=YF5T88G4Z3J1MPTWPIY8H6551134G3T1YU&module=account&action=txlistinternal&address=0x45d26f28196d226497130c4bac709d808fed4029&startblock=0&endblock=latest&page=1&offset=1000&sort=asc"
           },
-          "errors_by_kind": {},
           "cursor_by_kind": {
             "erc20": 79283383,
             "native": 0,
@@ -173,7 +177,9 @@
           "reader": "etherscan"
         }
       },
-      "degraded_sources": [],
+      "degraded_sources": [
+        "polygon"
+      ],
       "unsupported_sources": [
         "base",
         "bsc"
