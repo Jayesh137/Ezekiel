@@ -78,6 +78,9 @@ def load_readings(data_dir: Path = DATA_DIR) -> dict:
         "graph": _read(data_dir / "transfer_graph" / "latest.json"),
         "stale_feeds": stale_feeds(data_dir),
         "program_screen": _read(data_dir / "tape" / "program_screen.json"),
+        "hedge_match": _read(data_dir / "hedge_match" / "latest.json"),
+        "base": _read(data_dir / "base" / "latest.json"),
+        "base_history": _read(data_dir / "base_history" / "latest.json"),
     }
 
 

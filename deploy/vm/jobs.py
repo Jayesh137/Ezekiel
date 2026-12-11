@@ -28,6 +28,7 @@ JOBS: dict[str, dict] = {
     "watch": {
         "interval_seconds": 600,
         "steps": [
+            (["python", "scripts/check_base.py", "--mode", "tip"], 180),
             (["python", "scripts/check_watchlist.py"], 480),
             (["python", "scripts/check_hyperevm.py"], 180),
             (["python", "scripts/check_deposit_sentinels.py"], 300),
@@ -66,6 +67,7 @@ JOBS: dict[str, dict] = {
             (["python", "src/roster.py"], 180),
             (["python", "scripts/update_casebook.py"], 360),
             (["python", "scripts/build_connected.py"], 240),
+            (["python", "scripts/check_hedge_match.py"], 360),
             (["python", "scripts/check_feed_health.py", "watch"], 120),
             (["python", "src/accounting.py"], 180),
         ],

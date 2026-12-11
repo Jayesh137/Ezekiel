@@ -72,3 +72,17 @@ def test_describe_carries_the_whole_table_for_a_reader_in_a_year():
     assert table["kinds"]["amount_correlation"]["band"].startswith("confidence")
     assert table["kinds"]["direct_transfer"]["band"] == [0.3, 0.7, 1.3]
     assert table["status_weights"]["lapsed"] == [0.0, 0.5, 1.0]
+
+
+def test_a_hedge_match_weighs_by_how_rare_its_size_is():
+    rare = model.band("hedge_match", 0.01, {})
+    assert rare == (0.0, 1.0, 1.5)
+    common = model.band("hedge_match", 0.38, {})
+    assert 0 < common[1] < 0.25 and common[0] == 0.0
+    assert model.band("hedge_match", 1.4, {}) == (0.0, 0.0, 0.0)     # expected anyway
+    assert model.band("hedge_match", None, {}) == (0.0, 0.0, 0.0)    # rule 6
+    # A holding that followed his resize is stronger than a size that sat still.
+    followed = model.band("hedge_match", 0.38, {"tracked": 2, "untracked": 0})
+    assert followed == pytest.approx((common[0] + 0.3, common[1] + 0.5, common[2] + 0.5))
+    assert model.band("hedge_match", 0.38, {"tracked": 2, "untracked": 1}) == common
+    assert model.FAMILY_CATEGORY[model.KINDS["hedge_match"]["family"]] == "behaviour"

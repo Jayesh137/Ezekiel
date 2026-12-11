@@ -235,3 +235,33 @@ def test_the_relay_and_solana_feeds_report_blindness():
     assert fh._solana({"wallets": [{"read_ok": True}, {"read_ok": False}]}) is None
     assert "every one of 2" in fh._solana({"wallets": [{"read_ok": False}, {"read_ok": False}]})
     assert "held unread" in fh._solana({"wallets": [{"read_ok": True}], "pending": [{}] * 5})
+
+
+def test_the_hedge_match_is_blind_when_it_cannot_see_him_or_its_pools():
+    assert fh.OTHER_FEEDS["hedge match"][0] == "hedge_match/latest.json"
+    ok = {"read_ok": True, "pools": [{"read_ok": True}] * 4 + [{"read_ok": False}],
+          "control_recall": {"expected": 3, "read": 3, "found": 3}}
+    assert fh._hedge(ok) is None
+    assert "reads failing" in fh._hedge({"read_ok": False, "error": "his book is unreadable"})
+    assert "3 of 5" in fh._hedge({**ok, "pools": [{"read_ok": True}] * 2 + [{"read_ok": False}] * 3})
+    lost = {**ok, "control_recall": {"expected": 3, "read": 2, "found": 0}}
+    assert "his own" in fh._hedge(lost)
+    # A control whose pool was not read is not a miss.
+    assert fh._hedge({**ok, "control_recall": {"expected": 3, "read": 0, "found": 0}}) is None
+
+
+def test_the_base_watch_is_blind_when_it_cannot_read_or_falls_behind():
+    """The tip is written by watch.yml (checked from trace), the history by
+    tape.yml (checked from watch): each in the group its writer is not."""
+    assert fh.WATCH_FEEDS["Base tip"][0] == "base/latest.json"
+    assert fh.OTHER_FEEDS["Base history"][0] == "base_history/latest.json"
+    tip = {"read_ok": True, "lag_seconds": 40}
+    assert fh._base_tip(tip) is None
+    assert "reads failing" in fh._base_tip({"read_ok": False, "error": "sqd stream answered 503"})
+    assert "behind" in fh._base_tip({**tip, "lag_seconds": 3 * 3600})
+    assert fh._base_tip({**tip, "lag_seconds": None}) is None
+    history = {"read_ok": True, "complete": False, "blocks_read": 70_000}
+    assert fh._base_history(history) is None
+    assert fh._base_history({**history, "complete": True, "blocks_read": 0}) is None
+    assert "nothing" in fh._base_history({**history, "blocks_read": 0})
+    assert "reads failing" in fh._base_history({"read_ok": False, "error": "head unreadable: 503"})

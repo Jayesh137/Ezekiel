@@ -197,6 +197,47 @@ def payees_seeded(doc: dict, target: str) -> set:
     return seeded
 
 
+def load_base(data_dir) -> tuple[list, list, set]:
+    """His Base records from scripts/check_base.py: the tip's, the history's, and
+    the wallets whose Base history is read in full. Missing files read as none."""
+    def read(name) -> dict:
+        try:
+            doc = json.loads((Path(data_dir) / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return doc if isinstance(doc, dict) else {}
+
+    return (read("base/records.json").get("records") or [],
+            read("base_history/records.json").get("records") or [],
+            {str(a).lower() for a in read("base_history/latest.json").get("complete_wallets") or []})
+
+
+def merge_base(rows_by_wallet: dict, wanted: set, tip: list, history: list, *,
+               covered: set) -> tuple[dict, dict]:
+    """Base records beside the substrate's, for each wanted wallet they touch.
+
+    Returns (rows to read, rows for the new-payee check). Every Base row is read
+    (contacts, the seen set); the new-payee check takes only the TIP's rows, and
+    only for a wallet whose Base history was complete before this run (`covered`,
+    the previous run's `l1_base_covered`): until then a payee he paid in
+    November reads as never seen. A row the substrate already holds (same id)
+    is the substrate's.
+    """
+    reading = {w: list(rows_by_wallet.get(w) or []) for w in wanted}
+    novelty = {w: list(rows_by_wallet.get(w) or []) for w in wanted}
+    ids = {w: {r.get("id") for r in rows} for w, rows in reading.items()}
+    for source, rows in (("tip", tip), ("history", history)):
+        for r in rows:
+            for w in {str(r.get("src") or "").lower(), str(r.get("dst") or "").lower()} & wanted:
+                if r.get("id") in ids[w]:
+                    continue
+                ids[w].add(r.get("id"))
+                reading[w].append(r)
+                if source == "tip" and w in covered:
+                    novelty[w].append(r)
+    return reading, novelty
+
+
 def check_new_payees(address: str, seen: set, cluster: set, readings, *,
                      records=None, hl_reader=None, alert=None) -> set:
     """A settled wallet's payments to addresses no cluster wallet has touched.
@@ -595,7 +636,19 @@ def main() -> int:
     # wallet had printed.
     for entry in wallets:
         sweep(entry["address"], config, plan_refused=plan_refused)
-    rows_by_wallet = records_by_wallet({w["address"] for w in wallets} | his)
+    wanted = {w["address"] for w in wallets} | his
+    rows_by_wallet = records_by_wallet(wanted)
+    # His Base activity, which the substrate stopped reading in October
+    # (scripts/check_base.py): read beside it; new payees from it only once a
+    # wallet's Base history is complete (merge_base).
+    base_tip, base_history, base_complete = load_base(utils.DATA_DIR)
+    base_covered = {str(a).lower() for a in doc.get("l1_base_covered") or []}
+    rows_by_wallet, payee_rows = merge_base(rows_by_wallet, wanted, base_tip, base_history,
+                                            covered=base_covered)
+    if base_tip or base_history:
+        print(f"[watchlist] Base: {len(base_tip)} tip + {len(base_history)} history record(s) "
+              f"of his; new payees read from Base for {len(base_covered & wanted)} wallet(s) "
+              f"whose history is complete")
 
     for entry in wallets:
         address = entry["address"]
@@ -610,7 +663,7 @@ def main() -> int:
         if entry.get("settled") and not seeding:
             if address in seeded:
                 held_payees |= check_new_payees(address, seen_payees, his, payee_readings,
-                                                records=rows_by_wallet.get(address, []))
+                                                records=payee_rows.get(address, []))
             else:
                 print("[watchlist]   first reading of its payees — its history is "
                       "recorded as seen, nothing alerted")
@@ -668,6 +721,9 @@ def main() -> int:
     report = build_report(snapshots, {"changes": found_changes, "contacts": found_contacts})
     report["l1_seen"] = sorted(seen_payees)
     report["l1_seeded"] = sorted(his)
+    # Every Base row was folded into l1_seen above, so from the next run these
+    # wallets' new Base payees are news.
+    report["l1_base_covered"] = sorted(base_complete)
     report["l1_pending"] = sorted(held_payees)
     report["l1_readings"] = payee_readings.own
     if seeding:

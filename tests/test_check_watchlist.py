@@ -534,3 +534,42 @@ def test_a_newly_settled_wallet_is_a_payee_baseline_then_checked(monkeypatch, tm
 
     check.main()
     assert checked == [A], "from its second run it is checked like any wallet of his"
+
+
+def _base_row(tx, src, dst, usd=5_000.0):
+    return {"id": f"base:{tx}:erc20:1", "chain": "base", "src": src, "dst": dst, "kind": "erc20",
+            "amount_usd": usd, "value_basis": "par_contract", "spam": False, "ts": 1_000}
+
+
+def test_base_rows_are_read_by_every_wallet_they_touch_once_each():
+    me, you, them = "0x" + "11" * 20, "0x" + "22" * 20, "0x" + "33" * 20
+    substrate = {me: [_base_row("0xold", me, them)]}        # the substrate holds this id too
+    tip = [_base_row("0xold", me, them), _base_row("0xnew", me, you)]
+    history = [_base_row("0xpast", you, me)]
+    reading, novelty = check.merge_base(substrate, {me, you}, tip, history, covered=set())
+    assert sorted(r["id"] for r in reading[me]) == ["base:0xnew:erc20:1", "base:0xold:erc20:1",
+                                                     "base:0xpast:erc20:1"]
+    assert sorted(r["id"] for r in reading[you]) == ["base:0xnew:erc20:1", "base:0xpast:erc20:1"]
+    # Until a wallet's Base history is complete, no Base row is put to the
+    # new-payee check: an old payee would read as new.
+    assert [r["id"] for r in novelty[me]] == ["base:0xold:erc20:1"]
+
+
+def test_only_the_tip_s_base_rows_are_new_payee_candidates_once_history_is_complete():
+    me, you, them = "0x" + "11" * 20, "0x" + "22" * 20, "0x" + "33" * 20
+    tip = [_base_row("0xnew", me, you)]
+    history = [_base_row("0xpast", me, them)]
+    _, novelty = check.merge_base({}, {me}, tip, history, covered={me})
+    assert [r["id"] for r in novelty[me]] == ["base:0xnew:erc20:1"]
+
+
+def test_base_history_complete_wallets_are_read_from_the_history_file(tmp_path):
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base_history").mkdir()
+    (tmp_path / "base_history" / "latest.json").write_text(
+        json.dumps({"complete_wallets": ["0xAB", "0xcd"]}), encoding="utf-8")
+    (tmp_path / "base" / "records.json").write_text(json.dumps({"records": [{"id": "base:1"}]}),
+                                                    encoding="utf-8")
+    tip, history, complete = check.load_base(tmp_path)
+    assert tip == [{"id": "base:1"}] and history == [] and complete == {"0xab", "0xcd"}
+    assert check.load_base(tmp_path / "nowhere") == ([], [], set())

@@ -324,6 +324,11 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
     if isinstance(comovement, dict) and comovement.get("verdict"):
         add("comovement", comovement, f"Trade timing against his: {comovement.get('verdict')}")
 
+    # Position: holds his size on the other side of his book.
+    hedge = evidence.get("hedge_match")
+    if isinstance(hedge, dict) and hedge.get("coin"):
+        add("hedge_match", hedge, hedge_summary(hedge), hedge.get("chance_any"))
+
     # Context.
     overlap = _num(evidence.get("portfolio_overlap"))
     if overlap is not None:
@@ -345,6 +350,26 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
         add("operator_not_him", {"note": ruling.get("note"), "date": ruling.get("date")},
             f"Operator ruling: not him ({str(ruling.get('note') or 'no note')[:120]})")
     return items, refutes
+
+
+def _size(value) -> str:
+    number = _num(value)
+    return "?" if number is None else f"{number:,.4f}".rstrip("0").rstrip(".")
+
+
+def hedge_summary(hedge: dict) -> str:
+    """'Holds 400.4 BTC against his 400 BTC short (spot UBTC, 0.100% off, chance 0.02)'."""
+    verb = "Is short" if hedge.get("side") == "short" else "Holds"
+    his = {"short": "short", "residual": "open short", "excess": "excess spot",
+           "long": "long"}.get(hedge.get("basis"), str(hedge.get("basis")))
+    where = {"hl_spot": f"spot {hedge.get('token')}", "hl_perp": "perp",
+             "ethereum": f"{hedge.get('token')} on Ethereum"}.get(hedge.get("pool"), str(hedge.get("pool")))
+    deviation, chance = _num(hedge.get("deviation")), _num(hedge.get("chance_any"))
+    off = "?" if deviation is None else f"{100 * deviation:.3f}%"
+    odds = "?" if chance is None else f"{chance:.2f}"
+    coin = hedge.get("coin")
+    return (f"{verb} {_size(hedge.get('size'))} {coin} against his {_size(hedge.get('want_size'))} "
+            f"{coin} {his} ({where}, {off} off, chance {odds})")
 
 
 def supporting(item: dict) -> bool:

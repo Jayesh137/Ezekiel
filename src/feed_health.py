@@ -31,6 +31,7 @@ WATCH_FEEDS = {
     "X profiles": ("x_watch/latest.json", "computed_at", 360),
     "relay tripwire": ("relays/latest.json", "computed_at", 360),
     "Solana wallet": ("solana/latest.json", "computed_at", 360),
+    "Base tip": ("base/latest.json", "computed_at", 360),
 }
 OTHER_FEEDS = {
     "roster": ("roster/latest.json", "computed_at", 720),
@@ -49,6 +50,8 @@ OTHER_FEEDS = {
     "casebook": ("casebook/latest.json", "computed_at", 720),
     "transfer graph": ("transfer_graph/latest.json", "computed_at", 720),
     "bridge destinations": ("bridge_destinations/latest.json", "computed_at", 720),
+    "hedge match": ("hedge_match/latest.json", "computed_at", 720),
+    "Base history": ("base_history/latest.json", "computed_at", 360),
 }
 GROUPS = {"watch": WATCH_FEEDS, "other": OTHER_FEEDS}
 
@@ -155,6 +158,44 @@ def _relays(doc: dict):
     blocks = doc.get("blocks_read")
     if isinstance(blocks, int) and blocks >= RELAY_MIN_BLOCKS_FOR_ZERO and not doc.get("deposits_read"):
         return f"0 deposits into Hyperliquid read in {blocks:,} Arbitrum blocks"
+    return None
+
+
+def _hedge(doc: dict):
+    """The hedge match is blind when it reads nothing, when half its pools go
+    unread, or when the pools it did read no longer show HIS OWN hedge wallets
+    at his size: the positive control that says the matcher can see him."""
+    if doc.get("read_ok") is False:
+        return f"reads failing: {str(doc.get('error') or 'no pool read')[:120]}"
+    pools = [p for p in doc.get("pools") or [] if isinstance(p, dict)]
+    unread = sum(1 for p in pools if not p.get("read_ok"))
+    if pools and unread * 2 >= len(pools):
+        return f"{unread} of {len(pools)} pools unread"
+    recall = doc.get("control_recall") or {}
+    if (recall.get("read") or 0) > 0 and not recall.get("found"):
+        return f"his own hedge wallets not found in {recall['read']} control pool(s) read"
+    return None
+
+
+# His Base wallets read at the tip (scripts/check_base.py --mode tip): a
+# portal that answers but leaves the cursor an hour behind is blind to him now.
+BASE_MAX_LAG_SECONDS = 3_600
+
+
+def _base_tip(doc: dict):
+    if doc.get("read_ok") is False:
+        return f"reads failing: {str(doc.get('error') or 'no block read')[:120]}"
+    lag = doc.get("lag_seconds")
+    if isinstance(lag, (int, float)) and lag >= BASE_MAX_LAG_SECONDS:
+        return f"{lag / 3600:.1f} h behind Base's tip"
+    return None
+
+
+def _base_history(doc: dict):
+    if doc.get("read_ok") is False:
+        return f"reads failing: {str(doc.get('error') or 'no block read')[:120]}"
+    if not doc.get("complete") and not doc.get("blocks_read"):
+        return "read nothing of his Base past this run"
     return None
 
 
@@ -296,6 +337,9 @@ BLIND_CHECKS = {
     "funding provenance": _provenance,
     "transfer graph": _graph,
     "bridge destinations": _bridges,
+    "hedge match": _hedge,
+    "Base tip": _base_tip,
+    "Base history": _base_history,
 }
 
 

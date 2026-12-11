@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-MODEL_VERSION = "casebook-model/2026-11-14.1"
+MODEL_VERSION = "casebook-model/2026-12-11.1"
 
 # 1 : 1,000 for a wallet in the casebook before its own evidence is read: the
 # casebook holds O(10^3) suspects and he plausibly has O(1) unknown wallets
@@ -32,6 +32,7 @@ FAMILY_CATEGORY = {
     "tooling": "behaviour",
     "behaviour": "behaviour",
     "coactivity": "behaviour",
+    "position": "behaviour",
     "lifecycle": "successor",
     "capital": "capital",
     "ruling": "ruling",
@@ -147,6 +148,13 @@ KINDS = {
                            "The behavioural scorer votes only once validated (rule 4)."),
     "style_veto": _k("behaviour", "Style veto: a different human", (-1.0, -0.5, -0.2), "assumed",
                      "A style veto is a positive finding of a different human."),
+    # Position
+    "hedge_match": _k("position", "Holds his size on the other side of his book", "hedge", "assumed",
+                      "He sizes hedges to his shorts (195,500 LINK short against 195,499.95 LINK in "
+                      "0xf078969e; 15,721 AAVE against 15,716.99, 2026-12-11). The band follows "
+                      "chance_any, the number of strangers expected this close across every pool "
+                      "searched: rarer sizes weigh more, a size others hold weighs little. A sizing "
+                      "habit, so a behaviour reading: it corroborates and decides nothing alone."),
     # Association
     "referral_with_cluster": _k("association", "Joined to his wallet by a quiet referral code",
                                 (0.3, 0.7, 1.3), "assumed",
@@ -183,6 +191,8 @@ _SCALED = {
     "capital": "peak value: >= $1M 0.1 / 0.3 / 0.5; < $100K -0.4 / -0.2 / 0; between, or unread, 0",
     "study": "study LR: log10 LR / log10 LR / log10 LR + 0.3 (for), half log10 LR (against)",
     "comovement": "same_hand 0 / 0.2 / 0.5; copier -0.7 / -0.4 / 0; otherwise 0",
+    "hedge": "chance c, L = log10(1/c): 0 / min(1, L/2) / min(1.5, L); +0.3 / +0.5 / +0.5 when "
+             "the holding followed his every resize; nothing when c >= 1 or unread",
 }
 _ZERO = (0.0, 0.0, 0.0)
 CAPITAL_FOR_USD = 1_000_000.0
@@ -242,6 +252,18 @@ def band(kind: str, strength=None, facts=None) -> tuple[float, float, float]:
         if verdict in ("against", "mixed") and v < 0:
             return _round((v, v, v * 0.5))
         return _ZERO
+    if shape == "hedge":
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)) \
+                or not math.isfinite(strength):
+            return _ZERO                      # rule 6: unread is not rare
+        lift = math.log10(1 / max(strength, 1e-3))
+        if lift <= 0:
+            return _ZERO
+        low, mid, high = 0.0, min(1.0, lift / 2), min(1.5, lift)
+        tracked, untracked = facts.get("tracked"), facts.get("untracked")
+        if isinstance(tracked, int) and tracked >= 1 and not untracked:
+            low, mid, high = low + 0.3, mid + 0.5, high + 0.5
+        return _round((low, mid, high))
     if shape == "comovement":
         return {"same_hand": (0.0, 0.2, 0.5), "copier": (-0.7, -0.4, 0.0)}.get(facts.get("verdict"), _ZERO)
     return _ZERO

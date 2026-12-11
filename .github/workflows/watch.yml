@@ -94,8 +94,9 @@ jobs:
     # 2026-12-09: later steps took the caps to 40, past the ceiling, and
     # checkout, pip and the push are uncapped (tests pin the sum). 55 since
     # the relay tripwire (4) and the Solana watch (3) joined the job on the
-    # same day: caps 47, plus five uncapped minutes.
-    timeout-minutes: 55
+    # same day: caps 47, plus five uncapped minutes. 58 since the Base tip (3)
+    # joined on 2026-12-11: caps 50.
+    timeout-minutes: 58
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -109,6 +110,18 @@ jobs:
           cache: 'pip'
       - id: deps
         run: pip install -r requirements.txt
+      # His wallets on Base, at the tip (scripts/check_base.py --mode tip):
+      # transfers and native payments of his, and the relay template (his USDC
+      # to an address, then that address's Circle burn to HyperCore). First,
+      # because the close watch below reads the records it writes. Measured
+      # 2026-12-11: 1-4 s a run at the tip, where the portal does not refuse;
+      # the history behind it is read in tape.yml.
+      - name: Watch his wallets on Base
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        timeout-minutes: 3
+        run: exec python scripts/check_base.py --mode tip
       - name: Watch the watchlist
         # Every detector step runs whatever its SIBLINGS did — see
         # tests/test_workflow_step_independence.py. HyperEVM used to be skipped

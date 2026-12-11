@@ -3455,3 +3455,87 @@ its token accounts: his three USDC payments to it are not among its 389.
   code never touches. A run of the old code in flight at the merge writes
   last, so the Solana watch falls back to `data/solana/backfill.json` when its
   reading lacks the decoded state.
+
+## 2026-12-11 — the hedge match, and his wallets on Base read again
+
+Two vectors built on the 12-09 flow trace's leftovers: a search for wallets
+holding his size on the other side of his book, and the Base blind spot.
+
+**The hedge match (`src/hedge_match.py`, `scripts/check_hedge_match.py`, trace.yml).**
+- He sizes hedges to his shorts: 195,500 LINK short against 195,499.95 LINK in
+  `0xf078969e…`. Spot at the size of a short his wallets leave open (his BTC
+  short is unhedged), or a perp short squaring spot he holds beyond his shorts,
+  is therefore a fingerprint, and one a stranger matches only by chance.
+- Pools: Hyperliquid spot holders (Hypurrscan, keyless), the perp books of
+  leaderboard accounts ≥$1M, Ethereum token holders (Blockscout, sorted by
+  balance). His own hedge wallets are positive controls in every run; a run
+  that cannot find them is blind, not clean.
+- First live runs: 26/26 pools, controls 3/3, 24 s warm and 221 s cold. Two
+  matches, neither rare: `0x469e9a7f…` short exactly 5,000 ETH against his
+  4,998.38 excess (chance 0.38: a round number), and a 400.53 WBTC holder that
+  is not on Hyperliquid.
+- Four faults the dry runs found before anything shipped:
+  - A reading 0.0 hours old read as never made (`(age or 1e9) < limit`).
+  - The Ethereum walks spent the whole budget, so perps were read 0 times. HL
+    pools are now read first, and a token that serves only a control is walked
+    to 0.9x his size, not 0.5x.
+  - LINK's walk met an HTTP 500 on page 2, kept one page, was marked read, and
+    overwrote a complete 17-page walk. A walk now keeps its last complete
+    result beside a resumable pending one.
+  - Hypurrscan answers `{}` for UDOGE; it is out of the token list.
+- Casebook model `2026-12-11.1`: `hedge_match` is family `position` (behaviour),
+  scored from the match's measured chance. Evidence only, never a vote.
+
+**The zero address was listed as a wallet tied to him.** The deposit sentinels
+counted mints into `0x236f…777c` (DAI and USDC.e minted from `0x0`, $22M, 2023)
+as an outside sender, and the Connected view listed `0x000…000` from that.
+Both now drop what `not_wallets` says no one holds the key to.
+
+**His Base wallets (`src/base_watch.py`, `scripts/check_base.py`).** Etherscan's
+free plan never served Base, Blockscout's Base host answers 403 (2026-12-08),
+and the substrate's Base records stop at block 52,023,206 (2026-10-01). SQD's
+`base-mainnet` portal reads it. Measured 2026-12-11:
+- The tip answers in 1-4 s with no refusals: the last hour (18,001 blocks) in
+  one request.
+- Archive reads: ~70% of requests answer 529 with `retry-after: 10`, at every
+  query shape (transfers, transactions or both) and every range. A retry half
+  a second later succeeds about half the time. The overload is momentary, so
+  the walk waits 1 s five times before backing off, and never narrows.
+- One response covers about 15 minutes of chain whatever range is asked:
+  ~400 blocks in September (2 s blocks), ~4,500 after Base's upgrade (0.2 s).
+  The backlog since 2026-09-24 is therefore ~7,500 responses; a 300 s run read
+  70,452 September blocks (39 hours of chain), so ~48 tape runs.
+- His Base activity is sparse: 2 records in those 39 hours.
+
+How it is built, and why:
+- **Two writers, two directories.** The tip runs in watch.yml (the fast
+  tripwire must not wait on an archive) and writes `data/base/`; the history
+  runs in tape.yml and writes `data/base_history/`. The tip records the block
+  it took each wallet from; the history reads each wallet up to it.
+- **Judged on timestamps.** `relay_watch.judge` measured its 24-hour look-back
+  in Arbitrum blocks. Base's block time changed tenfold inside the backlog, so
+  the judge takes an axis, and Base passes `ts`.
+- **Which payees' burns to read is derived, never carried.** A walk reads the
+  burns of every address he paid in the last day, from BOTH record stores, so
+  a payment the history finds is followed by the tip's next run. A segment
+  that ends inside a payee's day re-reads its burns over the next 25 hours.
+- **An old payee is never announced as new.** History arriving into the close
+  watch's new-payee check would read every November payee as never seen.
+  Base rows feed contacts and the seen set at once, and the new-payee check
+  only from the tip, for a wallet whose Base history is complete.
+- No Base relay control exists: his six relays ran on Arbitrum. The judge is
+  the Arbitrum one (positive 6/6, negative 0 of 284,428 deposits), reading
+  only the burns of addresses he paid.
+
+**Rules this taught:**
+- **A read rate is set by what a response carries, not by the range asked.**
+  Asking SQD for 17M blocks or 200K returns the same ~15 minutes of chain.
+- **A `retry-after` is the server's guess, not a measurement.** Measure what a
+  retry gets before obeying it: obeying it here would have made the backlog
+  ten times slower for nothing.
+- **A fake service that ignores the request's filter hides double reads.** The
+  first fake portal returned every log whatever the selector asked for; it
+  showed a burn the real portal would not have sent, and hid that the same
+  burn could be read twice. The fake now honours range and selectors, and
+  burns are deduplicated by (tx, log index).
+- **When the clock under a window changes, measure the window in time.**

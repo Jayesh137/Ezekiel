@@ -227,3 +227,32 @@ def test_the_builder_writes_only_its_own_file_and_names_what_it_could_not_read(
     assert rows_by_address(doc)[SUSPECT]["status"] == "suspect"
     assert doc["hedges"] == [] and "balances" not in doc["inputs"]
     assert sorted(p.name for p in data.iterdir()) == ["casebook", "connected", "roster"]
+
+
+def test_an_address_that_is_no_ones_wallet_is_never_listed():
+    zero = "0x" + "0" * 40
+    sentinels = {"sentinels": {DEPOSIT: {"reason": "conduit", "cluster_paid_usd": 1e6}},
+                 "sharers": [{"sentinel": DEPOSIT, "address": zero, "usd": 22_063_050.91,
+                              "count": 9, "assets": ["DAI"], "chains": ["ethereum"]},
+                             {"sentinel": DEPOSIT, "address": OUTSIDER, "usd": 249_993.84,
+                              "count": 1, "assets": ["USDC"], "chains": ["ethereum"]}]}
+    rows = rows_by_address(cn.build({}, CONFIG, sentinels=sentinels))
+    assert zero not in rows and OUTSIDER in rows
+
+
+def test_a_relay_found_on_base_is_listed_with_its_chain():
+    outside = "0x" + "cd" * 20
+    base = {"relay_addresses": [],
+            "findings": [{"kind": "relay_into_outside_account", "route": "cctp_direct", "chain": "base",
+                          "depositor": SUSPECT, "hl_account": outside, "amount_usd": 4_990.0}]}
+    rows = rows_by_address(cn.build({}, CONFIG, base=base))
+    assert (rows[outside]["group"], rows[outside]["status"]) == ("leads", "suspect")
+    assert "base" in rows[SUSPECT]["chains"]
+    rows = rows_by_address(cn.build({}, CONFIG, base_history=base))
+    assert (rows[outside]["group"], rows[outside]["status"]) == ("leads", "suspect")
+
+
+def test_build_connected_reads_both_base_files():
+    from scripts import build_connected
+    assert build_connected.INPUTS["base"][0] == "base/latest.json"
+    assert build_connected.INPUTS["base_history"][0] == "base_history/latest.json"

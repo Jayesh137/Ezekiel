@@ -307,6 +307,39 @@ def decisions_section(readings: dict, config: dict | None, now: datetime) -> dic
     return decisions.pending(config or {}, readings.get("casebook"), now)
 
 
+def hedge_section(readings: dict) -> dict | None:
+    """Who holds his size on the other side of his book (scripts/check_hedge_match.py).
+    None before its first reading."""
+    doc = readings.get("hedge_match")
+    if not isinstance(doc, dict) or not doc.get("computed_at") and not doc.get("pools"):
+        return None
+    pools = [p for p in doc.get("pools") or [] if isinstance(p, dict)]
+    matches = [m for m in doc.get("matches") or [] if isinstance(m, dict)]
+    rarest = sorted(matches, key=lambda m: m.get("chance_any") if m.get("chance_any") is not None
+                    else float("inf"))[:2]
+    return {"read_ok": doc.get("read_ok"), "error": doc.get("error"),
+            "pools": len(pools), "pools_read": sum(1 for p in pools if p.get("read_ok")),
+            "recall": doc.get("control_recall") or {}, "counts": doc.get("counts") or {},
+            "rarest": [{k: m.get(k) for k in ("address", "coin", "side", "size", "chance_any", "on_hl")}
+                       for m in rarest]}
+
+
+def base_section(readings: dict) -> dict | None:
+    """His wallets on Base (scripts/check_base.py): the tip, the history behind
+    it, and the relay findings. None before the tip's first reading."""
+    tip = readings.get("base")
+    if not isinstance(tip, dict) or not tip:
+        return None
+    history = readings.get("base_history") if isinstance(readings.get("base_history"), dict) else {}
+    findings = [f for f in (tip.get("findings") or []) + (history.get("findings") or [])
+                if isinstance(f, dict)]
+    return {"read_ok": tip.get("read_ok"), "error": tip.get("error"),
+            "wallets": len(tip.get("watched") or []), "lag_seconds": tip.get("lag_seconds"),
+            "history_read_ok": history.get("read_ok"), "history_error": history.get("error"),
+            "history_complete": bool(history.get("complete")),
+            "through_day": history.get("through_day"), "findings": len(findings)}
+
+
 def build(readings: dict, config: dict | None, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     return {
@@ -322,6 +355,8 @@ def build(readings: dict, config: dict | None, now: datetime | None = None) -> d
         "treasury": treasury_section(readings),
         "venue": venue_section(readings),
         "screen": screen_section(readings),
+        "hedge": hedge_section(readings),
+        "base": base_section(readings),
         "health": health_section(readings, now),
     }
 
@@ -449,6 +484,37 @@ def render(digest: dict) -> tuple[str, str]:
                      f"wallet(s) with his sizes and cadence{named}; found him on "
                      f"{sc.get('target_found_days') or 0}/{sc.get('target_measurable_days') or 0} "
                      f"of his own days.")
+    hd = digest.get("hedge")
+    if hd:
+        if hd.get("read_ok") is False:
+            lines.append(f"Hedge match: unread ({hd.get('error') or 'no pool read'}).")
+        else:
+            r, c = hd.get("recall") or {}, hd.get("counts") or {}
+            named = "; ".join(
+                f"{_short(m['address'])} {m['side']} {float(m['size'] or 0):,.0f} {m['coin']} "
+                f"({'HL' if m.get('on_hl') else 'not on HL'}, chance {float(m['chance_any'] or 0):.2f})"
+                for m in hd.get("rarest") or [])
+            lines.append(f"Hedge match: {hd['pools_read']}/{hd['pools']} pools read, his own hedge "
+                         f"wallets found {r.get('found') or 0}/{r.get('read') or 0}; "
+                         f"{c.get('matches') or 0} match(es), {c.get('hl') or 0} on Hyperliquid, "
+                         f"{c.get('hl_rare') or 0} rare there" + (f": {named}." if named else "."))
+    bs = digest.get("base")
+    if bs:
+        if bs.get("read_ok") is False:
+            lines.append(f"Base: tip unread ({bs.get('error') or 'no block read'}).")
+        else:
+            lag = bs.get("lag_seconds")
+            behind = "lag unknown" if lag is None else f"{lag / 60:.0f} min behind"
+            if bs.get("history_complete"):
+                past = "history complete"
+            elif bs.get("history_read_ok") is False:
+                past = f"history unread ({bs.get('history_error') or 'no block read'})"
+            elif bs.get("through_day"):
+                past = f"history read through {bs['through_day']}, catching up"
+            else:
+                past = "history not started"
+            lines.append(f"Base: {bs['wallets']} wallet(s) at the tip ({behind}); {past}; "
+                         f"{bs['findings']} relay finding(s).")
     if d.get("lookups") is None:
         lines.append("Discovery: no graph reading.")
     else:
