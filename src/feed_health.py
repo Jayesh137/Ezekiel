@@ -174,6 +174,11 @@ def _hedge(doc: dict):
     recall = doc.get("control_recall") or {}
     if (recall.get("read") or 0) > 0 and not recall.get("found"):
         return f"his own hedge wallets not found in {recall['read']} control pool(s) read"
+    expected, read = recall.get("expected") or 0, recall.get("read") or 0
+    if expected > read:
+        # Not a miss: a positive control nobody read. Reported only once it has
+        # lasted BLIND_HOURS, so a pool one run did not reach never pages.
+        return f"{expected - read} of {expected} control pool(s) unread"
     return None
 
 
@@ -256,7 +261,9 @@ def _graph(doc: dict):
     lookups, failed = activity.get("lookups"), activity.get("failed")
     if (isinstance(lookups, int) and lookups >= ACTIVITY_MIN_LOOKUPS
             and isinstance(failed, int) and failed * 2 >= lookups):
-        return f"{failed} of {lookups} whole-chain activity readings failed"
+        sample = [str(k) for k in activity.get("failed_sample") or []][:3]
+        return (f"{failed} of {lookups} whole-chain activity readings failed"
+                + (f" (e.g. {', '.join(sample)})" if sample else ""))
     if status in (None, "disabled", "skipped_no_api_key", "not_attempted"):
         return None
     ledger = len(expansion.get("expanded_ledger") or [])

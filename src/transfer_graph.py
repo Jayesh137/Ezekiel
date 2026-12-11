@@ -46,6 +46,7 @@ from src.utils import (
     load_all_records,
     load_config,
     now_ms,
+    redact_secrets,
     save_latest,
     write_cursor,
 )
@@ -2597,7 +2598,8 @@ def expand_frontier(edges: list[dict], target: str, budget: dict,
                     diag["partial_failures"].append(
                         {"wallet": wallet, "depth": d,
                          "error": f"sweep {status}: could not read {named}",
-                         "chains": degraded})
+                         "chains": degraded,
+                         "errors": _chain_errors(sweep, degraded)})
                     degrade(degraded)
                     if status != "ok" or not read:
                         record_refresh(refreshes, wallet, now_ts, d,
@@ -3088,6 +3090,19 @@ def walk_services(known_services: set, config: dict) -> set:
 VALUE_READINGS_PER_RUN = 12
 
 
+def _chain_errors(sweep: dict | None, chains: list[str]) -> dict[str, str]:
+    """What each unread chain answered, short: a rate limit, a spent budget and
+    an outage look identical as a list of chain names (2026-12-11)."""
+    out = {}
+    for name in chains:
+        result = ((sweep or {}).get("chains") or {}).get(name) or {}
+        kinds = {k: v for k, v in (result.get("errors_by_kind") or {}).items() if v}
+        text = "; ".join(f"{k}: {v}" for k, v in kinds.items()) or str(result.get("error") or "")
+        # Committed to a public repo: never the key a failed URL carried.
+        out[name] = redact_secrets(text)[:160] or "no error recorded"
+    return out
+
+
 def value_ranked_unmeasured(edges: list[dict], known_services: set,
                             already: dict, cache=None, skip=None) -> list[str]:
     """The highest-value addresses nobody has measured yet. Pure given `cache`.
@@ -3179,6 +3194,7 @@ def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
                      unmeasured=len(unmeasured),
                      lookups=int(getattr(cache, "lookups", 0) or 0),
                      failed=int(getattr(cache, "failed", 0) or 0),
+                     failed_sample=list(getattr(cache, "failed_keys", None) or [])[:12],
                      out_of_time=bool(getattr(cache, "out_of_time", False)))
     if busy:
         print(f"[graph] {len(busy)} fan-detected address(es) confirmed busy on-chain")

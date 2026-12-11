@@ -4,6 +4,7 @@
 import json
 import math
 import os
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -90,6 +91,18 @@ ETHERSCAN_PACE_SECONDS = 0.34      # the plan's 3 calls a second
 ETHERSCAN_PER_SECOND_TRIES = 3
 
 
+_KEY_IN_QUERY = re.compile(r"(apikey=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact_secrets(text: str) -> str:
+    """Error text with the Etherscan key removed. `requests` puts the whole URL
+    in an HTTPError's text, query string included, and error text reaches
+    committed files in a public repo."""
+    out = _KEY_IN_QUERY.sub(r"\1***", str(text))
+    key = os.environ.get("ETHERSCAN_API_KEY", "")
+    return out.replace(key, "***") if len(key) >= 8 else out
+
+
 def etherscan_get(params: dict, chain_id: int | None = None) -> dict:
     """GET from the Etherscan V2 API.
 
@@ -123,8 +136,9 @@ def etherscan_get(params: dict, chain_id: int | None = None) -> dict:
             resp.raise_for_status()
             doc = resp.json()
         except Exception as e:
-            print(f"[etherscan] API error: {e}")
-            return {"status": "0", "message": str(e), "result": []}
+            message = redact_secrets(e)
+            print(f"[etherscan] API error: {message}")
+            return {"status": "0", "message": message, "result": []}
         # A per-second refusal is a wait, not an answer: handed back, it read
         # as a failed read and fell through to Blockscout (403 on the runner).
         if (attempt + 1 < ETHERSCAN_PER_SECOND_TRIES and isinstance(doc, dict)

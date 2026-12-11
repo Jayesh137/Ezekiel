@@ -53,6 +53,11 @@ HOSTS = {
 # vectors that ask (a new payee, a sentinel sender) is the interesting answer.
 RPC_HOSTS = {
     "monad": "https://rpc.monad.xyz",
+    # Both are chains of his world (bsc is an enabled chain; HyperEVM is where
+    # his Circle flows settle) and had no reader at all: every address on them
+    # stayed unmeasured for ever (2026-12-11).
+    "bsc": "https://bsc-rpc.publicnode.com",
+    "hyperevm": "https://rpc.hyperliquid.xyz/evm",
 }
 
 # Chains whose Blockscout host is GATED: arbitrum/base/polygon.blockscout.com
@@ -68,10 +73,46 @@ RPC_FALLBACK = {
 }
 GATED_STATUSES = (401, 402, 403)
 
+# Where a host that DOES answer still cannot describe one address. Measured
+# 2026-12-11: eth.blockscout.com answers 500 to /api/v2/addresses/<a> for some
+# addresses on every request (0x493f461a..., 0xe24ba275..., 0x5f46d540...)
+# while /counters answers 200 with the full counts. The counts are kept and the
+# one thing the address page added that matters - whether there is bytecode -
+# is read over the chain's public RPC. The reading is NOT thinner: Blockscout's
+# counts stand; only the contract flag comes from elsewhere.
+CODE_RPC = {
+    "ethereum": "https://ethereum-rpc.publicnode.com",
+    "optimism": "https://optimism-rpc.publicnode.com",
+}
+
 # Every chain a reading can be taken on, for callers that iterate them.
 MEASURABLE_CHAINS = tuple(HOSTS) + tuple(RPC_HOSTS)
 
 CACHE_NAME = "address_activity.json"
+
+# How many failed readings a cache names (ActivityCache.failed_keys).
+FAILED_KEYS_KEPT = 20
+
+
+def fetch_bytecode(address: str, chain: str, *, post=None,
+                   timeout: float = 30.0) -> bool | None:
+    """True when the address carries bytecode, False when it does not, None
+    when no RPC answered - never a guessed flag: a contract read as an EOA
+    becomes a quiet "person" (rule 9)."""
+    c = (chain or "").lower()
+    url = CODE_RPC.get(c) or RPC_HOSTS.get(c) or RPC_FALLBACK.get(c)
+    if not url:
+        return None
+    post = post or requests.post
+    try:
+        r = post(url, json=[{"jsonrpc": "2.0", "id": 1, "method": "eth_getCode",
+                             "params": [(address or "").lower(), "latest"]}], timeout=timeout)
+        if r.status_code != 200:
+            return None
+        code = {x.get("id"): x.get("result") for x in r.json() if isinstance(x, dict)}.get(1)
+        return None if not isinstance(code, str) else code not in ("0x", "0x0", "")
+    except Exception:                                 # noqa: BLE001 - transport
+        return None
 
 
 def fetch_rpc_activity(address: str, chain: str, *, post=None,
@@ -115,7 +156,8 @@ def fetch_activity(address: str, chain: str, *, get=None, post=None,
     """
     host = HOSTS.get((chain or "").lower())
     if not host:
-        return fetch_rpc_activity(address, chain) if (chain or "").lower() in RPC_HOSTS else None
+        return (fetch_rpc_activity(address, chain, post=post, timeout=timeout)
+                if (chain or "").lower() in RPC_HOSTS else None)
     get = get or requests.get
     a = (address or "").lower()
     headers = {"accept": "application/json"}
@@ -125,13 +167,18 @@ def fetch_activity(address: str, chain: str, *, get=None, post=None,
             return fetch_rpc_activity(address, chain, post=post, timeout=timeout)
         if r.status_code == 404:
             return {"is_contract": False, "txs": 0, "token_transfers": 0, "name": None}
-        if r.status_code != 200:
-            return None
-        info = r.json()
+        info = r.json() if r.status_code == 200 else None
         c = get(f"{host}/api/v2/addresses/{a}/counters", timeout=timeout, headers=headers)
         if c.status_code != 200:
             return None
         counters = c.json()
+        if info is None:
+            # The address page refused, the counters did not: Blockscout's counts
+            # with the bytecode read over RPC, or nothing (see CODE_RPC).
+            code = fetch_bytecode(address, chain, post=post, timeout=timeout)
+            if code is None:
+                return None
+            info = {"is_contract": code, "name": None}
         return {
             "is_contract": bool(info.get("is_contract")),
             "txs": int(counters.get("transactions_count") or 0),
@@ -204,6 +251,8 @@ class ActivityCache:
         # The graph records it, and feed health calls a run blind when half
         # its readings fail (2026-12-08: three hosts gated, every read 403).
         self.failed = 0
+        # Which ones, so a blind reading names its addresses (bounded).
+        self.failed_keys: list[str] = []
         self.out_of_time = False
         self._sleep = sleep
         self._clock = clock
@@ -237,6 +286,12 @@ class ActivityCache:
         entry = self._table.get(k)
         if entry and self._fresh(entry):
             return entry
+        if (chain or "").lower() not in MEASURABLE_CHAINS:
+            # Nothing can read this chain: a coverage gap, never a failed read
+            # (CLAUDE.md: a plan refusal is not a rate limit). Spending a lookup
+            # on it and counting it failed made a permanent gap look like an
+            # outage, run after run.
+            return entry
         if self.lookups >= self.max_lookups:
             return entry  # stale is better than nothing, and is reported as such
         if self.seconds is not None and (self._clock() - self._started) >= self.seconds:
@@ -250,6 +305,8 @@ class ActivityCache:
         self._sleep(0.35)
         if got is None:
             self.failed += 1
+            if len(self.failed_keys) < FAILED_KEYS_KEPT:
+                self.failed_keys.append(k)
             return entry
         got = merge_readings(entry, dict(got))
         got["checked_at"] = self._now().isoformat()

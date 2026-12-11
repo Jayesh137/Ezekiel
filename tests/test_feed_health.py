@@ -205,6 +205,15 @@ def test_the_graph_is_blind_when_its_activity_readings_all_fail():
     assert check({"health": {"expansion": ok}}) is None
 
 
+def test_a_blind_activity_reading_names_what_failed():
+    doc = {"health": {"expansion": {"status": "partial", "activity_readings": {
+        "lookups": 22, "failed": 12,
+        "failed_sample": ["ethereum:0x493f461aead031cee2027f1b95370a692611acb9",
+                          "ethereum:0xe24ba27551abe96ca401d39761ca2319ea14e3cb"]}}}}
+    reason = fh.BLIND_CHECKS["transfer graph"](doc)
+    assert "12 of 22" in reason and "ethereum:0x493f461a" in reason
+
+
 def test_failed_activity_readings_are_blind_even_with_the_walk_disabled():
     gated = {"health": {"expansion": {"status": "disabled", "activity_readings": {
         "lookups": 30, "failed": 30}}}}
@@ -246,8 +255,13 @@ def test_the_hedge_match_is_blind_when_it_cannot_see_him_or_its_pools():
     assert "3 of 5" in fh._hedge({**ok, "pools": [{"read_ok": True}] * 2 + [{"read_ok": False}] * 3})
     lost = {**ok, "control_recall": {"expected": 3, "read": 2, "found": 0}}
     assert "his own" in fh._hedge(lost)
-    # A control whose pool was not read is not a miss.
-    assert fh._hedge({**ok, "control_recall": {"expected": 3, "read": 0, "found": 0}}) is None
+    # A control whose pool was not read is not a miss - but it is a part of the
+    # matcher nobody can vouch for. Blindness pages only after BLIND_HOURS of
+    # it, so one run that did not reach a pool never pages, and a pool that
+    # stays unread does (2026-12-11: UNI unread on the first two runs, which
+    # the half-the-pools rule would never have reported).
+    unread = fh._hedge({**ok, "control_recall": {"expected": 3, "read": 2, "found": 2}})
+    assert unread and "1 of 3" in unread and "unread" in unread and "his own" not in unread
 
 
 def test_the_base_watch_is_blind_when_it_cannot_read_or_falls_behind():
