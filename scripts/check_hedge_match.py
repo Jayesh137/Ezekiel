@@ -50,7 +50,7 @@ READ_SECONDS = 210.0
 HOLDERS_MAX_AGE_HOURS = 48.0
 EVM_TTL_HOURS = 6.0
 EVM_MAX_PAGES = 30           # 50 holders a page; LINK reaches 98K at page 20
-EVM_RETRIES = 3              # Blockscout answers an empty body now and then
+EVM_RETRIES = 5              # deep holder pages answer 500 ~60% of the time (2026-12-12)
 PERP_MIN_VALUE = 1_000_000.0
 PERP_PER_RUN = 120
 PERP_WORKERS = 4
@@ -158,6 +158,8 @@ def walk_evm_holders(contract: str, decimals: int, floor: float, *, get, sleep=t
             break
         doc = None
         for attempt in range(EVM_RETRIES):
+            if attempt and deadline is not None and clock() > deadline:
+                break                      # timeouts nest: never past the read budget
             r = get(url, params)
             if getattr(r, "status_code", None) == 200:
                 try:

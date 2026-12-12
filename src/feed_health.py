@@ -197,7 +197,10 @@ def _base_tip(doc: dict):
 
 
 def _base_history(doc: dict):
-    if doc.get("read_ok") is False:
+    # A backlog reader: a run that advanced and then met an overload streak made
+    # progress, and progress is not blindness (2026-12-12). One that read nothing
+    # is blind whatever its error says.
+    if doc.get("read_ok") is False and not doc.get("blocks_read"):
         return f"reads failing: {str(doc.get('error') or 'no block read')[:120]}"
     if not doc.get("complete") and not doc.get("blocks_read"):
         return "read nothing of his Base past this run"
