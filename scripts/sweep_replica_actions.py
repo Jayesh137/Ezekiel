@@ -38,6 +38,17 @@ DEFAULT_MAX_REQUESTS = 200
 DEFAULT_TIME_BUDGET = 150
 CHUNK_REQUESTS = 25
 BACKFILL_SEGMENT = 2_000_000
+# Oldest first, the sweep could never reach the present: a filtered request is
+# served ~2,300 blocks, so ten months of backlog is ~159,000 requests at about one
+# served a second (2026-12-12). A TIP follows the dataset head on its own cursor
+# (`tip_from`/`tip_to`), starting an hour back, and takes up to TIP_SHARE of each
+# run; the backfill reads on from `swept_to` with the rest and never crosses into
+# the tip. When they meet, the two cursors become one. Measured live 2026-12-12:
+# one 150 s run read 56,706 tip blocks and 30,805 backfill blocks (the old loop
+# ~20,000 in all) while the chain grows ~42,000 blocks between trace runs, so the
+# tip keeps up from its first run; a day of pre-roll would take it three days.
+TIP_START_BLOCKS = rc.BLOCKS_PER_MINUTE * 60
+TIP_SHARE = 0.6
 
 
 def load_state() -> dict:
@@ -100,23 +111,16 @@ def ingest_file(path: Path) -> tuple[int, dict[str, int]]:
     return len(rows), store_rows(rows)
 
 
-def incremental(users: list[str], state: dict, *, max_requests: int, time_budget: float,
-                head=None, stream=None, store=None, save=None, clock=time.time) -> dict:
-    """Read from the cursor towards the head, bounded; the cursor moves only past
-    blocks read in full. `head`/`stream`/`store`/`save` are injectable for tests."""
-    head_fn, stream_fn = head or rc.head, stream or rc.stream
-    store_fn, save_fn = store or store_rows, save or save_state
-    head = head_fn()
-    start = int(state.get("swept_to") or rc.START_BLOCK - 1) + 1
-    if start > head:
-        return {"head": head, "requests": 0, "rows": 0, "complete": True, "from": start}
-    t0 = clock()
-    total_rows = 0
-    requests_made = overloads = 0
-    complete = False
+def _walk(users: list[str], state: dict, start: int, end: int, key: str, *, head: int,
+          max_requests: int, deadline: float, stream_fn, store_fn, save_fn, clock) -> dict:
+    """Read [start, end] in chunks, moving `state[key]` only past blocks read in
+    full. A chunk stopped by its own request bound is followed by the next while
+    the budget lasts; one stopped by the portal ends the walk."""
+    rows = requests_made = overloads = 0
+    stopped = None
     cursor = start
-    while cursor <= head and requests_made < max_requests and clock() - t0 < time_budget:
-        chunk = min(head, cursor + rc.BLOCKS_PER_REQUEST * 20)
+    while cursor <= end and requests_made < max_requests and clock() < deadline:
+        chunk = min(end, cursor + rc.BLOCKS_PER_REQUEST * 20)
         # A chunk is bounded in REQUESTS as well as blocks, because the time budget
         # is checked only between chunks: with ~40% of requests refused and waited
         # on, 20 blocks' worth of pages can cost far more than 20 requests.
@@ -125,22 +129,69 @@ def incremental(users: list[str], state: dict, *, max_requests: int, time_budget
         requests_made += out["requests"]
         overloads += out["overloads"]
         if out["last_block"] is None:
+            stopped = out.get("stopped") or "nothing read"
             break
         added = store_fn(out["actions"])
-        total_rows += len(out["actions"])
-        state["swept_to"] = out["last_block"]
-        state["swept_to_ts"] = out["last_ts"]
+        rows += len(out["actions"])
+        state[key] = out["last_block"]
+        state[f"{key}_ts"] = out["last_ts"]
         state["head_seen"] = head
         save_fn(state)
         cursor = out["last_block"] + 1
-        if not out["complete"]:
-            break
         if added:
             print(f"[replica] blocks {out['last_block']}: {len(out['actions'])} row(s) "
                   f"{dict(added)}")
-    complete = cursor > head
-    return {"head": head, "requests": requests_made, "overloads": overloads, "rows": total_rows,
-            "complete": complete, "from": start, "to": state.get("swept_to")}
+        if not out["complete"] and out.get("stopped") != "bound":
+            stopped = out.get("stopped") or "incomplete"
+            break
+    return {"requests": requests_made, "overloads": overloads, "rows": rows,
+            "complete": cursor > end, "stopped": stopped, "from": start, "to": state.get(key)}
+
+
+def incremental(users: list[str], state: dict, *, max_requests: int, time_budget: float,
+                head=None, stream=None, store=None, save=None, clock=time.time) -> dict:
+    """The tip first when the history is more than a day behind, then the backfill
+    from `swept_to`, bounded; each cursor moves only past blocks read in full.
+    `head`/`stream`/`store`/`save` are injectable for tests."""
+    head_fn, stream_fn = head or rc.head, stream or rc.stream
+    store_fn, save_fn = store or store_rows, save or save_state
+    head = head_fn()
+    swept = int(state.get("swept_to") or rc.START_BLOCK - 1)
+    if swept >= head and state.get("tip_from") is None:
+        return {"head": head, "requests": 0, "rows": 0, "complete": True, "from": swept + 1}
+    t0 = clock()
+    walk = {"head": head, "stream_fn": stream_fn, "store_fn": store_fn, "save_fn": save_fn,
+            "clock": clock}
+    totals = {"requests": 0, "overloads": 0, "rows": 0}
+    tip = None
+    if state.get("tip_from") is None and head - swept > TIP_START_BLOCKS:
+        state["tip_from"] = head - TIP_START_BLOCKS + 1
+    if state.get("tip_from") is not None:
+        tip_start = int(state.get("tip_to") or int(state["tip_from"]) - 1) + 1
+        tip = _walk(users, state, tip_start, head, "tip_to",
+                    max_requests=max(1, int(max_requests * TIP_SHARE)),
+                    deadline=t0 + time_budget * TIP_SHARE, **walk)
+        if state.get("tip_to") is None:
+            state.pop("tip_from", None)        # nothing read: the next run starts it afresh
+        for k in totals:
+            totals[k] += tip[k]
+    end = int(state["tip_from"]) - 1 if state.get("tip_from") is not None else head
+    back = None
+    if swept + 1 <= end and totals["requests"] < max_requests:
+        back = _walk(users, state, swept + 1, end, "swept_to",
+                     max_requests=max_requests - totals["requests"], deadline=t0 + time_budget, **walk)
+        for k in totals:
+            totals[k] += back[k]
+    if (state.get("tip_from") is not None
+            and int(state.get("swept_to") or rc.START_BLOCK - 1) >= int(state["tip_from"]) - 1):
+        state["swept_to"] = state.pop("tip_to")
+        state["swept_to_ts"] = state.pop("tip_to_ts", state.get("swept_to_ts"))
+        state.pop("tip_from")
+        save_fn(state)
+        print(f"[replica] the backfill reached the tip: one cursor at {state['swept_to']}")
+    complete = state.get("tip_from") is None and int(state.get("swept_to") or 0) >= head
+    return {"head": head, **totals, "complete": complete, "from": swept + 1,
+            "to": state.get("swept_to"), "tip": tip, "backfill": back}
 
 
 def backfill(users: list[str], state: dict, *, workers: int, max_segments: int | None) -> dict:

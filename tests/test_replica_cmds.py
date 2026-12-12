@@ -65,10 +65,14 @@ def test_an_overloaded_portal_is_waited_on_then_reported_incomplete_with_the_cur
     def post(url, body):
         spans.append(body["toBlock"] - body["fromBlock"] + 1)
         return _Resp(529, "overloaded", {"retry-after": "7"})
-    out = rc.stream(100, 100_099, post=post, sleep=waits.append, max_overloads=2)
+    out = rc.stream(100, 100_099, post=post, sleep=waits.append, max_overloads=rc.CALM_RETRIES + 2)
     assert out["complete"] is False and out["last_block"] is None and out["actions"] == []
-    assert spans == [100_000] * 3      # the same shape is re-asked, never narrowed
-    assert waits == [7, 7] and out["overloads"] == 3
+    assert out["stopped"] == "overloaded"
+    assert spans == [100_000] * (rc.CALM_RETRIES + 3)      # the same shape is re-asked, never narrowed
+    # A 529 is momentary on this portal (measured 2026-12-11 on Base: a retry
+    # half a second later succeeds about half the time, whatever retry-after says),
+    # so a second CALM_RETRIES times before retry-after is honoured.
+    assert waits == [1] * rc.CALM_RETRIES + [7, 7] and out["overloads"] == rc.CALM_RETRIES + 3
 
 
 def test_a_rate_limit_is_waited_on_not_raised_and_the_bound_is_on_consecutive_refusals():
@@ -79,6 +83,7 @@ def test_a_rate_limit_is_waited_on_not_raised_and_the_bound_is_on_consecutive_re
                     max_overloads=1)
     assert out["complete"] and out["last_block"] == 200 and len(out["actions"]) == 1
     assert waits == [rc.RATE_LIMIT_WAIT, 3] and out["overloads"] == 2
+    assert out["stopped"] is None
 
 
 def test_any_other_failure_raises_never_an_empty_page():
@@ -94,6 +99,7 @@ def test_bounds_stop_the_walk_short_and_say_so():
     pages = iter([_page([(100, 1, [_act(0)])]), _page([(101, 2, [_act(0)])])])
     out = rc.stream(100, 500, post=lambda url, body: _Resp(200, next(pages)), max_requests=1)
     assert out["complete"] is False and out["last_block"] == 100 and len(out["actions"]) == 1
+    assert out["stopped"] == "bound"      # a budget, not the portal: the caller may go on
 
 
 def test_a_malformed_action_row_is_skipped_not_fatal():

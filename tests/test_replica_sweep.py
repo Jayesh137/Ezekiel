@@ -113,3 +113,10 @@ def test_build_report_totals_and_dataset_position():
     assert doc["dataset"]["behind_blocks"] == 100 and doc["dataset"]["backfill_segments_done"] == 1
     assert doc["agents_total"] == 1 and doc["outside_total"] == 1
     assert doc["kinds_total"] == {"approveAgent": 1, "usdSend": 1}
+    # With a tip, the feed's lag is the tip's; the history's position stands apart.
+    tipped = rs.build_report(reports, state={"swept_to": 900, "swept_to_ts": 1_770_682_216_732,
+                                             "tip_from": 950, "tip_to": 990}, head=1000,
+                             users=[T], agent_readings={}, agent_findings=[], registered=[],
+                             now_iso="now")["dataset"]
+    assert tipped["behind_blocks"] == 10 and tipped["tip_from"] == 950 and tipped["tip_to"] == 990
+    assert tipped["history_through"].startswith("2026-02-10")

@@ -202,7 +202,8 @@ def replica_section(readings: dict) -> dict | None:
     return {"wallets": len(doc.get("users") or []), "agents": doc.get("agents_total"),
             "outside": doc.get("outside_total"), "reused": len(doc.get("agent_reused") or []),
             "behind_blocks": ds.get("behind_blocks"), "backfill_complete": bool(ds.get("backfill_complete")),
-            "segments_done": ds.get("backfill_segments_done")}
+            "segments_done": ds.get("backfill_segments_done"),
+            "history_through": ds.get("history_through")}
 
 
 def treasury_section(readings: dict) -> dict | None:
@@ -456,7 +457,9 @@ def render(digest: dict) -> tuple[str, str]:
     if rp:
         lag = (f"{rp['behind_blocks'] / 50_400:.0f}h behind" if isinstance(rp.get("behind_blocks"), (int, float))
                else "no cursor")
-        hist = "complete" if rp.get("backfill_complete") else f"{rp.get('segments_done') or 0} segments in"
+        hist = ("complete" if rp.get("backfill_complete")
+                else f"read through {str(rp['history_through'])[:10]}" if rp.get("history_through")
+                else f"{rp.get('segments_done') or 0} segments in")
         lines.append(f"Action history: {rp['wallets']} wallets, {rp['agents'] or 0} agents ever approved, "
                      f"{rp['outside'] or 0} outside destinations, {rp['reused']} agent(s) reused by another "
                      f"account; feed {lag}, history {hist}.")

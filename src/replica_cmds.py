@@ -50,7 +50,12 @@ RATE_LIMIT_STATUS = 429
 # refusal is waited on briefly and the bound is on CONSECUTIVE refusals.
 OVERLOAD_WAIT = 2
 RATE_LIMIT_WAIT = 5
-MAX_OVERLOADS = 8
+# Measured 2026-12-11 on this portal (Base): every 529 says retry-after 10, yet a
+# retry half a second later succeeds about half the time. Honouring the header
+# on every refusal spent 170 s of a 150 s sweep asleep (2026-12-12), so the first
+# CALM_RETRIES consecutive 529s wait a second; the header is honoured after.
+CALM_RETRIES = 5
+MAX_OVERLOADS = 12
 REQUEST_TIMEOUT = (10, 120)
 
 # Everything that moves value, hands out control or marks a choice. `noop` is
@@ -211,10 +216,12 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
     """Every matching action from `from_block` to `to_block` inclusive, bounded.
 
     Returns {"actions", "last_block" (the last block read in full, or None when
-    nothing was read), "last_ts", "requests", "overloads", "bytes", "complete"}.
-    `complete` is False when a bound stopped the walk short of `to_block`; the
-    caller resumes from `last_block + 1`. Raises `FeedError` on any answer that
-    is not actions.
+    nothing was read), "last_ts", "requests", "overloads", "bytes", "complete",
+    "stopped"}. `complete` is False when the walk stopped short of `to_block`;
+    `stopped` says why: "bound" (this call's request/byte budget - the caller may
+    go on) or "overloaded" (consecutive refusals - it should not). The caller
+    resumes from `last_block + 1`. Raises `FeedError` on any answer that is not
+    actions.
     """
     post = post or _post()
     body_base = {"type": "hyperliquidReplicaCmds",
@@ -225,9 +232,11 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
     last_block = last_ts = None
     requests_made = overloads = total_bytes = 0
     complete = False
+    stopped = None
     consecutive = 0
     while cursor <= to_block:
         if requests_made >= max_requests or total_bytes >= max_bytes:
+            stopped = "bound"
             break
         body = {**body_base, "fromBlock": cursor, "toBlock": int(to_block)}
         try:
@@ -240,7 +249,11 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
             overloads += 1
             consecutive += 1
             if consecutive > max_overloads:
+                stopped = "overloaded"
                 break
+            if status == OVERLOAD_STATUS and consecutive <= CALM_RETRIES:
+                sleep(1)                       # momentary: a quick retry is served
+                continue
             default = RATE_LIMIT_WAIT if status == RATE_LIMIT_STATUS else OVERLOAD_WAIT
             try:
                 wait = int((getattr(r, "headers", {}) or {}).get("retry-after", default))
@@ -265,7 +278,7 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
         cursor = page_last + 1
     return {"actions": actions, "last_block": last_block, "last_ts": last_ts,
             "requests": requests_made, "overloads": overloads, "bytes": total_bytes,
-            "complete": complete}
+            "complete": complete, "stopped": None if complete else stopped}
 
 
 def segments(from_block: int, to_block: int, size: int) -> list[tuple[int, int]]:
