@@ -1,0 +1,163 @@
+name: Replica backfill
+
+# His world's non-trading history (agents ever approved, Circle recipients,
+# transfers out, sub-accounts, failed attempts) between the history cursor and
+# the tip of scripts/sweep_replica_actions.py, read on many runners at once.
+# One stream from SQD's portal is served ~1,050 blocks a second however it is
+# paced, and four from one address ~2,340 (measured 2026-12-12), so the ten-month
+# gap (~365M blocks) is about two days for one runner and hours for several, each
+# its own client. Dispatch by hand; re-dispatch to read what a run left.
+#
+#   plan  - deals the unread gap to shards (segments round-robin, oldest first)
+#   read  - one runner per shard; rewrites its result file after every chunk, so
+#           a step cut short keeps what it read; the file is uploaded always
+#   merge - stores every shard's rows in data/actions/<wallet>/<day>-backfill.json
+#           and the ranges read in data/replica/backfill.json (files only it
+#           writes); the trace's next sweep absorbs the ranges into its cursor
+#           and reads, alerts and registers from the rows as from its own.
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: Runners reading at once
+        default: '8'
+      workers:
+        description: Streams per runner
+        default: '4'
+      hours:
+        description: Hours each runner reads (at most 5.5)
+        default: '5.5'
+      segment:
+        description: Blocks per segment
+        default: '1000000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: replica-backfill
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            /*.json
+            /requirements*.txt
+            /src/
+            /scripts/
+            /data/replica/
+            /data/perimeter/latest.json
+            /data/roster/latest.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - name: Deal the unread gap to shards
+        id: plan
+        run: python scripts/sweep_replica_actions.py --plan-shards "${{ inputs.shards }}" --segment "${{ inputs.segment }}" --plan-out replica_plan.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: replica-plan
+          path: replica_plan.json
+          retention-days: 14
+
+  read:
+    needs: plan
+    if: ${{ needs.plan.outputs.shards != '[]' }}
+    runs-on: ubuntu-latest
+    # The reader stops starting chunks at --hours (≤5.5 h = 330 min), under the
+    # step cap (340), under this job cap (355), under GitHub's 360.
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            /*.json
+            /requirements*.txt
+            /src/
+            /scripts/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v7
+        with:
+          name: replica-plan
+      - name: Read this shard's segments
+        timeout-minutes: 340
+        run: exec python scripts/sweep_replica_actions.py --read-shard replica_plan.json --shard "${{ matrix.shard }}" --out "shard-${{ matrix.shard }}.json" --workers "${{ inputs.workers }}" --hours "${{ inputs.hours }}"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: replica-shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  merge:
+    needs: [plan, read]
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.shards != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            /*.json
+            /requirements*.txt
+            /src/
+            /scripts/
+            /data/replica/
+            /data/actions/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: replica-shard-*
+          path: shards
+          merge-multiple: true
+      - name: Store the rows and record the ranges read
+        run: python scripts/sweep_replica_actions.py --merge-shards shards
+      # ALWAYS: rows a failed merge stored are kept (keyed, so a re-read adds
+      # nothing twice); ranges it did not record are read again next dispatch.
+      - name: Commit and push
+        if: always()
+        run: |
+          python scripts/check_repo_size.py . --hold-back
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then echo "No changes to commit"; exit 0; fi
+          git commit -m "data: replica backfill [automated]"
+          for i in 1 2 3 4 5; do
+            if git push origin main; then exit 0; fi
+            git fetch origin main || true
+            if ! git rebase -X theirs -X no-renames --autostash FETCH_HEAD; then
+              git rebase --abort || true
+              echo "attempt $i: rebase could not be settled automatically"
+            fi
+            sleep $(( (RANDOM % 7) + 3 ))
+          done
+          git push origin main

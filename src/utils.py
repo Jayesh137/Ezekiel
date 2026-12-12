@@ -339,14 +339,19 @@ def deduplicate_by_key(records: list[dict], key_field: str) -> list[dict]:
             result.append(r)
     return result
 
-def append_records(directory: str, records: list[dict], key_field: str) -> int:
-    """Append records to today's JSON file with deduplication. Returns count added."""
+def append_records(directory: str, records: list[dict], key_field: str,
+                   stem: str | None = None) -> int:
+    """Append records to today's JSON file with deduplication. Returns count added.
+
+    `stem` names a file only one writer uses (`<today>-<stem>.json`), so a writer
+    in another workflow committing the same day's file can never take its rows
+    away in a rebase; readers glob every `*.json` and dedupe by key."""
     if not records:
         return 0
 
     dir_path = Path(directory)
     dir_path.mkdir(parents=True, exist_ok=True)
-    filepath = dir_path / f"{today_str()}.json"
+    filepath = dir_path / (f"{today_str()}-{stem}.json" if stem else f"{today_str()}.json")
 
     existing = []
     if filepath.exists():

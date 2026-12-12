@@ -107,10 +107,10 @@ def test_build_report_totals_and_dataset_position():
     reports = {T: rs.wallet_report(T, rs.by_wallet([_row(kind="approveAgent", agentAddress=AG),
                                                     _row(kind="usdSend", destination=OUT, nonce=2)])[T],
                                    set(), {T})}
-    doc = rs.build_report(reports, state={"swept_to": 900, "segments_done": [[1, 2]]}, head=1000,
+    doc = rs.build_report(reports, state={"swept_to": 900}, head=1000,
                           users=[T], agent_readings={}, agent_findings=[], registered=[AG],
                           now_iso="now")
-    assert doc["dataset"]["behind_blocks"] == 100 and doc["dataset"]["backfill_segments_done"] == 1
+    assert doc["dataset"]["behind_blocks"] == 100 and doc["dataset"]["backfill_complete"] is True
     assert doc["agents_total"] == 1 and doc["outside_total"] == 1
     assert doc["kinds_total"] == {"approveAgent": 1, "usdSend": 1}
     # With a tip, the feed's lag is the tip's; the history's position stands apart.
@@ -120,3 +120,20 @@ def test_build_report_totals_and_dataset_position():
                              now_iso="now")["dataset"]
     assert tipped["behind_blocks"] == 10 and tipped["tip_from"] == 950 and tipped["tip_to"] == 990
     assert tipped["history_through"].startswith("2026-02-10")
+    assert tipped["backfill_complete"] is False
+
+
+def test_history_is_complete_only_with_one_cursor_near_the_head():
+    """`backfill_complete` was a flag only the old serial backfill set, and it never
+    ran: it is now read off the cursors. One cursor within the hour of the head is
+    a complete history; a tip, or a cursor a day behind, is not."""
+    def complete(state, head=100_000, **kw):
+        return rs.build_report({}, state=state, head=head, users=[], agent_readings={},
+                               agent_findings=[], registered=[], now_iso="now", **kw)["dataset"]
+    assert complete({"swept_to": 100_000 - 100})["backfill_complete"] is True
+    assert complete({"swept_to": 10})["backfill_complete"] is False
+    assert complete({})["backfill_complete"] is False
+    ds = complete({"swept_to": 10, "tip_from": 90_000, "tip_to": 99_999},
+                  backfill={"unread_blocks": 4_321, "merged_at": "2026-12-12T09:00:00+00:00"})
+    assert ds["backfill_complete"] is False and ds["backfill_unread_blocks"] == 4_321
+    assert ds["backfill_merged_at"] == "2026-12-12T09:00:00+00:00"

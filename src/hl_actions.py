@@ -240,10 +240,11 @@ def foreign_destinations(actions: list[dict], cluster: set,
     return out
 
 
-def record(address: str, actions: list[dict]) -> int:
+def record(address: str, actions: list[dict], stem: str | None = None) -> int:
     """Append the account's non-trading actions, keyed by hash. Returns added."""
     rows = [{**a, "_key": f"{a.get('hash')}"} for a in actions if a.get("hash")]
-    return append_records(str(ACTIONS_DIR / (address or "").lower()), rows, key_field="_key")
+    return append_records(str(ACTIONS_DIR / (address or "").lower()), rows, key_field="_key",
+                          stem=stem)
 
 
 def summarise(address: str, actions: list[dict], foreign: list[dict],

@@ -3711,3 +3711,43 @@ run (`--backfill`), an operator decision on Actions minutes.
 When a history is behind, read the recent end first on its own cursor and let
 the past fill behind it.
 
+## 2026-12-12 — reading the ten-month gap in parallel
+
+**What was left.** After the tip (above), 364,933,003 blocks lay between the
+history cursor (2026-02-10) and the tip: his world's non-trading actions from
+February to December, including every agent he approved. The old `--backfill`
+mode had never been run, and could not have been run safely. It wrote
+`data/replica/state.json`, the trace sweep's own file, from a job lasting hours.
+Under `-X theirs` one writer's cursor would take the other's away. Its rows went
+into the same day file the trace writes, so a rebase could drop them while the
+cursor said they were read.
+
+**Measured (2026-12-12).** One stream is served ~1,050 blocks a second however
+it is paced: at 1 s between requests a served response covers ~3,200 blocks, at
+0.5 s ~1,570. Four streams from one address read 2,340-2,875 blocks/s. The gap
+is therefore about two days for one runner and hours for several, each its own
+client, at no cost on a public repository.
+
+**Built.** `replica-backfill.yml`:
+- `plan` deals the unread gap (less ranges already read) to shards in 1M-block
+  segments, round-robin, so every shard reads from the old end and a run cut
+  short leaves a prefix.
+- `read` runs one runner per shard. Each segment is read in 25-request chunks,
+  and the result file is rewritten after every chunk, so a step killed mid-segment
+  keeps what it read. Overloads pause and resume; three refusals in a row leave
+  the segment for the next run.
+- `merge` stores the rows in `<day>-backfill.json` and the ranges in
+  `data/replica/backfill.json`. Both are files only it writes.
+- The trace's incremental sweep absorbs a range that starts at or before its
+  cursor and never jumps a hole. When the gap closes, the history cursor meets the
+  tip and the two become one.
+
+`dataset.backfill_complete` was a flag only the unrun mode set; it is now read
+off the cursors (one cursor within the hour of the head). The digest gives the
+blocks left. Dry run against the portal (scratch store): 4 streams, 212,136
+blocks in 74 s, ranges recorded per chunk, merge and absorb as designed.
+
+**Rule.** **Two writers of one cursor is a lost update, however rarely they
+overlap.** A long job beside a frequent one gets files of its own, and the
+frequent job folds them in.
+
