@@ -3645,3 +3645,28 @@ casebook admits it (checked with `classify_row` on the live wallet's row).
 the finding where the ranked list is built from; ask, for each alert, which file
 the casebook would read it from.
 
+## 2026-12-12 — his UNI control one page a run, and progress read as blindness
+
+**UNI.** The hedge match's Ethereum walk for UNI (positive control: P160F's
+131,000-UNI hedge) advanced one page a run from 2026-12-11 22:19 (3, 7, 8 pages)
+and was still unread a day after the matcher shipped. eth.blockscout answers 500
+at random on deep holder pages: the page that completes the walk (it ends at
+105,013 UNI, under the 117,900 floor) answered 2 of 5 direct probes, with 500s
+in 0.2-6.8 s. `walk_evm_holders` gave a page three tries (sleeps 2/4/6 s), which
+at that rate loses about one run in five on a single page and most runs over
+LINK's ~20. Now five tries (sleeps 2-10 s), and a retry is skipped once the read
+deadline has passed, so the walk never carries the step past its 6-minute cap
+(timeouts nest). Since #466 feed health reports a control pool left unread for 6 h
+(`1 of 3 control pool(s) unread`); before, the half-the-pools rule never would.
+
+**Base history.** At 00:56 the history run read 43,812 blocks (through day
+09-28 -> 10-06), then met "sqd overloaded 16 times in a row; cursor held" and
+reported `read_ok: false`; feed health marked Base history blind at 01:08 and
+would have paged HIGH after 6 h of runs like it, while the backlog advanced on
+every one. Feed health now calls a backlog reader blind only when the run read
+nothing (`blocks_read` 0 and not complete), whatever its error says: a fixed
+failure at one block still reads nothing on the next run.
+
+**Rule.** **For a backlog, progress is health.** Judge a resumable reader on what
+it advanced, never on how its last request ended.
+

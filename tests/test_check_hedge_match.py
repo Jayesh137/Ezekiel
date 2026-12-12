@@ -90,6 +90,37 @@ def test_a_later_page_failing_leaves_the_walk_partial_and_a_first_page_failing_r
                              sleep=lambda s: None)
 
 
+def test_a_page_that_answers_500_four_times_in_a_row_is_still_read():
+    """eth.blockscout answers 500 at random on deep holder pages (2026-12-12: the
+    UNI page that completes the walk answered 2 of 5 probes). Three tries at that
+    rate lose ~1 run in 5 on one page and most runs over LINK's ~20 pages, so the
+    walk advanced one page a run and his UNI control stayed unread for days."""
+    answers = [Resp(500, text="x")] * 4 + [Resp(200, _page([(A, 50.0, False)], None))]
+    waits = []
+    got = chm.walk_evm_holders(WBTC, 8, floor=100.0, get=lambda url, params=None: answers.pop(0),
+                               sleep=waits.append, start={"p": 9}, rows=[], pages=8)
+    assert got["complete"] is True and got["pages"] == 9 and got["rows"][0]["address"] == A
+    assert sum(waits) <= 30, "bounded per page; the walk's deadline bounds the run"
+
+
+def test_retries_stop_at_the_deadline_so_the_step_cap_is_never_reached():
+    """Timeouts nest: five tries of a slow page must not carry the walk past its
+    read budget and into the step's 6-minute cap."""
+    now, calls = [0.0], []
+
+    def get(url, params=None):
+        calls.append(params)
+        now[0] += 30.0
+        if len(calls) == 1:
+            return Resp(200, _page([(A, 900.0, False)], {"p": 2}))
+        return Resp(500, text="x")
+
+    got = chm.walk_evm_holders(WBTC, 8, floor=1.0, get=get, sleep=lambda s: None,
+                               deadline=45.0, clock=lambda: now[0])
+    assert got["complete"] is False and got["next"] == {"p": 2} and got["rows"][0]["address"] == A
+    assert now[0] <= 60.0 and len(calls) == 2, "no retry once the deadline has passed"
+
+
 def test_positions_are_signed_sizes_and_a_malformed_state_raises():
     state = {"assetPositions": [{"position": {"coin": "HYPE", "szi": "-270000.0"}},
                                 {"position": {"coin": "BTC", "szi": "0.0"}},
@@ -282,9 +313,9 @@ def test_hyperliquid_is_read_before_ethereum_and_a_skipped_walk_says_why(tmp_pat
 
 
 def test_a_partial_walk_carries_where_to_resume_and_resumes_there():
-    pages = [Resp(200, _page([(A, 900.0, False)], {"p": 2})), Resp(500, text="x"),
-             Resp(500, text="x"), Resp(500, text="x")]
-    first = chm.walk_evm_holders(WBTC, 8, floor=100.0, get=lambda url, params=None: pages.pop(0),
+    pages = [Resp(200, _page([(A, 900.0, False)], {"p": 2}))]
+    first = chm.walk_evm_holders(WBTC, 8, floor=100.0,
+                                 get=lambda url, params=None: pages.pop(0) if pages else Resp(500, text="x"),
                                  sleep=lambda s: None)
     assert first["complete"] is False and first["next"] == {"p": 2}
     seen = []

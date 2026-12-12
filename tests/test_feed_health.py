@@ -279,3 +279,11 @@ def test_the_base_watch_is_blind_when_it_cannot_read_or_falls_behind():
     assert fh._base_history({**history, "complete": True, "blocks_read": 0}) is None
     assert "nothing" in fh._base_history({**history, "blocks_read": 0})
     assert "reads failing" in fh._base_history({"read_ok": False, "error": "head unreadable: 503"})
+    # A backlog read against an archive that answers 529 ~70% of the time can end
+    # on an overload streak after real progress (2026-12-12: 43,812 blocks, 09-28
+    # -> 10-06, then "sqd overloaded 16 times in a row"). Progress is not
+    # blindness; a run that read nothing still is, whatever it says.
+    progressed = {"read_ok": False, "error": "sqd overloaded 16 times in a row; cursor held",
+                  "complete": False, "blocks_read": 43_812}
+    assert fh._base_history(progressed) is None
+    assert "reads failing" in fh._base_history({**progressed, "blocks_read": 0})
