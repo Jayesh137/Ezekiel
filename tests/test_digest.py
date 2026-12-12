@@ -244,6 +244,9 @@ def test_replica_and_treasury_lines_appear_only_with_a_reading():
     assert "Action history: 1 wallets, 4 agents ever approved, 2 outside destinations, 1 agent(s) reused" in body
     assert "feed 2h behind, history 3 segments in" in body
     assert "Treasury sessions: 10/63 read, 900 accounts seen, 0 hit(s); known wallets present in 1/2, 0 hit." in body
+    readings["replica"]["dataset"]["history_through"] = "2026-02-10T00:10:16+00:00"
+    _, body = digest.render(digest.build(readings, {}, NOW))
+    assert "feed 2h behind, history read through 2026-02-10" in body
 
 
 def test_venue_line_appears_only_with_a_reading():

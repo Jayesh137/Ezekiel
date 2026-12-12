@@ -258,12 +258,19 @@ def build_report(reports: dict, *, state: dict, head: int | None, users: list[st
     for rep in reports.values():
         for k, n in (rep.get("kinds") or {}).items():
             kinds_total[k] += n
+    # With a tip (scripts/sweep_replica_actions.py), the feed's lag is the tip's and
+    # the history's position stands apart: the blocks between are unread.
+    tip_to = state.get("tip_to") if state.get("tip_from") is not None else None
+    front = tip_to if tip_to is not None else state.get("swept_to")
     return {
         "computed_at": now_iso,
         "dataset": {"start_block": rc.START_BLOCK, "start": _stamp(rc.START_TS_MS),
                     "head": head, "swept_to": state.get("swept_to"),
                     "swept_to_ts": _stamp(state.get("swept_to_ts")),
-                    "behind_blocks": (head - int(state["swept_to"])) if head and state.get("swept_to") else None,
+                    "tip_from": state.get("tip_from") if tip_to is not None else None,
+                    "tip_to": tip_to, "tip_to_ts": _stamp(state.get("tip_to_ts")) if tip_to is not None else None,
+                    "history_through": _stamp(state.get("swept_to_ts")) if tip_to is not None else None,
+                    "behind_blocks": (head - int(front)) if head and front else None,
                     "backfill_segments_done": len(state.get("segments_done") or []),
                     "backfill_complete": bool(state.get("backfill_complete"))},
         "users": users,

@@ -3670,3 +3670,44 @@ failure at one block still reads nothing on the next run.
 **Rule.** **For a backlog, progress is health.** Judge a resumable reader on what
 it advanced, never on how its last request ended.
 
+## 2026-12-12 — his action history sat in February, ten months behind
+
+**What was seen.** The digest read "Action history: ... feed 7228h behind,
+history 0 segments in". `data/replica/state.json` held `swept_to` 889,307,888
+(2026-02-10) against a dataset head of 1,254,259,560: 365M blocks unread. Each
+trace run made 25 requests (17 of them 529s), read 0 rows and moved the cursor
+~20,000 blocks, about 25 minutes of chain. Nothing called it blind: every run
+read *something*.
+
+**Why.** Three things, each measured.
+1. `incremental` broke out of its loop whenever a chunk came back short, and a
+   chunk comes back short whenever it spends its own 25-request bound, which
+   exists only so the time budget is checked between chunks. So a run made at
+   most 25 of its 200 requests.
+2. Every 529 honoured `retry-after: 10`: 17 refusals were 170 s asleep in a
+   150 s sweep. On this portal a retry after a second succeeds about half the
+   time (measured on Base, 2026-12-11).
+3. It read oldest first. A filtered request is served ~2,300 blocks, so the
+   backlog is ~159,000 requests at about one served a second: even fixed, the
+   sweep would read the recent actions - the ones a migration would show - last.
+
+**Fix.** `stream` waits a second on the first five consecutive 529s and says
+why it stopped (`bound` or `overloaded`); `incremental` goes on to the next
+chunk after a `bound` stop while its budget lasts. A **tip** follows the dataset
+head on its own cursor (`tip_from`/`tip_to`, starting an hour back, up to 60% of
+the run's requests and time), and the backfill reads on from `swept_to` with the
+rest, never crossing into the tip; when the backfill reaches it the cursors
+merge. The report gives the feed's lag from the tip and `history_through` for
+the backfill, and the digest says "history read through <day>".
+
+**Measured live** (stubbed store, nothing written): one run read 56,706 tip
+blocks and 30,805 backfill blocks (old loop ~20,000), 44 of 125 requests served,
+233 s against the 150 s budget (it is checked between chunks; the step cap is
+9 minutes). The chain grows ~42,000 blocks between trace runs, so the tip keeps
+up. The backfill alone still needs months: completing it needs a long dedicated
+run (`--backfill`), an operator decision on Actions minutes.
+
+**Rule.** **A backlog read oldest-first never reaches the part that matters.**
+When a history is behind, read the recent end first on its own cursor and let
+the past fill behind it.
+
