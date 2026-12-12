@@ -3831,8 +3831,12 @@ look the same for months.
 (`replica-backfill.yml` run 48931010234) read 89% of the 365M-block gap.
 It took 8 shards × 4 workers and 5.5 h, at ~2,090 blocks/s a shard. Of
 411,190 requests, 266,299 answered 529, and none errored. It added 80 rows of
-his world's actions. Among them were **15 Circle withdrawals by `0xdd53c529…`,
-$81M from 2026-10-31 to 11-20**, all to `0x012042c3…`. The close watch, which
+his world's actions, and the re-dispatch (run 48960985882, 80 min, 53,241
+requests) read the rest: the gap is closed, 94 rows in all. Among them were
+**19 Circle withdrawals by `0xdd53c529…`, $81M from 2026-10-31 to 12-09**
+(15 in the first run, 4 in the second), all to `0x012042c3…`. The Arbitrum
+mints agree to the cent: $80,999,996.20 is $81M less 19 Circle fees of $0.20.
+The close watch, which
 reads `0xdd53c529…` every run, had reported `withdrawal_destinations: []`
 throughout: its value fell from ~$51M to ~$9M with no withdrawal on record.
 
@@ -3844,7 +3848,7 @@ boundary attribution cover that contact independently; this was the watch's
 own promise. A destination that rolled out and back in was also announced
 again.
 
-**Fix.**
+**Fix (#474).**
 - `watchlist.stored_withdrawal_destinations` reads every stored action in
   `data/actions/<wallet>/` (explorer rows and replica rows, one shape).
 - `fold_destinations` keeps the set cumulative.
@@ -3874,6 +3878,9 @@ neither links `0xdd53c529…` to him nor clears it. Zero-value transfers from
   30 minutes. That gave 2 coincidences, against a chance mean of 2.9 (200
   circular shifts; 0 in 35% of shifts). It neither links GCR to the target
   nor separates them.
+- **The re-dispatch's rows include new frontend agents**, approved on
+  2026-12-04 by the target (`0x9f781ab5…`) and the treasury (`0xc3cf516f…`).
+  Each resolves to the account that approved it: logins, not reuse.
 - **Deposit-address sharers that Blockscout reads as zero** are measured by
   their nonce (#473). On that change's first production run, 14 of 27
   sharers had read "unmeasured"; re-measured live, 12 were quiet with no HL

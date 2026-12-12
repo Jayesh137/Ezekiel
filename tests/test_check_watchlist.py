@@ -577,7 +577,7 @@ def test_base_history_complete_wallets_are_read_from_the_history_file(tmp_path):
 
 # --- withdrawal destinations from the stored history (2026-12-12) ------------
 # The explorer's 300-action window: 0xdd53c529 withdrew $81M through Circle
-# from 2026-10-31 to 11-20 and every watch reading said "no withdrawals".
+# from 2026-10-31 to 12-09 and every watch reading said "no withdrawals".
 
 def _store(tmp_path, wallet, rows):
     d = tmp_path / "actions" / wallet
