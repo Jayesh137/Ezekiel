@@ -38,10 +38,10 @@ from src.chain.budget import CallBudget
 from src.chain.chains import enabled_chains
 from src.chain.collect import records_by_wallet, records_for, sweep_wallet
 from src.chain.hyperevm import account_activity
-from src.hl_actions import fetch_actions, own_actions, record
+from src.hl_actions import ACTIONS_DIR, fetch_actions, own_actions, record
 from src.hl_identity import probe
 from src.scanner import live_hip3_dexes
-from src.utils import DATA_DIR, atomic_write_json, hl_post, load_config
+from src.utils import DATA_DIR, atomic_write_json, hl_post, load_all_records, load_config
 from src.watchlist import (
     WATCHLIST_DIR,
     build_report,
@@ -51,12 +51,14 @@ from src.watchlist import (
     contacts_are_news,
     counterparties_of,
     explicit_links,
+    fold_destinations,
     novel_payments,
     novelty_severity,
     outbound_payments,
     save,
     shared_infrastructure,
     snapshot,
+    stored_withdrawal_destinations,
     watched,
 )
 
@@ -157,6 +159,14 @@ def target_world(config: dict) -> dict:
         if a and tier in WORLD_TIERS:
             world.setdefault(a, f"roster: {tier}")
     return world
+
+
+def stored_actions(address: str) -> list:
+    """The account's stored non-trading actions: the explorer's rows (written
+    here and by the collector) and the replica sweep's (trace.yml, the backfill
+    merge), every one it ever made since 2026-01-21. Read, never written, here
+    beyond `record` below."""
+    return load_all_records(str(Path(DATA_DIR) / ACTIONS_DIR.name / (address or "").lower()))
 
 
 def _previous() -> dict:
@@ -654,6 +664,12 @@ def main() -> int:
         address = entry["address"]
         snap, counterparties = read_wallet(address, config, target_value=his_value,
                                            records=rows_by_wallet.get(address, []))
+        # Where it sent money, from every action it ever made: the explorer
+        # window holds 300, and a wallet trading hard rolls a withdrawal out
+        # of it in hours (0xdd53c529's $81M through Circle, read as none).
+        stored = stored_withdrawal_destinations(stored_actions(address))
+        prior, snap = fold_destinations(previous.get(address), snap, stored)
+        counterparties = sorted(set(counterparties) | stored)
         snap["why"] = entry.get("why")
         snap["source"] = entry.get("source") or "config"
         snapshots.append(snap)
@@ -676,7 +692,7 @@ def main() -> int:
         # none left, and its counterparties are his world by construction — so
         # it is read, printed and recorded, but it does not wake anyone.
         news = contacts_are_news(entry)
-        deltas = changes(previous.get(address), snap)
+        deltas = changes(prior, snap)
         if deltas:
             found_changes[address] = deltas
 

@@ -573,3 +573,35 @@ def test_base_history_complete_wallets_are_read_from_the_history_file(tmp_path):
     tip, history, complete = check.load_base(tmp_path)
     assert tip == [{"id": "base:1"}] and history == [] and complete == {"0xab", "0xcd"}
     assert check.load_base(tmp_path / "nowhere") == ([], [], set())
+
+
+# --- withdrawal destinations from the stored history (2026-12-12) ------------
+# The explorer's 300-action window: 0xdd53c529 withdrew $81M through Circle
+# from 2026-10-31 to 11-20 and every watch reading said "no withdrawals".
+
+def _store(tmp_path, wallet, rows):
+    d = tmp_path / "actions" / wallet
+    d.mkdir(parents=True)
+    (d / "2026-12-12-backfill.json").write_text(json.dumps(
+        [{**r, "user": wallet, "_key": f"k{i}"} for i, r in enumerate(rows)]))
+
+
+def test_a_withdrawal_to_his_world_found_only_in_the_history_wakes_the_operator(monkeypatch, tmp_path):
+    _store(tmp_path, W, [{"type": "sendToEvmWithData", "destination": "0x" + "d" * 40, "time": 1}])
+    fired, saved = _silent_loop(monkeypatch, tmp_path,
+                                [{"address": W, "why": "born in his silence", "settled": False}], [])
+    assert [f[1] for f in fired] == ["0x" + "d" * 40]
+    row = next(w for w in saved["wallets"] if w["address"] == W)
+    assert row["withdrawal_destinations"] == ["0x" + "d" * 40]
+
+
+def test_a_destination_only_the_history_holds_is_a_change(monkeypatch, tmp_path):
+    from src import watchlist as wl
+    prev = {**wl.snapshot(W, account_value=1.0), "destinations_history": True}
+    (tmp_path / "watchlist").mkdir()
+    (tmp_path / "watchlist" / "latest.json").write_text(json.dumps({"wallets": [prev]}))
+    _store(tmp_path, W, [{"type": "sendToEvmWithData", "destination": "0x" + "e" * 40, "time": 1}])
+    _, saved = _silent_loop(monkeypatch, tmp_path,
+                            [{"address": W, "why": "born in his silence", "settled": False}], [])
+    assert [(c["kind"], c["address"]) for c in saved["changes"][W]] == [
+        ("new_withdrawal_destination", "0x" + "e" * 40)]

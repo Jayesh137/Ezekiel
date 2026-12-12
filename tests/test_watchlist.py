@@ -496,3 +496,63 @@ def test_a_known_wallet_on_the_roster_is_watched_once_as_config():
 def test_the_target_in_known_self_is_still_never_watched():
     got = wl.watched({**CFG, "known_self_wallets": [CFG["target_wallet"], K1]})
     assert CFG["target_wallet"] not in [w["address"] for w in got]
+
+
+# --- withdrawal destinations from the complete action history ---------------
+# The explorer answers the last 300 actions, so on a wallet trading hard a
+# withdrawal rolls out of it within hours: 0xdd53c529 sent $81M through Circle
+# to one address from 2026-10-31 to 11-20 and the watch read [] every run. The
+# replica sweep's store (data/actions/<wallet>/) holds every action.
+
+def snap(destinations_history=None, **kw):
+    s = wl.snapshot("0xw", account_value=1_000_000.0, **kw)
+    if destinations_history:
+        s["destinations_history"] = True
+    return s
+
+
+def _stored(*rows):
+    return [{"user": "0xw", "type": t, "destination": d, "time": 1} for t, d in rows]
+
+
+def test_withdrawal_destinations_come_from_every_kind_that_moves_money_out():
+    rows = _stored(("sendToEvmWithData", "0xA"), ("withdraw3", "0xb"), ("spotSend", "0xc"),
+                   ("usdSend", "0xd"), ("sendAsset", "0xe"), ("approveAgent", "0xagent"),
+                   ("withdraw3", None), ("spotSend", "0xw"))
+    assert wl.stored_withdrawal_destinations(rows) == {"0xa", "0xb", "0xc", "0xd", "0xe", "0xw"}
+
+
+def test_history_already_in_the_store_is_adopted_silently_once():
+    previous = snap(withdrawal_destinations=["0xold"])
+    current = snap(withdrawal_destinations=[])
+    before, after = wl.fold_destinations(previous, current, {"0xold", "0xhistory"})
+    assert after["withdrawal_destinations"] == ["0xhistory", "0xold"]
+    assert after["destinations_history"] is True
+    assert wl.changes(before, after) == [], "history the watch never had is a baseline, not news"
+
+
+def test_a_destination_only_the_store_saw_is_reported_once():
+    previous = snap(withdrawal_destinations=["0xold"], destinations_history=True)
+    before, after = wl.fold_destinations(previous, snap(withdrawal_destinations=[]),
+                                         {"0xold", "0xnew"})
+    got = wl.changes(before, after)
+    assert [(c["kind"], c["address"]) for c in got] == [("new_withdrawal_destination", "0xnew")]
+    again_before, again = wl.fold_destinations(after, snap(withdrawal_destinations=[]),
+                                               {"0xold", "0xnew"})
+    assert wl.changes(again_before, again) == []
+
+
+def test_a_destination_rolling_out_of_the_window_is_kept_not_re_announced():
+    previous = snap(withdrawal_destinations=["0xa"], destinations_history=True)
+    _, out_of_window = wl.fold_destinations(previous, snap(withdrawal_destinations=[]), set())
+    assert out_of_window["withdrawal_destinations"] == ["0xa"]
+    before, back = wl.fold_destinations(out_of_window, snap(withdrawal_destinations=["0xa"]),
+                                        set())
+    assert wl.changes(before, back) == []
+
+
+def test_a_first_reading_records_the_history_as_its_baseline():
+    before, after = wl.fold_destinations(None, snap(withdrawal_destinations=["0xa"]), {"0xb"})
+    assert before is None
+    assert after["withdrawal_destinations"] == ["0xa", "0xb"]
+    assert wl.changes(before, after) == []

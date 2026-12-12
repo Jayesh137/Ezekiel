@@ -3824,3 +3824,61 @@ hits in 1,241 counterparties of the target's world, 180 s.
 **Rule.** **A tripwire that never fires must still prove it can see.** Give
 it a blind check and a severity token on day one. Otherwise "quiet" and "dead"
 look the same for months.
+
+## 2026-12-12 — the close watch read withdrawals through a 300-action window
+
+**Found by the backfill.** The first parallel replica backfill
+(`replica-backfill.yml` run 48931010234) read 89% of the 365M-block gap.
+It took 8 shards × 4 workers and 5.5 h, at ~2,090 blocks/s a shard. Of
+411,190 requests, 266,299 answered 529, and none errored. It added 80 rows of
+his world's actions. Among them were **15 Circle withdrawals by `0xdd53c529…`,
+$81M from 2026-10-31 to 11-20**, all to `0x012042c3…`. The close watch, which
+reads `0xdd53c529…` every run, had reported `withdrawal_destinations: []`
+throughout: its value fell from ~$51M to ~$9M with no withdrawal on record.
+
+**Cause.** The watch built the field from the explorer's last 300 actions,
+rebuilt whole every run. A wallet trading hard rolls a withdrawal out of that
+window within hours. So the field could miss any withdrawal, and the contact
+check that reads it could miss a withdrawal to his world. Circle flows and
+boundary attribution cover that contact independently; this was the watch's
+own promise. A destination that rolled out and back in was also announced
+again.
+
+**Fix.**
+- `watchlist.stored_withdrawal_destinations` reads every stored action in
+  `data/actions/<wallet>/` (explorer rows and replica rows, one shape).
+- `fold_destinations` keeps the set cumulative.
+- History the store already held when the watch first reads it is adopted
+  silently, once (`destinations_history`), as a first reading is.
+- Stored destinations join the contact check.
+- Dry run on production's readings: 0 changes on the transition, 0 on the
+  run after.
+
+**Where the $81M went.** `0x012042c3…` is quiet: 217 Ethereum transactions,
+nonce 34 on Arbitrum, and no Hyperliquid account. It forwarded all $81M of
+Circle mints to `0x1714400f…`, which has 2,850 USDC senders and 6,156
+transactions. That wallet sent $113M, $43M and $26M on to three addresses:
+an exchange or OTC collector. Neither address has a counterparty in his config
+world or perimeter on Ethereum or Arbitrum. The trail ends at a custody gap and
+neither links `0xdd53c529…` to him nor clears it. Zero-value transfers from
+`0x1714…8c2b` look-alikes are address poisoning.
+
+**Also measured that day.**
+- **An agent of "his world" resolving elsewhere was a false alarm.** Every
+  stored action directory holds 70 agents in all, leads included. Asked of
+  Hyperliquid, exactly one resolves to an account outside his world:
+  `0x178923ee…`. `0xddea9827…`, a casebook suspect whose actions the sweep
+  covers, approved it for itself.
+- **GCR timing tells nothing either way.** Compared: his world's 374
+  non-trading actions against GCR's accounts' 142 over their overlap, within
+  30 minutes. That gave 2 coincidences, against a chance mean of 2.9 (200
+  circular shifts; 0 in 35% of shifts). It neither links GCR to the target
+  nor separates them.
+- **Deposit-address sharers that Blockscout reads as zero** are measured by
+  their nonce (#473). On that change's first production run, 14 of 27
+  sharers had read "unmeasured"; re-measured live, 12 were quiet with no HL
+  account and 2 were busy, including the $35M sender.
+
+**Rule.** **A field built from a rolling window is a reading of the window,
+not of the wallet.** When a complete store of the same facts exists, read it
+too, and keep what was seen.

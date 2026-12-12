@@ -216,6 +216,53 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
     return out[:limit]
 
 
+# The actions that move money out of an account to a named address.
+# sendToEvmWithData is the native Circle withdrawal: it names a recipient on
+# any CCTP chain, and the ledger cannot show it.
+WITHDRAWAL_KINDS = ("withdraw3", "sendToEvmWithData", "usdSend", "spotSend", "sendAsset")
+
+
+def stored_withdrawal_destinations(rows: list) -> set:
+    """Every address the account withdrew or sent to, from its stored actions
+    (data/actions/<wallet>/: the explorer's rows and the replica sweep's, in
+    one shape). Its own address counts, as it always has in the window: a
+    withdraw3 to its own L1 address is a withdrawal. Pure."""
+    out = set()
+    for r in rows or []:
+        if not isinstance(r, dict) or r.get("type") not in WITHDRAWAL_KINDS:
+            continue
+        dest = (r.get("destination") or "").lower()
+        if dest:
+            out.add(dest)
+    return out
+
+
+def fold_destinations(previous: dict | None, current: dict,
+                      stored: set) -> tuple[dict | None, dict]:
+    """(previous to diff against, current to store) with withdrawal
+    destinations read from the complete history, not only the explorer window.
+
+    The explorer answers the last 300 actions, so on a wallet trading hard a
+    withdrawal rolls out of it within hours: 0xdd53c529 sent $81M through Circle
+    to one address from 2026-10-31 to 11-20 and every reading said []. The set
+    is cumulative, so a destination leaving the window is kept and never
+    announced again. History the store held before the watch first read it
+    (`destinations_history` absent from the previous reading) is adopted
+    silently, once, as a first reading is: the old payees of a settled wallet
+    are not news it just made. Pure.
+    """
+    window = {(d or "").lower() for d in current.get("withdrawal_destinations") or [] if d}
+    found = window | {(d or "").lower() for d in stored or set() if d}
+    if previous:
+        before = {(d or "").lower() for d in previous.get("withdrawal_destinations") or [] if d}
+        if not previous.get("destinations_history"):
+            before |= found - window
+            previous = {**previous, "withdrawal_destinations": sorted(before)}
+        found |= before
+    current = {**current, "withdrawal_destinations": sorted(found), "destinations_history": True}
+    return previous, current
+
+
 def snapshot(address: str, *, account_value=None, last_fill_ms=None,
              agents=None, subaccounts=None, withdrawal_destinations=None,
              hyperevm_nonce=None, role=None, master=None, owner=None,
