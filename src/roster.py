@@ -973,10 +973,21 @@ def build_roster(config: dict | None = None) -> dict:
 
     from src.candidate_registry import iter_candidates
 
+    # The tape's newcomers born inside a silence of his (`collect_tape.judge_newcomers`,
+    # the dormancy detector's own rule and alert). Registered only here, so before
+    # 2026-12-12 a wallet could page CRITICAL and never reach the casebook.
+    tape_handoffs: dict[str, dict] = {}
     for cand in iter_candidates(DATA_DIR):
         a = (cand.get("wallet") or "").lower()
         if not a or a == target:
             continue
+        for o in cand.get("observations") or []:
+            detail = o.get("detail") if isinstance(o.get("detail"), dict) else {}
+            score = _as_float(detail.get("score"))
+            if (o.get("source") == "tape_handoff" and o.get("positive")
+                    and o.get("status", "ok") == "ok" and score and score > 0
+                    and score > (_as_float((tape_handoffs.get(a) or {}).get("score")) or 0)):
+                tape_handoffs[a] = detail
         e = entry(a)
         e['_observations'].extend(o for o in cand.get('observations', [])
                                   if o.get('positive') and o.get('status', 'ok') == 'ok'
@@ -1136,14 +1147,20 @@ def build_roster(config: dict | None = None) -> dict:
             handoffs = json.load(f).get("handoffs") or {}
     except (OSError, ValueError, AttributeError):
         handoffs = {}
+    keys = ("score", "gap_length", "delay_days", "candidate_first_day")
     for a, h in handoffs.items():
         a = (a or "").lower()
         if not a or a == target or not (h or {}).get("score") or h.get('stale'):
             continue
         e = entry(a)
-        e["evidence"]["dormancy_handoff"] = {
-            k: h.get(k) for k in ("score", "gap_length", "delay_days",
-                                  "candidate_first_day")}
+        e["evidence"]["dormancy_handoff"] = {k: h.get(k) for k in keys}
+    # A birth inside his silence is a permanent fact and the registry a permanent
+    # container, so the tape's record stands every run; the stronger reading wins.
+    for a, h in tape_handoffs.items():
+        held = entry(a)["evidence"].get("dormancy_handoff") or {}
+        if _as_float(h.get("score")) > (_as_float(held.get("score")) or 0):
+            entry(a)["evidence"]["dormancy_handoff"] = {
+                **{k: h.get(k) for k in keys}, "source": "tape"}
 
     # Experimental timing is context; news and shared signals remain confounders.
     try:
