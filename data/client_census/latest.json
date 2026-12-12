@@ -1,5 +1,5 @@
 {
-  "computed_at": "2026-12-12T09:47:37.196546+00:00",
+  "computed_at": "2026-12-12T10:09:11.747344+00:00",
   "base_rate": {
     "read": 29994,
     "measured": 18333,
@@ -7,14 +7,30 @@
     "rate": 0.0085,
     "upper": 0.0099,
     "labels": {
-      "sdk_ioc_loop": 156,
-      "cloid_bot": 5749,
       "mixed": 9260,
+      "cloid_bot": 5749,
       "maker": 1691,
-      "web_ui": 1477
+      "web_ui": 1477,
+      "sdk_ioc_loop": 156
     }
   },
   "his_class_wallets": [
+    {
+      "wallet": "0x73ff9df51d8ee19766ad26d83e3c9db4cc951fb0",
+      "t": 1797070003408,
+      "n": 1000,
+      "sd": 8.42,
+      "ioc": 0.982,
+      "fe": 0.012,
+      "cl": 0.0,
+      "rs": 0.006,
+      "rd": 0.96,
+      "runs": 4,
+      "opa": 1.0,
+      "cp": [],
+      "lab": "sdk_ioc_loop",
+      "his": true
+    },
     {
       "wallet": "0x6ed2cdd2e1f4904d26f550a72a089d4644d9f0aa",
       "cl": 0.0,
@@ -807,22 +823,6 @@
       "runs": 13,
       "sd": 19.03,
       "t": 1796648710932
-    },
-    {
-      "wallet": "0x45af4b38d76f220930aa97c76535b63ebc383c0d",
-      "cl": 0.0,
-      "cp": [],
-      "fe": 0.0,
-      "his": true,
-      "ioc": 0.992,
-      "lab": "sdk_ioc_loop",
-      "n": 1004,
-      "opa": 1.0,
-      "rd": 0.6614,
-      "rs": 0.0,
-      "runs": 1,
-      "sd": 25.5,
-      "t": 1796630109624
     }
   ],
   "controls": {
@@ -942,19 +942,26 @@
   },
   "run": {
     "candidates": 40,
-    "read": 18,
-    "failed": [],
-    "his_class_new": [],
+    "read": 15,
+    "failed": [
+      {
+        "wallet": "0x3faf35a220e0d6a3bc3cce4ca54454aba68cfd6a",
+        "error": "time_budget"
+      }
+    ],
+    "his_class_new": [
+      "0x73ff9df51d8ee19766ad26d83e3c9db4cc951fb0"
+    ],
     "budget": {
-      "calls": 19,
-      "weight": 1615,
+      "calls": 16,
+      "weight": 1585,
       "failed_reads": 0,
       "incomplete_histories": 0,
-      "elapsed_seconds": 150.19,
+      "elapsed_seconds": 147.29,
       "stopped_reason": "time_budget",
       "phases": {},
       "status": "partial"
     }
   },
-  "population_pending": 17084
+  "population_pending": 17102
 }
