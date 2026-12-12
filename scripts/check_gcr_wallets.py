@@ -271,22 +271,44 @@ def core_inflows(deposit: str, *, post=None, pace=None) -> list[dict]:
     return rows
 
 
-def classify_sharer(sharer: dict, *, activity=None, post=None, pace=None) -> dict:
+def _nonce_reading(address: str, chain: str):
+    """Bytecode and nonce over the chain's public RPC (src/chain/activity.py)."""
+    from src.chain.activity import CODE_RPC, RPC_FALLBACK, fetch_rpc_activity
+    return fetch_rpc_activity(address, chain, url=CODE_RPC.get(chain) or RPC_FALLBACK.get(chain))
+
+
+def classify_sharer(sharer: dict, *, activity=None, rpc=None, post=None, pace=None) -> dict:
     """{"class", "hl_role"} for one sharer. Rule 9: only a measured quiet
-    sender can be an account of his; an exchange sweeper pays everyone."""
-    from src.deposit_sentinels import classify
+    sender can be an account of his; an exchange sweeper pays everyone.
+
+    Blockscout's counters read 0 for many old senders, and a zero for an
+    address seen sending is no reading at all; its nonce over public RPC is
+    one (an EOA's nonce counts what it sent: a person a handful, a hot wallet
+    millions). Its Hyperliquid role is asked only of a quiet sender — for any
+    other the answer could not change what it is.
+    """
+    from src.deposit_sentinels import CLASS_QUIET, classify
     post = post or _strict_post()
     pace = pace or Pacer()
     chains = [c for c in sharer.get("chains") or [] if c in L1_CHAINS]
     if chains:
         if activity is None:
             from src.chain.activity import fetch_activity as activity
-        cls = classify([activity(sharer["address"], c) for c in chains], sender=True)
+        rpc = rpc or _nonce_reading
+        readings = []
+        for c in chains:
+            reading = activity(sharer["address"], c)
+            if not reading or int(reading.get("txs") or 0) + int(reading.get("token_transfers") or 0) == 0:
+                reading = rpc(sharer["address"], c) or reading
+            readings.append(reading)
+        cls = classify(readings, sender=True)
     else:
         # A HyperCore sender: busy when its ledger fills a whole page.
         page = _ask(post, pace, {"type": "userNonFundingLedgerUpdates",
                                  "user": sharer["address"], "startTime": 0}, list)
-        cls = "busy" if len(page) >= 2000 else "quiet"
+        cls = "busy" if len(page) >= 2000 else CLASS_QUIET
+    if cls != CLASS_QUIET:
+        return {"class": cls, "hl_role": None}
     role = _ask(post, pace, {"type": "userRole", "user": sharer["address"]}, dict).get("role")
     return {"class": cls, "hl_role": role}
 
@@ -310,10 +332,17 @@ def read_sharers(data: dict, previous: dict | None, *, l1=None, core=None,
     sharers = deposit_sharers(inflows, data)
     stored = dict((previous or {}).get("sharer_reads") or {})
     now_iso = datetime.now(UTC).isoformat()
-    todo = [s for s in sharers if s["address"] not in stored]
-    stale = sorted((s for s in sharers
-                    if (stored.get(s["address"]) or {}).get("class") == "quiet"
-                    and (stored.get(s["address"]) or {}).get("hl_role") in (None, "missing")),
+    # Most recent payment first: a wallet he uses today most likely paid lately.
+    todo = sorted((s for s in sharers if s["address"] not in stored),
+                  key=lambda s: -(s.get("last_ts") or 0))
+
+    def due_again(read: dict) -> bool:
+        # A quiet sender may open an account later; an unmeasured one may be
+        # measurable on a later read. A busy one or a contract stays what it is.
+        return (read.get("class") == "unmeasured"
+                or (read.get("class") == "quiet" and read.get("hl_role") in (None, "missing")))
+
+    stale = sorted((s for s in sharers if s["address"] in stored and due_again(stored[s["address"]])),
                    key=lambda s: (stored[s["address"]].get("checked_at") or ""))
     todo += stale[:REPROBE_PER_RUN]
     for s in todo:

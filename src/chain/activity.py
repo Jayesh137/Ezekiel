@@ -116,14 +116,17 @@ def fetch_bytecode(address: str, chain: str, *, post=None,
 
 
 def fetch_rpc_activity(address: str, chain: str, *, post=None,
-                       timeout: float = 30.0) -> dict | None:
+                       timeout: float = 30.0, url: str | None = None) -> dict | None:
     """Bytecode and nonce over JSON-RPC, for a chain with no Blockscout host.
 
     None when the chain has no RPC here or the call failed — never a guessed
     reading. `token_transfers` is 0 because JSON-RPC cannot count them, and
     the reading says where it came from so nobody mistakes it for a full count.
+    `url` names the RPC for a chain whose Blockscout host does answer but
+    could not count one address (scripts/check_gcr_wallets.py: senders it
+    reads as zero).
     """
-    url = RPC_HOSTS.get((chain or "").lower()) or RPC_FALLBACK.get((chain or "").lower())
+    url = url or RPC_HOSTS.get((chain or "").lower()) or RPC_FALLBACK.get((chain or "").lower())
     if not url:
         return None
     post = post or requests.post

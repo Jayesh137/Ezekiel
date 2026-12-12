@@ -256,3 +256,34 @@ def test_hl_reads_go_known_accounts_first_and_stop_at_their_deadline():
     unread = [a for a, st in states.items() if not st["read_ok"]]
     assert unread and all("budget" in states[a]["error"] for a in unread)
     assert set(states) == set(gw.watched(DATA))
+
+
+def test_a_sender_blockscout_reads_as_zero_is_measured_by_its_nonce():
+    """Blockscout's counters read 0 for many old senders, which the project
+    rightly refuses to call quiet. An EOA's nonce counts what it sent: a person
+    a handful, an exchange hot wallet millions."""
+    zero = lambda a, c: {"is_contract": False, "txs": 0, "token_transfers": 0}  # noqa: E731
+    post = Post({"userRole": {"role": "user"}})
+    got = script.classify_sharer({"address": "0xs", "chains": ["ethereum"]}, activity=zero,
+                                 rpc=lambda a, c: {"is_contract": False, "txs": 38, "token_transfers": 0,
+                                                   "source": "rpc"},
+                                 post=post, pace=NO_PACE)
+    assert got == {"class": "quiet", "hl_role": "user"}
+    hot = script.classify_sharer({"address": "0xs", "chains": ["ethereum"]}, activity=zero,
+                                 rpc=lambda a, c: {"is_contract": False, "txs": 1_492_051,
+                                                   "token_transfers": 0, "source": "rpc"},
+                                 post=Post({}), pace=NO_PACE)
+    assert hot == {"class": "busy", "hl_role": None}, "a busy sender's account cannot matter, so it is not asked"
+
+
+def test_read_sharers_reads_recent_senders_first_and_rereads_unmeasured_ones():
+    l1 = lambda dep: [  # noqa: E731
+        {"src": "0xold2021", "usd": 9e6, "eth": None, "ts": 1_620_000_000, "chain": "ethereum"},
+        {"src": "0xnew2025", "usd": 5e3, "eth": None, "ts": 1_760_000_000, "chain": "arbitrum"},
+        {"src": "0xunsure", "usd": 5e3, "eth": None, "ts": 1_700_000_000, "chain": "ethereum"},
+    ]
+    asked = []
+    previous = {"sharer_reads": {"0xunsure": {"class": "unmeasured", "hl_role": None, "checked_at": "x"}}}
+    script.read_sharers(DATA, previous, l1=l1, core=lambda d: [],
+                        classify=lambda s: asked.append(s["address"]) or {"class": "busy", "hl_role": None})
+    assert asked == ["0xnew2025", "0xold2021", "0xunsure"]
