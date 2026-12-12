@@ -29,11 +29,11 @@ def _casebook():
     ]}
 
 
-def test_pending_ranks_suspects_by_p_now_then_stale_questions_and_skips_ruled_and_known():
+def test_pending_leads_with_one_of_each_kind_and_skips_ruled_and_known():
     queue = decisions.pending(_config(), _casebook(), NOW)
-    assert [d["address"] for d in queue["pending"]] == [S2, S1, Q]
-    assert queue["pending"][1]["ask"].startswith("Not a Hyperliquid account")
-    assert queue["pending"][2]["kind"] == "watch_question" and queue["pending"][2]["age_days"] == 43
+    assert [d["address"] for d in queue["pending"]] == [S2, Q, S1]
+    assert queue["pending"][2]["ask"].startswith("Not a Hyperliquid account")
+    assert queue["pending"][1]["kind"] == "watch_question" and queue["pending"][1]["age_days"] == 43
     assert queue["counts"] == {"suspects": 2, "gcr_questions": 0, "watch_questions": 1} and queue["ruled"] == 0
     ruled = _config(casebook_rulings={S1.upper(): {"verdict": "not_him"}})
     queue = decisions.pending(ruled, _casebook(), NOW)
@@ -49,7 +49,7 @@ def test_a_fresh_watch_question_is_not_yet_a_decision():
 def test_render_line_names_three_and_counts_the_rest():
     queue = decisions.pending(_config(), _casebook(), NOW, limit=5)
     line = decisions.render_line(queue, lambda a: a[:6])
-    assert line.startswith("Needs your ruling: 0x2222 0.54% (HL); 0x1111 0.50% (not on HL); 0x4444 watched 43d")
+    assert line.startswith("Needs your ruling: 0x2222 0.54% (HL); 0x4444 watched 43d; 0x1111 0.50% (not on HL)")
     assert "casebook.py rule" in line
     assert decisions.render_line({"pending": []}, str) is None
 
@@ -58,7 +58,7 @@ def test_the_digest_carries_the_queue():
     readings = {"casebook": _casebook(), "dormancy": {}, "account_value": {}, "roster": {},
                 "watchlist": {}, "alerts": {}, "index": {}}
     built = digest.build(readings, _config(), NOW)
-    assert [d["address"] for d in built["decisions"]["pending"]] == [S2, S1, Q]
+    assert [d["address"] for d in built["decisions"]["pending"]] == [S2, Q, S1]
     _, body = digest.render(built)
     assert "Needs your ruling:" in body
 
@@ -129,3 +129,19 @@ def test_the_digest_reads_the_gcr_report():
                 "roster": {}, "watchlist": {}, "alerts": {}, "index": {}}
     built = digest.build(readings, _config(watch_wallets=[]), NOW)
     assert [d["kind"] for d in built["decisions"]["pending"]] == ["gcr_question"]
+
+
+def test_suspects_never_crowd_out_the_gcr_and_watch_questions():
+    """Live 2026-12-12: six suspects filled the five-item queue, so GCR's
+    question and the 0xdd53c529 watch question were counted but never shown:
+    neither reached the digest nor the Tripwires card. One of each kind leads,
+    then the rest of the suspects; "+N more" counts the whole queue."""
+    many = {"cases": [{"address": "0x" + f"{i:x}" * 40, "p_now": 0.007 - i * 0.0005,
+                       "hl": {"on_hl": True, "value": 1e6}, "headline": "x"} for i in range(1, 7)]}
+    queue = decisions.pending(_config(), many, NOW, gcr=_gcr())
+    kinds = [d["kind"] for d in queue["pending"]]
+    assert kinds == ["suspect", "gcr_question", "watch_question", "suspect", "suspect"]
+    assert queue["pending"][0]["address"] == "0x" + "1" * 40, "the strongest suspect still leads"
+    line = decisions.render_line(queue, lambda a: a[:6])
+    assert "GCR's 2 HL accounts" in line and "0x4444 watched 43d" in line
+    assert "+5 more" in line, "8 waiting, 3 named"

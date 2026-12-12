@@ -129,13 +129,20 @@ def from_gcr(report: dict | None, config: dict) -> list[dict]:
 
 def pending(config: dict, casebook: dict | None, now: datetime | None = None,
             *, limit: int = MAX_PENDING, gcr: dict | None = None) -> dict:
-    """The queue, ranked: suspects by p_now, the GCR question, then stale
-    watch questions."""
+    """The queue: one decision of each kind leads (the strongest suspect, the
+    GCR question, the oldest watch question), then the other suspects by p_now,
+    then the other watch questions; cut to `limit`.
+
+    Suspects first and a cut after let six suspects at under 1% hide both
+    questions for good (live 2026-12-12: counted, never shown in the digest or
+    on the Tripwires card). Each kind is a different decision only the operator
+    can make, so none may crowd another out."""
     now = now or datetime.now(UTC)
     suspects = sorted(from_casebook(casebook, config), key=lambda d: -d["p_now"])
     gcr_items = from_gcr(gcr, config)
     questions = from_watch(config, now)
-    items = (suspects + gcr_items + questions)[:limit]
+    items = (suspects[:1] + gcr_items + questions[:1]
+             + suspects[1:] + questions[1:])[:limit]
     return {"computed_at": now.isoformat(), "pending": items,
             "counts": {"suspects": len(suspects), "gcr_questions": len(gcr_items),
                        "watch_questions": len(questions)},
@@ -157,7 +164,8 @@ def render_line(queue: dict, short) -> str | None:
                          f"(is the target GCR?)")
         else:
             parts.append(f"{short(item['address'])} watched {item.get('age_days') or '?'}d")
-    more = len(items) - min(3, len(items))
+    total = sum(((queue or {}).get("counts") or {}).values()) or len(items)
+    more = total - min(3, len(items))
     return ("Needs your ruling: " + "; ".join(parts)
             + (f"; +{more} more" if more > 0 else "")
             + " — `python scripts/casebook.py rule <address> him|not_him|unsure`.")
