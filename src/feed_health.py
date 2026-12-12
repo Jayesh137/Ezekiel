@@ -51,6 +51,8 @@ OTHER_FEEDS = {
     "transfer graph": ("transfer_graph/latest.json", "computed_at", 720),
     "bridge destinations": ("bridge_destinations/latest.json", "computed_at", 720),
     "hedge match": ("hedge_match/latest.json", "computed_at", 720),
+    # Daily, behind analyze's gate: measured 18-36 h apart (2026-12-09..11).
+    "GCR tripwire": ("gcr_wallets/latest.json", "computed_at", 4_320),
     "Base history": ("base_history/latest.json", "computed_at", 360),
 }
 GROUPS = {"watch": WATCH_FEEDS, "other": OTHER_FEEDS}
@@ -179,6 +181,27 @@ def _hedge(doc: dict):
         # Not a miss: a positive control nobody read. Reported only once it has
         # lasted BLIND_HOURS, so a pool one run did not reach never pages.
         return f"{expected - read} of {expected} control pool(s) unread"
+    return None
+
+
+def _gcr(doc: dict):
+    """The GCR tripwire (scripts/check_gcr_wallets.py) is blind when half its
+    Hyperliquid reads fail, when the Bridge2 deposit pool it reads is missing
+    or stale, or when half of GCR's deposit addresses cannot be read. Its
+    bridge half was blind from 2026-10-06 (Blockscout 403) to 2026-12-12 with
+    a fresh timestamp on every reading."""
+    unknown = [u for u in doc.get("unreadable") or [] if isinstance(u, dict)]
+    pool = [u for u in unknown if "Bridge2" in str(u.get("why"))]
+    if pool:
+        return str(pool[0]["why"])[:120]
+    hl = sum(1 for u in unknown if "Hyperliquid" in str(u.get("why")))
+    watched = int(doc.get("watched") or 0)
+    if watched and hl * 2 >= watched:
+        return f"{hl} of {watched} Hyperliquid reads failed"
+    deps = doc.get("deposit_reads") or {}
+    total, bad = int(deps.get("total") or 0), int(deps.get("unreadable") or 0)
+    if total and bad * 2 >= total:
+        return f"{bad} of {total} deposit addresses unreadable"
     return None
 
 
@@ -348,6 +371,7 @@ BLIND_CHECKS = {
     "transfer graph": _graph,
     "bridge destinations": _bridges,
     "hedge match": _hedge,
+    "GCR tripwire": _gcr,
     "Base tip": _base_tip,
     "Base history": _base_history,
 }

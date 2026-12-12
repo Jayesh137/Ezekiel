@@ -3751,3 +3751,76 @@ blocks in 74 s, ranges recorded per chunk, merge and absorb as designed.
 overlap.** A long job beside a frequent one gets files of its own, and the
 frequent job folds them in.
 
+
+## 2026-12-12 — the GCR tripwire was half blind, could not page, and GCR was on Hyperliquid all along
+
+**Found.** `data/gcr_wallets/latest.json` listed every watched address as
+"bridge history unreadable" on every run since about 2026-10-06:
+`arbitrum.blockscout.com` answers 403 behind Cloudflare, so the bridge half had
+not read anything for two months, and the file kept a fresh `computed_at`. No
+feed-health entry covered it. Its alert subject, `"GCR Ethereum address in range
+of the target"`, carried no severity token, so `_severity_of` read it as
+unclassifiable: a hit would have reached no channel and been recorded as a
+delivery failure. Its Hyperliquid reads went through `hl_post`, which answers a
+failed read with `[]`, so a failed read looked clean.
+
+**And the label file's premise was wrong.** It said no GCR-side address had
+ever touched Hyperliquid. That held for the 2021-2022 cluster, not for GCR.
+Reading who else paid GCR's exchange deposit addresses found the rest. Each
+address's whole Ethereum and Arbitrum token history was read through Tenderly's
+public gateway; arb1 refuses ranges above 30,000 blocks, and the other public
+RPCs limit ranges or need a token.
+- **Kraken deposit `0x7502aafc…`** took the 363 ETH consolidation on
+  2025-01-19. Through 2025-11 it was also paid by `0x54d796f9…`, `0xffbd3e51…`
+  and `0x317fc9cc…` (Hyperliquid accounts, peaks $29.5M, $51.4M and $4.4M).
+  Two of them sent 1,111/2,222 tests first.
+- **Binance deposit `0x7cb9857c…`**, also paid by `0x3216c586…` ("GCR: Address
+  1"), leads to `0x51396d7f…` (HL since 2023) and `0x37cbd9eb…`.
+- **An HL-native link:** `0x37cbd9eb…` and `0xffbd3e51…` approved frontend
+  agents two minutes apart on 2026-08-17.
+
+Measured separation from the target is in the labels (`hyperliquid_operation`):
+- no transfer between 23 GCR-side and 13 target-world wallets;
+- 285 shared counterparties, none of them quiet and real;
+- disjoint deposit addresses;
+- no shared agent among GCR's 40;
+- different test-amount habits (repdigits against round numbers, in 4,439
+  sends).
+
+**Two traps hit on the way.**
+- **A busy wallet's test pattern can be its sweep's.** `0x0c170aa3…` forwarded
+  every amount `0x37cbd9eb…` sent it, tests included, to `0x156fdf14…`. It
+  looked like GCR's habit twice. `0x156fdf14…` has 5,518 payees whose
+  amounts are round numbers less a fixed 0.021 fee: an exchange's HyperCore
+  withdrawals. `0x0c170aa3…` is GCR's deposit address there.
+- **Last activity must include signed L1 actions.** GCR's accounts approved
+  frontend agents on 2026-08-17, 08-30, 09-09 and 09-19, and `0x54d796f9…`
+  tried two UBTC sends on 2026-11-15. All of these came months after their last
+  fill or ledger row. A baseline from fills and ledger alone would have paged
+  six accounts on the first run.
+
+**Built.**
+- **Strict reads:** `userRole` first; "missing" costs one request. Paced by
+  request weight; known accounts are read first under an internal deadline.
+- **Waking from a baseline:** the label carries a floor, the reading only
+  moves forward, and the explorer counts.
+- **Bridge2 deposits:** read from the provenance pool; stale over 48 h means
+  unknown.
+- **Deposit-address sharers:** Etherscan tokens and native ETH, kept in ETH,
+  never in guessed dollars. HyperCore deposit addresses are read from their
+  ledger. Busy senders are never accounts. The first reading is a baseline, and
+  the seen set is cumulative.
+- **Sharers in the target's graph** count as graph hits.
+- **The graph** now covers the whole config cluster.
+- **`alerts.alert_gcr`:** CRITICAL for flow with the target's world, HIGH for
+  GCR moving on Hyperliquid, each hit paged once.
+- **Feed health** `GCR tripwire` (72 h; blind on half the HL reads, the pool,
+  or half the deposit addresses).
+- **One `gcr_question`** in the decision queue.
+
+Dry run against live Hyperliquid: 26 addresses read, 0 false wakes, 0 graph
+hits in 1,241 counterparties of the target's world, 180 s.
+
+**Rule.** **A tripwire that never fires must still prove it can see.** Give
+it a blind check and a severity token on day one. Otherwise "quiet" and "dead"
+look the same for months.

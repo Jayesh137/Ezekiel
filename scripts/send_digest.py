@@ -59,6 +59,7 @@ def load_readings(data_dir: Path = DATA_DIR) -> dict:
         "fills_newest_ms": newest_fill_ms(),
         "roster": _read(data_dir / "roster" / "latest.json"),
         "casebook": _read(data_dir / "casebook" / "latest.json"),
+        "gcr_wallets": _read(data_dir / "gcr_wallets" / "latest.json"),
         "watchlist": _read(data_dir / "watchlist" / "latest.json"),
         "census": _read(data_dir / "execution_program" / "census.json"),
         "tape_census": _read(data_dir / "tape" / "census.json"),
@@ -94,9 +95,10 @@ def stale_feeds(data_dir: Path = DATA_DIR) -> list[dict]:
 
 def write_decisions(now: datetime, data_dir: Path = DATA_DIR) -> dict:
     """The operator's decision queue, rewritten every run for the dashboard
-    (src/decisions.py). Cheap: two files, no network."""
+    (src/decisions.py). Cheap: three files, no network."""
     from src import decisions
-    queue = decisions.pending(load_config(), _read(data_dir / "casebook" / "latest.json"), now)
+    queue = decisions.pending(load_config(), _read(data_dir / "casebook" / "latest.json"), now,
+                              gcr=_read(data_dir / "gcr_wallets" / "latest.json"))
     save_latest(str(data_dir / "decisions"), queue)
     return queue
 

@@ -99,15 +99,46 @@ def from_watch(config: dict, now: datetime, *, stale_days: int = STALE_QUESTION_
     return out
 
 
+def from_gcr(report: dict | None, config: dict) -> list[dict]:
+    """GCR's own Hyperliquid accounts, as ONE question (src/gcr_wallets.py).
+
+    They were found through GCR's exchange deposit addresses and nothing
+    measured joins them to the target. Whether to follow them is a judgement
+    about who the target is, so it is the operator's: if the target is GCR,
+    they are his wallets. A ruling on any of them closes the question.
+    """
+    accounts = [a for a in (report or {}).get("hl_accounts") or []
+                if isinstance(a, dict) and _addr(a.get("address"))]
+    if not accounts:
+        return []
+    settled = set(_rulings(config)) | _known(config)
+    if any(_addr(a["address"]) in settled for a in accounts):
+        return []
+    largest = max(accounts, key=lambda a: a.get("peak_usd") or 0)
+    address = _addr(largest["address"])
+    peak = largest.get("peak_usd") or 0
+    return [{"address": address, "kind": "gcr_question", "accounts": len(accounts),
+             "peak_usd": peak,
+             "why": (f"GCR runs {len(accounts)} Hyperliquid account(s) (largest peaked at "
+                     f"${peak / 1e6:,.1f}M); nothing measured joins them to the target")[:160],
+             "ask": ("If you believe the target is GCR, these are his wallets: rule them him. "
+                     "If not, rule not_him and they stay a GCR tripwire "
+                     "(data/labels/gcr_addresses.json, hyperliquid_operation)."),
+             "command": command(address)}]
+
+
 def pending(config: dict, casebook: dict | None, now: datetime | None = None,
-            *, limit: int = MAX_PENDING) -> dict:
-    """The queue, ranked: suspects by p_now, then stale watch questions."""
+            *, limit: int = MAX_PENDING, gcr: dict | None = None) -> dict:
+    """The queue, ranked: suspects by p_now, the GCR question, then stale
+    watch questions."""
     now = now or datetime.now(UTC)
     suspects = sorted(from_casebook(casebook, config), key=lambda d: -d["p_now"])
+    gcr_items = from_gcr(gcr, config)
     questions = from_watch(config, now)
-    items = (suspects + questions)[:limit]
+    items = (suspects + gcr_items + questions)[:limit]
     return {"computed_at": now.isoformat(), "pending": items,
-            "counts": {"suspects": len(suspects), "watch_questions": len(questions)},
+            "counts": {"suspects": len(suspects), "gcr_questions": len(gcr_items),
+                       "watch_questions": len(questions)},
             "ruled": len(_rulings(config))}
 
 
@@ -121,6 +152,9 @@ def render_line(queue: dict, short) -> str | None:
         if item["kind"] == "suspect":
             where = "HL" if item.get("on_hl") else "not on HL"
             parts.append(f"{short(item['address'])} {100 * item['p_now']:.2f}% ({where})")
+        elif item["kind"] == "gcr_question":
+            parts.append(f"GCR's {item.get('accounts')} HL accounts, from {short(item['address'])} "
+                         f"(is the target GCR?)")
         else:
             parts.append(f"{short(item['address'])} watched {item.get('age_days') or '?'}d")
     more = len(items) - min(3, len(items))

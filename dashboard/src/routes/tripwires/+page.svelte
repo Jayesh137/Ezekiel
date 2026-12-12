@@ -193,6 +193,7 @@
 					<li>
 						<div><Addr address={d.address} />
 							{#if d.kind === 'suspect'}<span class="badge badge-grey">{(100 * d.p_now).toFixed(2)}% · {d.on_hl ? 'on HL' : 'not on HL'}</span>
+							{:else if d.kind === 'gcr_question'}<span class="badge badge-grey">GCR · {d.accounts} HL accounts</span>
 							{:else}<span class="badge badge-grey">watched {d.age_days ?? '?'} d</span>{/if}
 						</div>
 						<div class="why">{d.why}</div>

@@ -305,7 +305,8 @@ def health_section(readings: dict, now: datetime) -> dict:
 def decisions_section(readings: dict, config: dict | None, now: datetime) -> dict:
     """What waits on the operator (src/decisions.py)."""
     from src import decisions
-    return decisions.pending(config or {}, readings.get("casebook"), now)
+    return decisions.pending(config or {}, readings.get("casebook"), now,
+                             gcr=readings.get("gcr_wallets"))
 
 
 def hedge_section(readings: dict) -> dict | None:

@@ -229,6 +229,11 @@ standing state and the rule each incident taught.
   co-firing detector is a tripwire for a habit he has not shown, not the net
   that finds him; the custody-gap vectors (execution program, dormancy,
   provenance) keep that job.
+- **GCR's own Hyperliquid accounts are found, and stay separate from the
+  target (2026-12-12).** Five trading accounts reached through his exchange
+  deposit addresses, last active 2026-08..11, joined to the target by nothing
+  measured. They are a GCR tripwire, not his wallets, until the operator rules
+  (`gcr_question` in the decision queue; the GCR section below has the evidence).
 - **Decisions waiting on the operator are listed, not buried.** Read
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held
@@ -779,16 +784,39 @@ the confirmed wallet, and a Blur NFT trader — is the **same exchange account**
 `0x398d2824...`. It is linked to a *lead*, not to the confirmed wallet, so do not
 call it GCR's.
 
-**None of it connects to the target.** No GCR-side address has ever touched
-Hyperliquid (all four HL endpoints answered, all empty — a real "no"), and none
-is a counterparty of the target. The only shared counterparties are two Binance
-hot wallets with 15.8M and 30.5M transactions, which identify nobody and are
-listed in `not_gcr` so they can never be matched on. **This is not evidence
-against the hypothesis**: the confirmed wallet went quiet in 2022 and the
-treasury in Dec 2024, while the target's history starts 2026-02-05, so there is
-nothing to connect yet.
+**GCR trades on Hyperliquid in his own accounts, and none of it connects to
+the target (2026-12-12).** The 2021-2022 cluster never touched Hyperliquid, but
+GCR's exchange deposit addresses lead to accounts that did. `0x398d2824...`
+took $1.0M from the confirmed wallet and registered **ezekielx.eth** itself
+(2022-03-26). It and `0xc70a4ddd...` consolidated 363 ETH into Kraken deposit
+`0x7502aafc...` (2025-01-19). Seven more wallets paid that address through
+2025-11. Three are HL accounts: `0xffbd3e51...` (peak $51.4M, $5.86B volume),
+`0x54d796f9...` and `0x317fc9cc...`; two sent 1,111/2,222 test amounts first.
+Through a second Binance deposit address (`0x7cb9857c...`, also paid by
+`0x3216c586...`, Etherscan's "GCR: Address 1") come `0x51396d7f...` (since
+2023) and `0x37cbd9eb...`, which approved a frontend agent two minutes before
+`0xffbd3e51...` did on 2026-08-17. `0x0c170aa3...` is GCR's exchange deposit
+address on HyperCore; its hub `0x156fdf14...` (5,518 payees, fee-deducted
+withdrawals) is the exchange, not him.
 
-**Nor is he on Hyperliquid, checked properly.** Ten addresses (the nine cluster
+**And it stays separate from the target, measured** (`data/labels/gcr_addresses.json`,
+`hyperliquid_operation`):
+- **Transfers:** none between 23 GCR-side wallets and 13 of the target's world
+  over their whole Ethereum and Arbitrum token history. Native ETH was not read
+  this way.
+- **Shared counterparties:** 285. All are contracts, busy EOAs, or 11 quiet spam
+  senders.
+- **Deposit addresses:** disjoint.
+- **Agents:** none of GCR's 40 agents appears in `data/agents`/`data/actions`.
+- **Referrals:** wallet-app codes, or none.
+- **Habit:** GCR sends repdigit tests (111, 1,111, 2,222). The target's world
+  never did once in 4,439 sends; it tests with 1,000/5,000/10,000.
+
+That lowers, without settling, the odds that the target is GCR. **The odds stay
+the operator's.** The decision queue carries one `gcr_question`. GCR's accounts
+never enter the roster or the casebook without a ruling.
+
+**The 2021-2022 cluster is not on Hyperliquid, checked properly.** Ten addresses (the nine cluster
 members plus the NFT buyer) against twelve endpoints each — perp state, spot,
 vault equities, subaccounts, agents, open and historical orders, fills, funding,
 ledger, fee volume, referral. **120 calls, 0 unreadable, 0 with real use.**
@@ -822,15 +850,26 @@ all of this was done — those chains are unreadable *through Etherscan's free
 tier*, not unreadable.
 
 So it is wired as a **tripwire**, not a finding: `src/gcr_wallets.py` +
-`scripts/check_gcr_wallets.py`, in the daily workflow, and it **does** alert. It
-watches three things: the target's graph, Hyperliquid itself, and **the Arbitrum
-bridge** — that last one because a deposit credits whatever ACCOUNT it names, so
-a GCR wallet could fund a brand-new HL account while every HL endpoint for that
-wallet still answered "nothing here". If any of the three fires, that is flow
-rather than resemblance — the strongest evidence this
-project can produce, in either direction. Watch out for two traps the tests pin:
-matching on shared exchange infrastructure, and reading inbound airdrop spam as
-activity (`0x398d2824...` looks live and is not).
+`scripts/check_gcr_wallets.py`, daily in analyze.yml (feed `GCR tripwire`). It
+watches four things:
+- **The target's world (CRITICAL):** a GCR address or a quiet sharer among the
+  counterparties of the config cluster.
+- **Hyperliquid, read strictly:** a known GCR account acting after its
+  baseline (a fill, its own ledger row, or a signed L1 action from the
+  explorer; GCR's frontend logins show only there), or any other watched
+  address appearing.
+- **Bridge2 deposits:** read from the provenance pool, because a deposit
+  credits whatever ACCOUNT it names.
+- **Sharers:** new quiet senders to GCR's deposit addresses that hold an HL
+  account. Etherscan reads tokens and native ETH; the first reading is a
+  baseline.
+
+The last three page HIGH, each once. **Two of its halves were dead
+until 2026-12-12.** The Blockscout bridge read answered 403 from 2026-10-06.
+The alert subject carried no severity token, so a hit would never have
+routed. Watch out for two traps the tests pin: matching on shared exchange
+infrastructure, and reading inbound airdrop spam as activity (`0x398d2824...`
+looks live and is not).
 
 Live: net-short bias CONSISTENT (54/56), liquidation distance UNTESTABLE (closest
 22%, the isolated `xyz:XYZ100` index long), broad short basket CONSISTENT (54

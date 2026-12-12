@@ -1431,6 +1431,60 @@ def alert_deposit_address_shared(row: dict, hl_state: dict | None = None) -> boo
     return _send_with_cooldown(key, 168, subject, body)
 
 
+GCR_ALERTS = {
+    # kind -> (severity, title, what it means)
+    "graph": ("CRITICAL", "A GCR Address Is in the Target's Transfer Graph",
+              "An address GCR's own words led to moved money with the target's\n"
+              "world. That is flow, not style: the strongest evidence this project\n"
+              "can produce about who the target is. Verify the edge by hand."),
+    "hyperliquid": ("HIGH", "GCR Acted on Hyperliquid",
+                    "A known GCR account acted after its recorded baseline, or a watched\n"
+                    "GCR address appeared on Hyperliquid. That is GCR, not yet the target:\n"
+                    "check what it traded and whom it paid against the target's world."),
+    "bridge": ("HIGH", "A GCR Address Deposited Through the Hyperliquid Bridge",
+               "A deposit credits whatever account it names, so this can open an\n"
+               "account no endpoint for the address itself would show."),
+    "new_hl_accounts": ("HIGH", "A New Wallet Behind GCR's Exchange Account Trades on Hyperliquid",
+                        "A quiet wallet paid one of GCR's exchange deposit addresses and holds a\n"
+                        "Hyperliquid account. A deposit address belongs to one exchange account,\n"
+                        "so this is GCR's — three of his accounts were found this way by hand."),
+}
+
+
+def alert_gcr(kind: str, hit: dict) -> bool:
+    """One GCR tripwire hit (src/gcr_wallets.py), routed by what it is about.
+
+    CRITICAL only for a GCR address in the target's transfer graph: flow between
+    GCR and HIM. Everything else is GCR moving on Hyperliquid, which is about
+    GCR and not yet the target (HIGH). Until 2026-12-12 this alert's subject
+    carried no severity token, so it would have reached no channel and been
+    recorded as a delivery failure. An unknown kind still routes HIGH.
+    """
+    level, title, meaning = GCR_ALERTS.get(
+        kind, ("HIGH", "GCR Tripwire", "A GCR tripwire fired with a kind this alert does not know."))
+    address = (hit.get("address") or "").lower()
+    lines = [address_line(address, "GCR address"), f"Tier: {hit.get('tier') or 'n/a'}"]
+    if hit.get("deposit"):
+        lines.append(address_line(hit["deposit"], "GCR deposit address"))
+    if hit.get("usd") is not None:
+        lines.append(f"Paid to it: ${float(hit['usd']):,.2f}")
+    if hit.get("hl_role"):
+        lines.append(f"Hyperliquid role: {hit['hl_role']}")
+    if hit.get("amount") is not None:
+        lines.append(f"Amount: ${float(hit['amount']):,.2f}")
+    if hit.get("hash"):
+        lines.append(f"Transaction: {hit['hash']}")
+    if hit.get("last_activity_ms"):
+        when = datetime.fromtimestamp(int(hit["last_activity_ms"]) / 1000, tz=UTC)
+        lines.append(f"Acted: {when.strftime('%Y-%m-%d %H:%M UTC')}")
+    if hit.get("why"):
+        lines.append(f"Why: {hit['why']}")
+    body = "\n".join(lines) + "\n\n" + meaning + "\n"
+    subject = f"[EZEKIEL] {level}: {title}"
+    key = f"gcr_{kind}_{address}_{hit.get('hash') or hit.get('last_activity_ms') or ''}"
+    return _send_with_cooldown(key, 168, subject, body)
+
+
 def alert_trace_reached(row: dict) -> bool:
     """His money reached a Hyperliquid account through quiet wallets only.
 

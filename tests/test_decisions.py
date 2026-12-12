@@ -34,7 +34,7 @@ def test_pending_ranks_suspects_by_p_now_then_stale_questions_and_skips_ruled_an
     assert [d["address"] for d in queue["pending"]] == [S2, S1, Q]
     assert queue["pending"][1]["ask"].startswith("Not a Hyperliquid account")
     assert queue["pending"][2]["kind"] == "watch_question" and queue["pending"][2]["age_days"] == 43
-    assert queue["counts"] == {"suspects": 2, "watch_questions": 1} and queue["ruled"] == 0
+    assert queue["counts"] == {"suspects": 2, "gcr_questions": 0, "watch_questions": 1} and queue["ruled"] == 0
     ruled = _config(casebook_rulings={S1.upper(): {"verdict": "not_him"}})
     queue = decisions.pending(ruled, _casebook(), NOW)
     assert [d["address"] for d in queue["pending"]] == [S2, Q] and queue["ruled"] == 1
@@ -90,3 +90,42 @@ def test_cmd_rule_rewrites_the_config_file(monkeypatch, tmp_path):
     saved = json.loads(path.read_text())
     assert saved["casebook_rulings"][S1]["verdict"] == "not_him"
     assert cli.main(["rule", "nonsense", "him"]) == 2
+
+
+G1, G2 = "0x" + "c" * 40, "0x" + "d" * 40
+
+
+def _gcr():
+    return {"hl_accounts": [{"address": G1, "peak_usd": 51_372_192, "last_activity": "2026-08-17T15:51:22+00:00"},
+                            {"address": G2, "peak_usd": 4_369_799, "last_activity": "2026-09-19T13:49:20+00:00"}]}
+
+
+def test_gcrs_own_accounts_are_one_question_for_the_operator():
+    """GCR's Hyperliquid accounts were found and nothing joins them to the
+    target. Whether to follow them is the operator's call — if the target is
+    GCR, they are his wallets — and the system must never make it."""
+    queue = decisions.pending(_config(), {"cases": []}, NOW, gcr=_gcr())
+    gcr = [d for d in queue["pending"] if d["kind"] == "gcr_question"]
+    assert len(gcr) == 1, "one question, not one per account"
+    item = gcr[0]
+    assert item["address"] == G1 and item["accounts"] == 2
+    assert item["command"] == decisions.command(G1)
+    assert queue["counts"]["gcr_questions"] == 1
+    line = decisions.render_line(queue, lambda a: a[:6])
+    assert "GCR" in line
+
+
+def test_a_ruling_on_any_gcr_account_closes_the_question():
+    for config in (_config(casebook_rulings={G2: {"verdict": "not_him"}}),
+                   _config(known_self_wallets=[K, G1])):
+        queue = decisions.pending(config, {"cases": []}, NOW, gcr=_gcr())
+        assert not [d for d in queue["pending"] if d["kind"] == "gcr_question"]
+    assert not [d for d in decisions.pending(_config(), {"cases": []}, NOW, gcr={})["pending"]
+                if d["kind"] == "gcr_question"]
+
+
+def test_the_digest_reads_the_gcr_report():
+    readings = {"casebook": {"cases": []}, "gcr_wallets": _gcr(), "dormancy": {}, "account_value": {},
+                "roster": {}, "watchlist": {}, "alerts": {}, "index": {}}
+    built = digest.build(readings, _config(watch_wallets=[]), NOW)
+    assert [d["kind"] for d in built["decisions"]["pending"]] == ["gcr_question"]
