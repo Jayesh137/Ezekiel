@@ -95,8 +95,9 @@ jobs:
     # checkout, pip and the push are uncapped (tests pin the sum). 55 since
     # the relay tripwire (4) and the Solana watch (3) joined the job on the
     # same day: caps 47, plus five uncapped minutes. 58 since the Base tip (3)
-    # joined on 2026-12-11: caps 50.
-    timeout-minutes: 58
+    # joined on 2026-12-11: caps 50. 65 since the watchlist step's cap went
+    # 15 -> 25 on 2026-12-12 (GCR's accounts ruled his: fourteen wallets).
+    timeout-minutes: 65
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -140,8 +141,11 @@ jobs:
         # wallet plus a 90s target read by 2026-10-27, when three wallets and
         # eight whole-substrate reads overran 8 minutes on most runs. The
         # reads are now made side by side and the substrate walked once, but
-        # the cap is set from the measurement, not the hope.
-        timeout-minutes: 15
+        # the cap is set from the measurement, not the hope. 345-404s for six
+        # wallets on 2026-12-12 (~25s of Hyperliquid reads and ~21s of L1
+        # sweep a wallet, ~90s of substrate); the GCR ruling that day took
+        # the set to fourteen, ~11-13 minutes, so the cap is 25.
+        timeout-minutes: 25
         run: exec python scripts/check_watchlist.py
       # The tripwire that cannot be reconstructed after the fact: HyperEVM
       # history is unsweepable, so a nonce that moves has to be caught live.

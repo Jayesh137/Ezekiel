@@ -569,3 +569,63 @@ def test_a_sharer_lost_to_an_unreadable_run_does_not_page_again():
                        sharers=[], sharer_reads=reads, sharers_unreadable=["0xccc"], now=NOW)
     back = sharer_report([dict(SHARER)], reads, gap)
     assert back["new_hl_accounts"] == []
+
+
+# --- After the operator's ruling (2026-12-12: the target is GCR) -------------
+
+RULED_CONFIG = {"target_wallet": "0xtarget", "known_self_wallets": ["0xBBB"],
+                "casebook_rulings": {"0xbbb": {"verdict": "him", "at": "2026-12-12T00:00:00+00:00"}}}
+
+
+def test_a_gcr_address_ruled_his_puts_the_tripwire_in_ruled_mode():
+    from src.gcr_wallets import ruled_his
+    assert ruled_his(RULED_CONFIG, DATA) == {"0xbbb"}
+    assert ruled_his({"known_self_wallets": ["0xfff"]}, DATA) == set()
+    # A ruling of anything but him is no ruling that the target is GCR.
+    assert ruled_his({"casebook_rulings": {"0xaaa": {"verdict": "not_him"}}}, DATA) == set()
+
+
+def test_ruled_his_the_graph_is_recorded_and_his_known_accounts_are_the_watchs():
+    """With GCR's wallets in the cluster, every one of their counterparties is
+    in the target's graph: the question that hit answered is settled. A known
+    account of his acting is the close watch's to report (and his book the
+    position notices'); a GCR address NOT yet known appearing on Hyperliquid,
+    a deposit from one, or a new account behind his exchange account is a
+    new wallet of his."""
+    states = quiet_states()
+    states["0xbbb"] = {**states["0xbbb"], "fills": 3, "last_activity_ms": 1797000000000}
+    states["0xaaa"] = {**states["0xaaa"], "fills": 1, "last_activity_ms": 1797000000000}
+    report = build_report(graph_addresses=["0xBBB", "0xCCC"], hl_states=states, data=DATA,
+                          previous={"sharers_seen": []}, now=NOW,
+                          bridge_pool=fresh_pool([deposit("0xBBB", "0xown"), deposit("0xAAA", "0xd")]),
+                          ruled={"0xbbb"})
+    assert report["ruled"] == ["0xbbb"]
+    assert report["graph_hits"] and report["due"]["graph"] == []
+    assert [h["address"] for h in report["due"]["hyperliquid"]] == ["0xaaa"]
+    assert [h["hash"] for h in report["due"]["bridge"]] == ["0xd"]
+    assert "ruled" in report["reading"]
+
+
+def test_ruled_his_every_gcr_page_is_about_him(monkeypatch):
+    import src.alerts as alerts
+    sent = []
+    monkeypatch.setattr(alerts, "_send_with_cooldown",
+                        lambda key, hours, subject, body: sent.append(subject) or True)
+    for kind in ("hyperliquid", "bridge", "new_hl_accounts"):
+        assert alerts.alert_gcr(kind, {"address": "0xnew"}, ruled=True)
+    assert [alerts._severity_of(s) for s in sent] == ["CRITICAL"] * 3
+    assert all("His" in s or "his" in s for s in sent)
+
+
+def test_gcr_perimeter_rows_exist_only_once_ruled_his():
+    from src.gcr_wallets import perimeter_rows
+    data = {"addresses": {
+        "0xAAA": {"tier": "confirmed"}, "0xBBB": {"tier": "linked"},
+        "0xCCC": {"tier": "exchange_deposit"},
+        "0xC0C": {"tier": "exchange_deposit", "venue": "hyperliquid"},
+        "0xDDD": {"tier": "lead"}}}
+    assert perimeter_rows({"known_self_wallets": []}, data) == {}
+    rows = perimeter_rows(RULED_CONFIG, data)
+    assert {a: r["role"] for a, r in rows.items()} == {
+        "0xaaa": "identity", "0xbbb": "identity", "0xccc": "deposit", "0xc0c": "deposit"}
+    assert rows["0xc0c"]["hl_native"] and not rows["0xccc"].get("hl_native")

@@ -104,8 +104,10 @@ def family_index(families) -> dict[str, list[str]]:
 
 def build(*, config: dict, sentinels: dict, trace_report: dict, trace_registry: dict,
           solana: dict, associates_found: dict, families: dict, services,
-          previous: dict | None, now_iso: str) -> dict:
-    """The perimeter document. Pure."""
+          previous: dict | None, now_iso: str, gcr: dict | None = None) -> dict:
+    """The perimeter document. Pure. `gcr` is `gcr_wallets.perimeter_rows`:
+    GCR's wallets and deposit addresses, present only once the target was
+    ruled GCR."""
     services = {low(s) for s in services or ()}
     core = {low(config.get("target_wallet"))} | {low(w) for w in
                                                  config.get("known_self_wallets") or []}
@@ -136,6 +138,9 @@ def build(*, config: dict, sentinels: dict, trace_report: dict, trace_registry: 
         add(row.get("address"), "deposit", f"{row.get('kind')} the cluster paid "
             f"(hub {row.get('hub') or 'unknown'})", "trace_engine",
             hl_native=row.get("kind") == "hl_deposit")
+    for addr, row in sorted((gcr or {}).items()):
+        extra = {"hl_native": True} if row.get("hl_native") else {}
+        add(addr, row["role"], row["why"], "gcr_labels", **extra)
     for addr, info in sorted((solana or {}).items()):
         if (info or {}).get("role") == "cluster":
             add(addr, "identity", "Solana address his CCTP burns minted to",

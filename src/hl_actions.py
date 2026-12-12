@@ -240,6 +240,27 @@ def foreign_destinations(actions: list[dict], cluster: set,
     return out
 
 
+def news(actions: list[dict], stored_keys: set, joined_s: int | None = None,
+         first: bool = False) -> list[dict]:
+    """The actions in an explorer window that are news. Pure.
+
+    Only what the store has not seen. A wallet the collector has never read
+    (`first`) has a window that is its past, a baseline. An empty store is not
+    that: P160F is read every run and has never acted on Hyperliquid, so its
+    first action is news. And an action dated before the wallet joined his set
+    (`joined_s`, the `him` ruling's time) is its past too: GCR's accounts joined
+    on a ruling with withdrawals to their exchange deposit addresses in their
+    windows, each of which would otherwise have paged as a foreign destination,
+    and the replica tip may store one of their new actions before the
+    collector's first read, so nothing about the store can say which is past."""
+    if first:
+        return []
+    fresh = [a for a in actions or [] if a.get("hash") and a["hash"] not in stored_keys]
+    if joined_s:
+        fresh = [a for a in fresh if int(a.get("time") or 0) >= int(joined_s) * 1000]
+    return fresh
+
+
 def record(address: str, actions: list[dict], stem: str | None = None) -> int:
     """Append the account's non-trading actions, keyed by hash. Returns added."""
     rows = [{**a, "_key": f"{a.get('hash')}"} for a in actions if a.get("hash")]

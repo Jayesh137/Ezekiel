@@ -20,9 +20,9 @@ INDEX = perimeter.Index(perimeter.build(
     families={}, services=set(), previous=None, now_iso="2026-10-06T00:00:00+00:00"))
 
 
-def ev(direction, account, counterparty, usd=50_000.0, source="bridge2", **kw):
+def ev(direction, account, counterparty, usd=50_000.0, source="bridge2", ts=1, **kw):
     return at.event(source=source, direction=direction, hl_account=account,
-                    counterparty=counterparty, chain="arbitrum", amount_usd=usd, ts=1, ref="0xr",
+                    counterparty=counterparty, chain="arbitrum", amount_usd=usd, ts=ts, ref="0xr",
                     **kw)
 
 
@@ -168,3 +168,18 @@ def test_a_sink_or_associate_moving_money_with_him_on_hl_is_that_member_active()
     assert (sink["kind"], sink["severity"], sink["vote"]) == (at.KIND_MEMBER_ACTIVE, "HIGH", None)
     assoc = at.classify(ev("in", ASSOC, T, source="hl_send"), INDEX)
     assert (assoc["kind"], assoc["severity"], assoc["vote"]) == (at.KIND_MEMBER_ACTIVE, None, None)
+
+
+def test_history_from_before_his_account_joined_his_set_is_a_baseline():
+    # GCR's accounts joined on a ruling (2026-12-12) with years of withdrawals
+    # to their exchange deposit addresses behind them. Each one read as a fresh
+    # nonce would page "his account paid outside" CRITICAL: the past of a wallet
+    # newly known to be his is its baseline, recorded and never paged.
+    joined = {TR: 1_000}
+    before = at.mark_baseline([ev("out", TR, OTHER, ts=999)], joined)
+    f = at.classify(before[0], INDEX)
+    assert f["kind"] == at.KIND_HIS_ACCOUNT_PAID_OUTSIDE and f["severity"] is None
+    after = at.mark_baseline([ev("out", TR, OTHER, ts=1_000)], joined)
+    assert at.classify(after[0], INDEX)["severity"] == "CRITICAL"
+    unruled = at.mark_baseline([ev("out", T, OTHER, ts=5)], joined)
+    assert at.classify(unruled[0], INDEX)["severity"] == "CRITICAL"

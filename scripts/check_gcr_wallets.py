@@ -40,6 +40,7 @@ from src.gcr_wallets import (
     deposit_sharers,
     load_addresses,
     own_activity_ms,
+    ruled_his,
     save,
     watched,
 )
@@ -418,9 +419,11 @@ def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
         data, previous, deadline=time.monotonic() + SHARER_SECONDS))
     sharers, reads, unreadable = reader()
 
+    ruled = ruled_his(config, data)
     report = build_report(graph_addresses=graph, hl_states=states, bridge_pool=pool,
                           data=data, previous=previous, sharers=sharers,
-                          sharer_reads=reads, sharers_unreadable=unreadable, now=now)
+                          sharer_reads=reads, sharers_unreadable=unreadable, now=now,
+                          ruled=ruled)
     report["sharer_reads"] = reads
     report["deposit_reads"] = {"total": len(deposit_addresses(data))
                                + len(deposit_addresses(data, venue="hyperliquid")),
@@ -439,7 +442,10 @@ def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
     print(f"[gcr] {report['reading']}")
 
     if alert is None:
-        from src.alerts import alert_gcr as alert
+        from functools import partial
+
+        from src.alerts import alert_gcr
+        alert = partial(alert_gcr, ruled=bool(ruled))
     for kind, hits in report["due"].items():
         for hit in hits:
             alert(kind, hit)

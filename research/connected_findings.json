@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-09",
+  "updated": "2026-12-12",
   "_comment": [
     "Curated, sourced findings for the Connected wallets page (scripts/build_connected.py merges these with",
     "config, the perimeter, the casebook, the roster, the sentinels, the Solana watch and the relay tripwire).",
@@ -11,7 +11,7 @@
     {
       "id": "his_hl",
       "title": "His Hyperliquid accounts",
-      "blurb": "Copy-tradeable: the accounts config says are his, with their live books."
+      "blurb": "Copy-tradeable: the accounts config says are his, with their live books. Since 2026-12-12 that includes GCR's own accounts (the operator ruled the target GCR)."
     },
     {
       "id": "his_wallets",
@@ -45,8 +45,8 @@
     },
     {
       "id": "history",
-      "title": "Historical (GCR hypothesis, 2021-2025)",
-      "blurb": "Confirmed on public claims; does not connect to the target."
+      "title": "His earlier wallets (GCR, 2021-2025)",
+      "blurb": "GCR's wallets found from his public claims. The operator ruled the target GCR on 2026-12-12, so they are his; none ever touched the target's wallets."
     },
     {
       "id": "ruled_out",
@@ -129,6 +129,177 @@
         {
           "label": "Arkham",
           "url": "https://arkm.com/explorer/address/0xf078969e55cabf9ae3f26afeb5ec627b4430f19e"
+        }
+      ]
+    },
+    {
+      "address": "0xffbd3e51ae0e2c4407434e157965c064f2a11628",
+      "label": "GCR account 0xffbd (largest)",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's largest Hyperliquid account: peak $51.4M, $5.86B traded (2025-07..2026-03); logged in 2026-08-17.",
+      "evidence": [
+        "Paid Kraken deposit 0x7502aafc... a 1,111 USDT test, then 5,827,017.40 on 2025-11-23.",
+        "Hyperliquid 2025-07-23 to 2026-03-23: peak $51.37M, volume $5.86B, PnL -$995K; withdrawals 9,999,998 / 9,799,999 / 8,999,999 / 6,999,999.",
+        "Approved a frontend agent at 2026-08-17 15:51:22, two minutes after 0x37cbd9eb... did (15:49:25): one operator logging in to both.",
+        "Referred by code RABBYWALLET (a wallet app's code, shared by many).",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0xffbd3e51ae0e2c4407434e157965c064f2a11628"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0xffbd3e51ae0e2c4407434e157965c064f2a11628"
+        }
+      ]
+    },
+    {
+      "address": "0x54d796f92c566372ca09d8d22868d675935b4b98",
+      "label": "GCR account 0x54d7",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's Hyperliquid account: peak $29.5M (2025-08..09); the newest GCR actions (agents 2026-09-09 and 11-15).",
+      "evidence": [
+        "Paid Kraken deposit 0x7502aafc... a 1,111 USDT test, then 10,610,440.37 on 2025-09-12.",
+        "Hyperliquid 2025-08-23 to 2025-09-18 (XPL, WLFI): peak $29.5M, PnL +$1.42M.",
+        "Signed agent approvals on 2026-09-09 and 2026-11-15 and two failed UBTC sendAsset attempts on 2026-11-15: the newest action of any GCR account.",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x54d796f92c566372ca09d8d22868d675935b4b98"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x54d796f92c566372ca09d8d22868d675935b4b98"
+        }
+      ]
+    },
+    {
+      "address": "0x37cbd9eb9c9ef1ec23fdc27686e44cf557e8a4f8",
+      "label": "GCR account 0x37cb",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's Hyperliquid account since HYPE's launch day: peak $12.7M, +$4.72M; logged in 2026-08-17 beside 0xffbd.",
+      "evidence": [
+        "Paid Binance deposit 0x7cb9857c... $699,999 twice on Arbitrum; 0x3216c586... ('GCR: Address 1') pays the same deposit address.",
+        "Hyperliquid from 2024-11-29: peak $12.68M, PnL +$4.72M. Withdrew $2.28M + $1.62M on 2025-01-19, the day of GCR's Kraken consolidation, and $700K on 2025-06-06, the day 0x51396d7f... withdrew.",
+        "Sent 154,814 HYPE + 4,138,236 PURR on 2025-04-12 to 0x0c170aa3..., its exchange deposit address on HyperCore, with 90 HYPE / 111 PURR / 222 HFUN tests first.",
+        "2026-08-10: sendToEvmWithData $251,530.60 to itself on Arbitrum; agent approvals 2026-08-10 and 2026-08-17 15:49:25 (0xffbd3e51... followed two minutes later).",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x37cbd9eb9c9ef1ec23fdc27686e44cf557e8a4f8"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x37cbd9eb9c9ef1ec23fdc27686e44cf557e8a4f8"
+        }
+      ]
+    },
+    {
+      "address": "0x317fc9cc1c09024f56fcad506affb2a176cab186",
+      "label": "GCR account 0x317f",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's Hyperliquid account: peak $4.4M (2025-09..11); withdrew $4.5M and paid GCR's Kraken deposit within the hour.",
+      "evidence": [
+        "Withdrew 4,497,064.67 from Hyperliquid at 2025-11-23 02:04, then paid Kraken deposit 0x7502aafc... a 2,222 USDC test and 4,494,802.68 at 02:56-02:58.",
+        "Hyperliquid 2025-09-14 to 2025-11-23 (MON, ETH): peak $4.37M, PnL +$1.50M; liquidated 2025-10-10.",
+        "Approved a frontend agent on 2026-09-19.",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x317fc9cc1c09024f56fcad506affb2a176cab186"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x317fc9cc1c09024f56fcad506affb2a176cab186"
+        }
+      ]
+    },
+    {
+      "address": "0x51396d7fae25d68bda9f0d004c44dcd696ee5d19",
+      "label": "GCR account 0x5139 (since 2023)",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's oldest Hyperliquid account (2023-08): peak $963K; paid by Etherscan's 'GCR: Address 1'.",
+      "evidence": [
+        "Paid Binance deposit 0x7cb9857c... $1.757M; received $171,439.67 from 0x3216c586... ('GCR: Address 1') on Arbitrum on 2023-12-22.",
+        "Hyperliquid from 2023-08-21 (liquidated on HPOS in 2023-09; 74,552 HYPE at genesis): peak $963K.",
+        "Withdrew $629,453.83 to itself on 2025-06-06, sent on to 0x3f0b80130c2e9398c90de4971997b5b3fbe2ff6b (nonce 2) and into exchange hot wallet 0x0d0707963952f2fba59dd06f2b425ace40b492fe the next day.",
+        "Approved a frontend agent on 2026-08-30.",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x51396d7fae25d68bda9f0d004c44dcd696ee5d19"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x51396d7fae25d68bda9f0d004c44dcd696ee5d19"
+        }
+      ]
+    },
+    {
+      "address": "0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3",
+      "label": "'GCR: Address 1'",
+      "chains": [
+        "hyperliquid",
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "Etherscan's 'GCR: Address 1': pays both GCR deposit addresses; a small Hyperliquid account ($133 peak).",
+      "evidence": [
+        "Etherscan labels it 'GCR: Address 1'.",
+        "Paid Kraken deposit 0x7502aafc... 3,030,302.54 of token 0x643c4e15... on 2025-03-31, Binance deposit 0x7cb9857c... $301,110, and 0x51396d7f... $171,439.67.",
+        "Hyperliquid: seven fills in 2024-02, agent approvals 2024-12-18 and 2025-05-02; peak $133.",
+        "Ruled his 2026-12-12: the operator ruled the target GCR. No on-chain link between this account and the target was measured (transfers, ledgers, deposit addresses, agents all disjoint)."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3"
+        },
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3"
         }
       ]
     },
@@ -485,16 +656,18 @@
     },
     {
       "address": "0x2bb7d1c7f4127ed31b18efbe6339592a469d5f90",
-      "label": "0x2bb7 (P160F DeFi counterparty)",
+      "label": "0x2bb7 (P160F's circle)",
       "chains": [
         "ethereum"
       ],
-      "group": "linked",
-      "status": "linked",
-      "headline": "Two-way DeFi counterparty of P160F: $3.25M to P160F, $16.27M from it (2024-06..2025-04).",
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Ruled his 2026-12-12: two-way with P160F and 0x41ba52ee, and paid his private deposit address $41.5M.",
       "evidence": [
-        "Moves ETH, stETH, ezETH, rsETH, EIGEN and USDC with P160F.",
-        "No Hyperliquid account; no Circle burn toward Hyperliquid."
+        "Two-way with P160F: $15M USDC and 508 ETH in; 1,300 ETH, stETH, ezETH, rsETH and EIGEN out (2024-05..2026-04).",
+        "Two-way with 0x41ba52ee: $2.5M USDC in (2025-02-25), 910,693 USDP out (2023-06-19).",
+        "Paid his private deposit address 0xd6dea930... $41.5M (2023-02..2025-02).",
+        "Two independent vectors (transfer and a shared deposit address). No Hyperliquid account."
       ],
       "sources": [
         {
@@ -505,15 +678,17 @@
     },
     {
       "address": "0xa05800f6367accd608dce3e74a804eeb9ea30c46",
-      "label": "0xa058",
+      "label": "0xa058 (P160F's circle)",
       "chains": [
         "ethereum"
       ],
-      "group": "linked",
-      "status": "linked",
-      "headline": "4 deposits ($2.1M) into P160F's Binance account 0x373d7f33.",
+      "group": "his_wallets",
+      "status": "his",
+      "headline": "Ruled his 2026-12-12: paid P160F and 0x793a, and paid the Binance deposit address they share.",
       "evidence": [
-        "A casebook case. No Hyperliquid account; no Circle burn toward Hyperliquid."
+        "Paid P160F 1,500 ETH (2024-07..08) and 0x793a3e8a... $2M USDC (2024-11-20).",
+        "Paid the shared Binance deposit 0x373d7f33... $2.09M USDC and 1,290 ETH (2024-08..11).",
+        "Two independent vectors (transfer and a shared deposit address). No Hyperliquid account."
       ],
       "sources": [
         {
@@ -609,8 +784,8 @@
         "ethereum"
       ],
       "group": "history",
-      "status": "historical",
-      "headline": "Confirmed on four public claims (the 2021 Sad Doge NFT sale); does NOT connect to the target.",
+      "status": "his",
+      "headline": "Confirmed on four public claims (the 2021 Sad Doge NFT sale).",
       "evidence": [
         "Funded 2021-06-11 with 676.8 ETH from Binance; sold Zora token 3372 for exactly 2,000,000 USDC on 2021-08-27.",
         "No Hyperliquid account; no counterparty of the target. A tripwire (scripts/check_gcr_wallets.py)."
@@ -624,7 +799,7 @@
         "ethereum"
       ],
       "group": "history",
-      "status": "historical",
+      "status": "his",
       "headline": "$66.6M moved through it in two weeks of 2021, on to Binance and MEXC.",
       "evidence": [
         "A conduit, not a treasury; last deliberate act Feb 2023."
@@ -633,17 +808,64 @@
     },
     {
       "address": "0x7502aafc50fb35d44f885500c50852c5bb36051d",
-      "label": "GCR-hypothesis deposit address (2025)",
+      "label": "GCR's Kraken deposit address",
       "chains": [
         "ethereum"
       ],
-      "group": "history",
-      "status": "historical",
-      "headline": "363.2 ETH from two cluster wallets on 2025-01-19, forwarded to an exchange.",
+      "group": "deposit",
+      "status": "his",
+      "headline": "GCR's Kraken account: paid by 0xffbd, 0x54d7, 0x317f, 'GCR: Address 1' and ezekielx.eth's wallet.",
       "evidence": [
-        "Shared by 0x398d2824... and 0xc70a4ddd... within eighty minutes."
+        "Shared by 0x398d2824... (ezekielx.eth's registrant) and 0xc70a4ddd... within eighty minutes on 2025-01-19 (363.2 ETH).",
+        "Paid by three of GCR's Hyperliquid accounts, each after a 1,111 or 2,222 test.",
+        "A new quiet sender with a Hyperliquid account pages CRITICAL (scripts/check_gcr_wallets.py)."
       ],
-      "sources": []
+      "sources": [
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x7502aafc50fb35d44f885500c50852c5bb36051d"
+        }
+      ]
+    },
+    {
+      "address": "0x7cb9857c6be1c1d9634403fa1e4f50ffc6affa9c",
+      "label": "GCR's Binance deposit address",
+      "chains": [
+        "ethereum",
+        "arbitrum"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "GCR's second exchange account: paid by 'GCR: Address 1', 0x5139 and 0x37cb.",
+      "evidence": [
+        "Paid by 0x3216c586... ('GCR: Address 1', $301,110), 0x51396d7f... ($1.757M), 0x37cbd9eb... ($699,999 twice) and 0x5fbc6e1a... ($5.29M).",
+        "A new quiet sender with a Hyperliquid account pages CRITICAL (scripts/check_gcr_wallets.py)."
+      ],
+      "sources": [
+        {
+          "label": "Etherscan",
+          "url": "https://etherscan.io/address/0x7cb9857c6be1c1d9634403fa1e4f50ffc6affa9c"
+        }
+      ]
+    },
+    {
+      "address": "0x0c170aa3c10b33cd419fc0c5ad0dbb2a00250bed",
+      "label": "GCR's HyperCore deposit address",
+      "chains": [
+        "hyperliquid"
+      ],
+      "group": "deposit",
+      "status": "his",
+      "headline": "GCR's exchange deposit address on HyperCore; only 0x37cb has paid it.",
+      "evidence": [
+        "Received 154,814 HYPE, 4,138,236 PURR and test amounts from 0x37cbd9eb... on 2025-04-12 and 2025-09-25, and forwarded each within minutes to 0x156fdf14..., an exchange hub. Only GCR has paid it."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x0c170aa3c10b33cd419fc0c5ad0dbb2a00250bed"
+        }
+      ]
     },
     {
       "address": "0x8def9f50456c6c4e37fa5d3d57f108ed23992dae",

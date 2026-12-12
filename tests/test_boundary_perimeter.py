@@ -135,3 +135,19 @@ def test_a_contract_that_paid_him_is_no_exchange():
     fam = perimeter.exchange_families([rec(bridge, T, 9e6), rec(SVC, T, 5e6)], set(), {T},
                                       is_hot=lambda a: True, is_contract=lambda a: a == bridge)
     assert fam == {"paid_him": [SVC]}
+
+
+def test_gcr_wallets_join_his_world_only_once_ruled_his():
+    # The operator ruled the target GCR (2026-12-12): GCR's own wallets are his
+    # identity, GCR's exchange deposit addresses his deposit addresses, so a new
+    # account funded from or paying them is found by provenance and attribution.
+    W, D, H = "0x" + "4" * 40, "0x" + "5" * 40, "0x" + "6" * 40
+    doc = _build(gcr={W: {"role": "identity", "why": "GCR wallet"},
+                      D: {"role": "deposit", "why": "GCR's Kraken deposit address"},
+                      H: {"role": "deposit", "why": "GCR's HyperCore deposit", "hl_native": True},
+                      TR: {"role": "identity", "why": "also configured"}})
+    m = doc["members"]
+    assert (m[W]["role"], m[D]["role"], m[H]["role"]) == ("identity", "deposit", "deposit")
+    assert m[W]["sources"] == ["gcr_labels"] and m[H]["hl_native"]
+    assert m[TR]["role"] == "core"
+    assert _build()["counts"] == {"core": 3}

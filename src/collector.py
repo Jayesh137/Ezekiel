@@ -407,27 +407,37 @@ def collect_actions() -> None:
         ACTIONS_DIR,
         fetch_actions,
         foreign_destinations,
+        news,
         own_actions,
         record,
         save,
         summarise,
     )
-    from src.utils import load_all_records
+    from src.utils import joined_his_set, load_all_records
 
     config = load_config()
+    joined = joined_his_set(config)
     cluster = {(config.get("target_wallet") or "").lower()}
     cluster |= {(w or "").lower() for w in config.get("known_self_wallets", [])}
     # Destinations that receive from everyone and identify nobody.
     ignore = {(a or "").lower() for a in config.get("excluded_addresses", [])}
     ignore |= {(a or "").lower() for a in config.get("hl_shared_destinations", [])}
 
+    try:
+        with open(ACTIONS_DIR / "latest.json", encoding="utf-8") as f:
+            # Sticky: one failed read must not make the next window a baseline.
+            read_before = {w for w, r in ((json.load(f) or {}).get("wallets") or {}).items()
+                           if (r or {}).get("read_ok") or (r or {}).get("ever_read")}
+    except (OSError, ValueError):
+        read_before = None      # no summary at all: nothing to call a first reading
     reports = {}
     for wallet in sorted(cluster):
         rows, error = fetch_actions(wallet)
         acts = own_actions(rows, wallet) if not error else []
         already = {r.get("_key") for r in load_all_records(str(ACTIONS_DIR / wallet))}
-        fresh = [a for a in acts if a.get("hash") and a["hash"] not in already]
-        foreign = foreign_destinations(fresh, cluster, ignore)
+        first = read_before is not None and wallet not in read_before
+        foreign = foreign_destinations(news(acts, already, joined.get(wallet), first=first),
+                                       cluster, ignore)
         for f in foreign:
             when = None
             try:
@@ -441,6 +451,7 @@ def collect_actions() -> None:
         added = record(wallet, acts)
         reports[wallet] = summarise(wallet, acts, foreign_destinations(acts, cluster, ignore), error)
         reports[wallet]["new_this_run"] = added
+        reports[wallet]["ever_read"] = error is None or wallet in (read_before or set())
         if error:
             print(f"[collector] actions for {wallet[:12]}... UNREADABLE: {error}")
         else:

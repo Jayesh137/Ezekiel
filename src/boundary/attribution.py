@@ -90,9 +90,32 @@ def finding_key(row: dict) -> str:
             f"{row.get('ref') or row.get('event_id')}")
 
 
+def mark_baseline(events, joined: dict) -> list[dict]:
+    """Events of a core account dated before it joined his set (`joined`: account
+    -> unix seconds of the ruling that made it his) are that wallet's past.
+
+    A wallet newly ruled his arrives with its whole history: GCR's accounts
+    (ruled 2026-12-12) had years of withdrawals to their exchange deposit
+    addresses, and each, read as a fresh nonce, would have paged "his account
+    paid outside" CRITICAL. An absent record is a baseline for a fact about the
+    past, so these are recorded and never paged."""
+    joined = {low(a): int(t) for a, t in (joined or {}).items() if t}
+    out = []
+    for ev in events or []:
+        since = joined.get(low(ev.get("hl_account")))
+        try:
+            before = since is not None and int(ev.get("ts") or 0) < since
+        except (TypeError, ValueError):
+            before = False
+        out.append({**ev, "baseline": True} if before else ev)
+    return out
+
+
 def _finding(ev: dict, kind: str, severity, vote, member) -> dict:
     if severity == "CRITICAL" and (ev.get("amount_usd") is None or ev.get("retro")):
         severity = "HIGH"      # unknown size, or history: never paged as a live move
+    if ev.get("baseline"):
+        severity = None        # the past of a wallet newly ruled his: recorded only
     row = {**ev, "kind": kind, "severity": severity, "vote": vote,
            "role": (member or {}).get("role"), "member": (member or {}).get("address"),
            "member_why": (member or {}).get("why")}

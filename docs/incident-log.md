@@ -3908,3 +3908,97 @@ data, the line now names the top suspect, GCR's 7 HL accounts and
 
 **Rule.** **A queue cut by rank must not let one kind of entry crowd out
 another.** Several kinds share the seats here, so give each kind one first.
+
+## 2026-12-12 — the operator ruled the target GCR, and his new wallets arrived with a past
+
+**What happened.** The operator ruled that the target is GCR and delegated
+the other open questions. GCR's six Hyperliquid accounts were found through
+GCR's exchange deposit addresses (previous entry). They went into
+`known_self_wallets`, with a note on each saying that no on-chain link to the
+target was measured. The measurements behind that note:
+
+| Check | Result |
+|---|---|
+| Full HL ledgers of the six | 0 counterparties in his world |
+| Target's inflows ≥$500K, 2025-08..2026-04 (36) | 0 match a GCR exit by amount and time |
+| Shared session timing | at chance (2 observed v 2.9) |
+
+The other delegated questions:
+
+| Wallet | Ruling | Evidence |
+|---|---|---|
+| `0x2bb7d1c7…` | him | Two vectors. Two-way with P160F ($15M USDC and 508 ETH in; 1,300 ETH and LSTs out) and with `0x41ba52ee…`; paid his private deposit address `0xd6dea930…` $41.5M |
+| `0xa05800f6…` | him | Two vectors. Paid P160F 1,500 ETH and `0x793a3e8a…` $2M; paid the shared Binance deposit address `0x373d7f33…` $2.09M and 1,290 ETH. Funded from `0x21a31ee1…` and a 1inch DAI swap |
+| `0xb0055fb5…` | unsure | One vector: paid `0xd6dea930…` $7.45M. Nothing else in its 41 counterparties |
+| `0x2171b50b…`, `0xc8b52786…`, `0xcd98da85…` | unsure | Dormancy alone: born one day into a 13-day silence, which 9% of new wallets are by chance. One is a maker bot (1,992 of 2,000 orders GTC); one is liquidated 19 times |
+| `0xdd53c529…` | unsure | Watch question. Exchange-funded at both ends; the $81M went into a custody gap. Still watched, so a contact with his world still pages |
+
+Neither wallet ruled him has a Hyperliquid account. `0x2bb7d1c7…` sent $15M
+in April 2026 through a quiet nonce-2 EOA to a contract with no HL account.
+
+**What would have gone wrong.** A wallet newly known to be his arrives with
+its whole history, and two detectors would have read that history as news:
+
+- **The collector's action step.** For a wallet with nothing stored, every
+  action in the 300-action explorer window would have been fresh.
+- **Boundary attribution.** For a wallet with no nonce on record, every
+  Bridge2 withdrawal would have been fresh (`retro` only on the cursor's
+  first run). Both route through `alert_foreign_destination`, which is
+  CRITICAL whatever the row's severity says.
+
+**The fix.**
+
+- A ruling records its time (`casebook_rulings[address].at`), and
+  `utils.joined_his_set` reads it.
+- `hl_actions.news` and `attribution.mark_baseline` record anything dated
+  before that time and never page it.
+- The collector also treats a wallet its previous summary never read as a
+  first reading. The read-before mark is sticky (`ever_read`), so one failed
+  read cannot turn the next window into a baseline.
+- An empty store is NOT a first reading. P160F is read every run and stores
+  nothing, and its first action must page.
+
+**What the first run should do, measured before going live.**
+
+- **Agents.** All 40 agents of the six resolve inside the cluster; none
+  resolves outside, so the replica's agent-reuse check stays quiet.
+- **Outside destinations.** The six's only destinations outside the cluster
+  are `0x0c170aa3…` (GCR's HyperCore deposit address, now a perimeter
+  deposit address) and HYPE's system address.
+- **Bridge2 payouts.** All 30 Bridge2 payouts into GCR's addresses were each
+  account withdrawing to itself, so attribution's history read raises
+  nothing.
+- **Explicit links.** None: no `userRole` link, sub-account, staking link or
+  vault equity.
+- **Close watch.** It now reads fourteen wallets (~11-13 min), so the
+  step's cap went 15 → 25 and the job's ceiling 58 → 65.
+
+**The GCR tripwire in ruled mode** (`ruled_his`, derived from config):
+
+- A graph hit is the cluster itself and is recorded only.
+- A known account acting is the close watch's to report.
+- A GCR address not yet known appearing on Hyperliquid, a Bridge2 deposit by
+  one, or a new quiet sharer with an HL account pages CRITICAL.
+- The perimeter adds GCR's confirmed and linked wallets as `identity` and
+  GCR's exchange deposit addresses as `deposit`.
+
+**Replica history for wallets that join late.** The sweep keeps one global
+cursor. A wallet that joins his world after the cursor has passed gets only
+the tip and its explorer window, which the collector stores on first read.
+Coverage for the six:
+
+- **Explorer window holds the whole history:** four of the six.
+- **`0x51396d7f…`:** its window is full but reaches back to 2023.
+- **`0xffbd3e51…`:** its full window stops at 2026-02-01, so its 2026-01-21..02-01
+  was read with a one-user `read_shard` (result below).
+
+**A mistake caught by the check.** The first `unsure` ruling for `0xdd53c529…`
+went to an address typed from memory with the wrong suffix. Rebuilding the
+decision queue from production data showed the watch question still open.
+The bad entry was removed, the right address was ruled, and every ruled
+address was traced back to the label file, the casebook or `watch_wallets`.
+
+**Rule.** **A wallet newly known to be his arrives with a past: give every
+detector that judges news a first-reading rule, and never take an empty
+store for one.** And **never type an address from memory into ground truth.**
+Copy it from the store it came from, then rebuild what reads it.
