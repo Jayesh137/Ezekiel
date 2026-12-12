@@ -3613,3 +3613,35 @@ says whether it was a rate limit, a spent budget or an outage.
   walk's `errors` scrub again. Checked before shipping: no committed `data/`
   file held `apikey=`. Actions logs mask secrets; the repo does not.
 
+## 2026-12-12 — two CRITICAL handoff pages that never became cases
+
+**What was seen.** On 2026-12-11 the phone was paged CRITICAL twice for a
+wallet born inside a silence of his: `0x10c239a4…` at 14:28 (born 2026-11-27,
+trading `xyz:XYZ100`, score 0.48) and `0xf7772737…` at 22:45 (born 2026-03-04,
+`xyz:SILVER`, score 0.23, $4.97M on Hyperliquid, $134M traded in 30 days).
+Neither was among the casebook's 1,040 cases, so neither reached the digest's
+top suspects or the phone's candidate list. Both sat in the roster at WATCH
+with no evidence. (The trace run's own handoff alerts that day were
+cooldown-skipped repeats; these two came from the tape.)
+
+**Why.** The tape judges newcomers on his rare markets with the dormancy
+detector's rule (`collect_tape.judge_newcomers`), alerts through its alert, and
+registers the wallet in the candidate registry as `tape_handoff`. The roster
+took `dormancy_handoff` evidence only from `data/dormancy/latest.json`, and from
+the registry kept only `funding_route` and `authority_history` observations. The
+dormancy detector reads a bounded candidate set (40 requested, 30 read) that
+these wallets were not in, so the finding existed only in the page and the
+registry.
+
+**Fix.** The roster reads positive `tape_handoff` observations from the registry
+every run and records the strongest as `dormancy_handoff` evidence with
+`source: tape`; when the detector also has a reading, the stronger score wins.
+A stale detector reading (dropped from the roster) no longer hides the tape's
+record: a birth inside his silence is a permanent fact, and the registry is a
+permanent container. It stays evidence (successor family), never a vote; the
+casebook admits it (checked with `classify_row` on the live wallet's row).
+
+**Rule.** **An alert is not a record.** Every path that pages must also leave
+the finding where the ranked list is built from; ask, for each alert, which file
+the casebook would read it from.
+

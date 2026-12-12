@@ -256,6 +256,56 @@ def test_stale_handoff_does_not_reappear_as_current_roster_evidence(tmp_path, mo
     assert 'dormancy_handoff' not in row['evidence']
 
 
+def _tape_handoff(score, **detail):
+    return {"source": "tape_handoff", "positive": True, "status": "ok",
+            "event_id": f"tapehandoff:{W}",
+            "detail": {"score": score, "gap_start_day": 20780, "gap_length": 8,
+                       "delay_days": 4, "candidate_first_day": 20784, "open": False,
+                       "birth_day": 20784, "peak_value": 2_000_000.0,
+                       "severity": "CRITICAL", **detail}}
+
+
+def test_a_tape_newcomer_born_in_his_silence_reaches_the_roster(tmp_path, monkeypatch):
+    """The tape judges newcomers on his markets with the dormancy detector's own
+    rule and pages through its alert, but registers them only in the candidate
+    registry. The roster read handoffs from dormancy/latest.json alone, so on
+    2026-12-11 two wallets paged CRITICAL ($2M+ and $5M on Hyperliquid) and
+    neither reached the casebook, the digest or the phone's candidate list.
+    Birth inside a silence of his is a permanent fact, so the registry's record
+    of it is read every run. Same vector as the detector's: evidence, no vote."""
+    _setup(tmp_path, monkeypatch,
+           candidates=("candidates", [{"wallet": W, "observations": [
+               _tape_handoff(0.4762),
+               {"source": "tape_handoff", "positive": False, "status": "error",
+                "detail": {"score": 0.99}}]}]))
+    row = next(r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]
+               if r["wallet"] == W)
+    handoff = row["evidence"]["dormancy_handoff"]
+    assert handoff["score"] == 0.4762 and handoff["gap_length"] == 8
+    assert handoff["candidate_first_day"] == 20784 and handoff["source"] == "tape"
+    assert row["vectors"] == [] and row["tier"] == roster.TIER_WATCH
+
+
+def test_the_stronger_of_the_detector_and_the_tape_handoff_is_kept(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch,
+           dormancy=("handoffs", {W: {"score": 0.6, "gap_length": 11, "delay_days": 2,
+                                      "candidate_first_day": 20607}}),
+           candidates=("candidates", [{"wallet": W, "observations": [_tape_handoff(0.4762)]}]))
+    row = next(r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]
+               if r["wallet"] == W)
+    assert row["evidence"]["dormancy_handoff"]["score"] == 0.6
+    assert row["evidence"]["dormancy_handoff"]["gap_length"] == 11
+
+
+def test_a_stale_detector_reading_does_not_hide_the_tapes_permanent_record(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch,
+           dormancy=("handoffs", {W: {"score": 0.9, "stale": True}}),
+           candidates=("candidates", [{"wallet": W, "observations": [_tape_handoff(0.3)]}]))
+    row = next(r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]
+               if r["wallet"] == W)
+    assert row["evidence"]["dormancy_handoff"]["score"] == 0.3
+
+
 # --- the transfer vote is money moved WITH him, not reach ---------------------------
 
 def test_a_two_hop_reach_through_a_stranger_casts_no_transfer_vote(tmp_path, monkeypatch):
