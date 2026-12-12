@@ -287,3 +287,17 @@ def test_the_base_watch_is_blind_when_it_cannot_read_or_falls_behind():
                   "complete": False, "blocks_read": 43_812}
     assert fh._base_history(progressed) is None
     assert "reads failing" in fh._base_history({**progressed, "blocks_read": 0})
+
+
+def test_the_gcr_tripwire_is_blind_when_its_halves_cannot_read():
+    """Its bridge half answered 403 for every address from 2026-10-06 and said
+    so only in a file nobody read; the reading kept its timestamp fresh."""
+    assert fh.OTHER_FEEDS["GCR tripwire"] == ("gcr_wallets/latest.json", "computed_at", 4_320)
+    ok = {"watched": 4, "unreadable": [], "deposit_reads": {"total": 6, "unreadable": 1}}
+    assert fh._gcr(ok) is None
+    hl = {**ok, "unreadable": [{"address": f"0x{i}", "why": "Hyperliquid read failed"} for i in range(2)]}
+    assert "2 of 4" in fh._gcr(hl)
+    pool = {**ok, "unreadable": [{"address": None, "why": "Bridge2 deposit pool is 80h old"}]}
+    assert "Bridge2" in fh._gcr(pool)
+    deps = {**ok, "deposit_reads": {"total": 6, "unreadable": 3}}
+    assert "3 of 6" in fh._gcr(deps)

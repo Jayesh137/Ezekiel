@@ -61,7 +61,10 @@ jobs:
     # 2026-10-25 was CANCELLED at the ceiling - after its commit on a good day,
     # before it on a slow one - and the keeper, reading "cancelled" as "never
     # ran", re-dispatched it every 30 minutes and starved the data-commit group.
-    timeout-minutes: 55
+    # 70 since 2026-12-12: the GCR tripwire's 15-minute cap took the capped
+    # steps to 65 with the uncapped allowance; the job measures ~35 minutes
+    # (2026-12-09..11) plus ~5 for the new tripwire.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -171,12 +174,20 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         run: exec python scripts/check_gcr_hypothesis.py
       # The only GCR vector that is flow rather than style. His own tweet led to
-      # a confirmed Ethereum address; none of that cluster has ever touched
-      # Hyperliquid or the target, so this is a tripwire whose value is entirely
-      # in the day one of them moves. Cheap: five HL calls against addresses
-      # already on disk. This one DOES alert.
-      - name: Watch GCR's Ethereum addresses
+      # a confirmed Ethereum address, and his exchange deposit addresses led to
+      # his own Hyperliquid accounts (2026-12-12), none of which touches the
+      # target. A tripwire: a GCR address in the target's world (CRITICAL), a
+      # known GCR account acting after its baseline, a Bridge2 deposit, or a new
+      # wallet behind his exchange account that trades on Hyperliquid (HIGH).
+      # Measured before this change at ~2 min; now strict HL reads paced under
+      # the rate limit (internal deadline 7 min) plus Etherscan reads of his
+      # deposit addresses and a 4-minute sharer budget, under a 15-minute cap.
+      - name: Watch GCR's addresses and Hyperliquid accounts
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        timeout-minutes: 15
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: exec python scripts/check_gcr_wallets.py
       # Measures how rare his execution program is across the leaderboard, a
       # bounded slice per run accumulating in the COMMITTED state file

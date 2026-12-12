@@ -1,21 +1,24 @@
 {
   "schema_version": 1,
-  "updated": "2026-09-10",
+  "updated": "2026-12-12",
   "_what_this_is": [
-    "Ethereum addresses reached from GCR's own public claims, with the evidence",
-    "for each and an explicit confidence tier. This is the only part of the GCR",
-    "material that is FLOW rather than STYLE: every other check in",
-    "src/gcr_hypothesis.py compares trading habits and can at best nudge a prior,",
-    "whereas an address either transacts with the target or it does not.",
+    "Addresses reached from GCR's own public claims, with the evidence for each",
+    "and an explicit confidence tier. This is the only part of the GCR material",
+    "that is FLOW rather than STYLE: every other check in src/gcr_hypothesis.py",
+    "compares trading habits and can at best nudge a prior, whereas an address",
+    "either transacts with the target or it does not.",
     "",
-    "NONE of these has ever touched Hyperliquid (checked 2026-09-10: all four HL",
-    "endpoints answered, all empty -- a real 'no', not a failed read). None is a",
-    "counterparty of the target. That is why they are a WATCHLIST and not a",
-    "finding: their value is entirely in the future, if one of them ever moves.",
+    "CORRECTION 2026-12-12: this file said NONE of these had ever touched",
+    "Hyperliquid. That was true of the 2021-2022 cluster and is false of GCR.",
+    "His exchange deposit addresses were paid through 2025-11 by wallets that",
+    "are Hyperliquid accounts (hl_known: true, each with the baseline it is",
+    "watched from). A CEX deposit address belongs to one exchange account, so",
+    "they are his. See hyperliquid_operation for how they were found and for",
+    "the measured separation of his world from the target's.",
     "",
     "Rule 8 applies throughout: a transfer is not ownership. Only the 'confirmed'",
-    "tier is asserted as GCR's; everything below it is a lead.",
-    "The watch now covers ALL NINE cluster addresses, leads included, and asks the full endpoint surface rather than perp-state-and-fills. The tier travels with every hit so a human can weigh a lead differently from the confirmed wallet."
+    "tier is asserted as GCR's; 'linked' rests on deposit-address reuse with a",
+    "GCR address, 'lead' on less. The tier travels with every hit."
   ],
   "provenance": {
     "source_image": "research/trade_review_images/img163.jpg + img164.jpg",
@@ -87,11 +90,13 @@
       "hyperliquid": "never used"
     },
     "0x398d282487b44b6e53ce0aebca3cb60c3b6325e9": {
-      "tier": "lead",
+      "tier": "linked",
       "role": "took $4.7M from the treasury and $1.0M from the confirmed wallet",
       "hyperliquid": "airdrop spam only -- three unsolicited inbound spotTransfers (LADY, OMNIX) from unrelated addresses and one automatic Spot Dust Conversion. It has never traded. Do not read this as GCR using Hyperliquid.",
       "caution": "The 'has HL activity' flag on this address is a false positive of exactly the kind src/chain/spam.py exists to catch.",
-      "l2": "The only cluster address with meaningful L2 presence, and it is all inbound: 574 spam transfers on Base, NFT-raffle 'Rarity Pass' and 'Ticket' tokens on Arbitrum. No signed transaction on either chain. ON MAINNET IT IS THE LIVE ONE: it moved 197.0000 ETH on 2025-01-19 after unwrapping WETH, and last acted 2025-04-17. This is the cluster member that carried value furthest forward in time."
+      "l2": "The only cluster address with meaningful L2 presence, and it is all inbound: 574 spam transfers on Base, NFT-raffle 'Rarity Pass' and 'Ticket' tokens on Arbitrum. No signed transaction on either chain. ON MAINNET IT IS THE LIVE ONE: it moved 197.0000 ETH on 2025-01-19 after unwrapping WETH, and last acted 2025-04-17. This is the cluster member that carried value furthest forward in time.",
+      "ens": "Registered ezekielx.eth itself on 2022-03-26 (0.0245 ETH, tx 0xf92c8233cf...). 'Ezekiel X' is GCR's display name on @GCRClassic. A 2026-10-03 event on the name was signed by 0x85a73f63... (nonce 21,443, a 150-log bulk operation, no HL account): not GCR.",
+      "promoted_2026_12_12": "lead -> linked on the ENS registration plus $1.0M from the confirmed wallet."
     },
     "0x2536e296ce51e9239a21fd5c8c9c029de33f88e9": {
       "tier": "lead",
@@ -104,7 +109,7 @@
       "hyperliquid": "never used"
     },
     "0xc70a4ddda17da2a897a827cebb725a89ae6a7278": {
-      "tier": "lead",
+      "tier": "linked",
       "role": "sibling wallet, sweeps into the same exchange deposit address",
       "evidence": [
         "On 2025-01-19 it sent 166.20 ETH to 0x7502aafC50fB35D44F885500c50852C5BB36051D, the SAME deposit address that 0x398d2824... had sent 197.0000 ETH to eighty minutes earlier.",
@@ -114,7 +119,8 @@
       ],
       "active": "2023-05-16 .. 2025-01-19",
       "caution": "Linked to a LEAD, not to the confirmed wallet. 0x398d2824... took money from GCR's conduit, which makes it a lead rather than GCR; this address is one hop further out again. Do not describe it as GCR's.",
-      "hyperliquid": "never used"
+      "hyperliquid": "never used",
+      "promoted_2026_12_12": "lead -> linked: it shares Kraken deposit address 0x7502aafc... with 0x398d2824..., now linked; a deposit address belongs to one account."
     },
     "0x7502aafc50fb35d44f885500c50852c5bb36051d": {
       "tier": "exchange_deposit",
@@ -122,9 +128,176 @@
       "evidence": [
         "Received 197.0000 ETH from 0x398d2824... at 2025-01-19T08:24:59 and forwarded 196.9994 ETH to 0x267be1c1d684f78cb4f6a176c4911b741e4ffdc0 two minutes later.",
         "Received 166.20 ETH from 0xc70a4ddd... at 09:43:47 and forwarded 166.1989 ETH to the same place at 09:45:23.",
-        "0x267be1c1... has 6,024,489 transactions -- an exchange hot wallet."
+        "0x267be1c1... has 6,024,489 transactions -- an exchange hot wallet.",
+        "Paid again through 2025, every payment signed by its sender (read from Ethereum and Arbitrum logs, 2026-12-12):",
+        "0x210d1827f2ffe45a7702f86f03d2e5777f921925: 1,039,977.30 USDT on 2025-01-19, the day of the ETH consolidation.",
+        "0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3 (Etherscan tag 'GCR: Address 1'): 2025-03-31.",
+        "0x4adf44961a7cbe8ee46b2bf04e7198e879677825: 15,570,968.31 USDC on 2025-09-05.",
+        "0x54d796f92c566372ca09d8d22868d675935b4b98: a 1,111 USDT test, then 10,610,440.37 on 2025-09-12 (a Hyperliquid account).",
+        "0xffbd3e51ae0e2c4407434e157965c064f2a11628: a 1,111 USDT test, then 5,827,017.40 Arbitrum USDT on 2025-11-23 (a Hyperliquid account).",
+        "0x317fc9cc1c09024f56fcad506affb2a176cab186: a 2,222 USDC test, then 4,494,802.68 on 2025-11-23, an hour after withdrawing 4,497,064.67 from Hyperliquid.",
+        "0x33566c9d8be6cf0b23795e0d380e112be9d75836 paid $1.43M (2025-09) but is busy (23,947 txs): never read as his.",
+        "Address-poisoning look-alikes of this address (0x750272d9...051d, 0x7502d934...051d) appear in 0xffbd3e51...'s outflows; they are forgeries, not his."
       ],
       "why_it_matters": "363.2 ETH, roughly $1.2M at the time, consolidated from two wallets into one exchange account inside eighty minutes. That is a closing-out pattern, and it happens about thirteen months before the tracked wallet's first activity on 2026-02-05. Suggestive of a migration, and NOT evidence of one: the money goes into an exchange and cannot be followed further on-chain.",
+      "hyperliquid": "never used itself; three of the wallets that pay it are Hyperliquid accounts"
+    },
+    "0xffbd3e51ae0e2c4407434e157965c064f2a11628": {
+      "tier": "linked",
+      "role": "GCR Hyperliquid account, the largest",
+      "evidence": [
+        "Paid Kraken deposit 0x7502aafc... a 1,111 USDT test, then 5,827,017.40 on 2025-11-23.",
+        "Hyperliquid 2025-07-23 to 2026-03-23: peak $51.37M, volume $5.86B, PnL -$995K; withdrawals 9,999,998 / 9,799,999 / 8,999,999 / 6,999,999.",
+        "Approved a frontend agent at 2026-08-17 15:51:22, two minutes after 0x37cbd9eb... did (15:49:25): one operator logging in to both.",
+        "Referred by code RABBYWALLET (a wallet app's code, shared by many)."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1786981882851,
+      "hl_peak_usd": 51372192,
+      "hyperliquid": "account; last acted 2026-08-17T15:51:22Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x54d796f92c566372ca09d8d22868d675935b4b98": {
+      "tier": "linked",
+      "role": "GCR Hyperliquid account",
+      "evidence": [
+        "Paid Kraken deposit 0x7502aafc... a 1,111 USDT test, then 10,610,440.37 on 2025-09-12.",
+        "Hyperliquid 2025-08-23 to 2025-09-18 (XPL, WLFI): peak $29.5M, PnL +$1.42M.",
+        "Signed agent approvals on 2026-09-09 and 2026-11-15 and two failed UBTC sendAsset attempts on 2026-11-15: the newest action of any GCR account."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1794706639454,
+      "hl_peak_usd": 29502044,
+      "hyperliquid": "account; last acted 2026-11-15T01:37:19Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x317fc9cc1c09024f56fcad506affb2a176cab186": {
+      "tier": "linked",
+      "role": "GCR Hyperliquid account",
+      "evidence": [
+        "Withdrew 4,497,064.67 from Hyperliquid at 2025-11-23 02:04, then paid Kraken deposit 0x7502aafc... a 2,222 USDC test and 4,494,802.68 at 02:56-02:58.",
+        "Hyperliquid 2025-09-14 to 2025-11-23 (MON, ETH): peak $4.37M, PnL +$1.50M; liquidated 2025-10-10.",
+        "Approved a frontend agent on 2026-09-19."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1789825760342,
+      "hl_peak_usd": 4369799,
+      "hyperliquid": "account; last acted 2026-09-19T13:49:20Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x37cbd9eb9c9ef1ec23fdc27686e44cf557e8a4f8": {
+      "tier": "linked",
+      "role": "GCR Hyperliquid account, since HYPE's launch day",
+      "evidence": [
+        "Paid Binance deposit 0x7cb9857c... $699,999 twice on Arbitrum; 0x3216c586... ('GCR: Address 1') pays the same deposit address.",
+        "Hyperliquid from 2024-11-29: peak $12.68M, PnL +$4.72M. Withdrew $2.28M + $1.62M on 2025-01-19, the day of GCR's Kraken consolidation, and $700K on 2025-06-06, the day 0x51396d7f... withdrew.",
+        "Sent 154,814 HYPE + 4,138,236 PURR on 2025-04-12 to 0x0c170aa3..., its exchange deposit address on HyperCore, with 90 HYPE / 111 PURR / 222 HFUN tests first.",
+        "2026-08-10: sendToEvmWithData $251,530.60 to itself on Arbitrum; agent approvals 2026-08-10 and 2026-08-17 15:49:25 (0xffbd3e51... followed two minutes later).",
+        "Referred by code MMREFCSI (a wallet app's code, shared by many)."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1786981765667,
+      "hl_peak_usd": 12682408,
+      "hyperliquid": "account; last acted 2026-08-17T15:49:25Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x51396d7fae25d68bda9f0d004c44dcd696ee5d19": {
+      "tier": "linked",
+      "role": "GCR Hyperliquid account, since 2023",
+      "evidence": [
+        "Paid Binance deposit 0x7cb9857c... $1.757M; received $171,439.67 from 0x3216c586... ('GCR: Address 1') on Arbitrum on 2023-12-22.",
+        "Hyperliquid from 2023-08-21 (liquidated on HPOS in 2023-09; 74,552 HYPE at genesis): peak $963K.",
+        "Withdrew $629,453.83 to itself on 2025-06-06, sent on to 0x3f0b80130c2e9398c90de4971997b5b3fbe2ff6b (nonce 2) and into exchange hot wallet 0x0d0707963952f2fba59dd06f2b425ace40b492fe the next day.",
+        "Approved a frontend agent on 2026-08-30."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1788053977411,
+      "hl_peak_usd": 963532,
+      "hyperliquid": "account; last acted 2026-08-30T01:39:37Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3": {
+      "tier": "linked",
+      "role": "GCR wallet (Etherscan tag 'GCR: Address 1'), with a small Hyperliquid account",
+      "evidence": [
+        "Etherscan labels it 'GCR: Address 1'.",
+        "Paid Kraken deposit 0x7502aafc... 3,030,302.54 of token 0x643c4e15... on 2025-03-31, Binance deposit 0x7cb9857c... $301,110, and 0x51396d7f... $171,439.67.",
+        "Hyperliquid: seven fills in 2024-02, agent approvals 2024-12-18 and 2025-05-02; peak $133."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1746196448616,
+      "hl_peak_usd": 133,
+      "hyperliquid": "account; last acted 2025-05-02T14:34:08Z (fill, own ledger row, or signed L1 action)"
+    },
+    "0x0c170aa3c10b33cd419fc0c5ad0dbb2a00250bed": {
+      "tier": "exchange_deposit",
+      "role": "GCR's exchange deposit address on HyperCore",
+      "evidence": [
+        "Received 154,814 HYPE, 4,138,236 PURR and test amounts from 0x37cbd9eb... on 2025-04-12 and 2025-09-25, and forwarded each within minutes to 0x156fdf14..., an exchange hub. Only GCR has paid it."
+      ],
+      "hl_known": true,
+      "hl_baseline_ms": 1758801270143,
+      "hl_peak_usd": null,
+      "hyperliquid": "account; last acted 2025-09-25T11:54:30Z (fill, own ledger row, or signed L1 action)",
+      "venue": "hyperliquid"
+    },
+    "0x210d1827f2ffe45a7702f86f03d2e5777f921925": {
+      "tier": "linked",
+      "role": "paid GCR's Kraken deposit address",
+      "evidence": [
+        "1,039,977.30 USDT to 0x7502aafc... on 2025-01-19, the day 0x398d2824... and 0xc70a4ddd... consolidated 363 ETH there. Nonce 23."
+      ],
+      "hyperliquid": "no account (userRole missing, 2026-12-12)"
+    },
+    "0x4adf44961a7cbe8ee46b2bf04e7198e879677825": {
+      "tier": "linked",
+      "role": "paid GCR's Kraken deposit address",
+      "evidence": [
+        "15,570,968.31 USDC to 0x7502aafc... on 2025-09-05. Nonce 1,048."
+      ],
+      "hyperliquid": "no account (userRole missing, 2026-12-12)"
+    },
+    "0x3d3fd45596df40625a3da45117021cc166fe770e": {
+      "tier": "linked",
+      "role": "paid two GCR deposit addresses",
+      "evidence": [
+        "$8.05M to GCR's 2021 Binance deposit 0xa8fdf6b2..., and payments to Kraken deposit 0x5d1177f0...: both accounts are one owner's. Nonce 28."
+      ],
+      "hyperliquid": "no account (userRole missing, 2026-12-12)"
+    },
+    "0x5e47277321107e14a2c2bc6de4cee6df6625ab4f": {
+      "tier": "linked",
+      "role": "paid two GCR deposit addresses",
+      "evidence": [
+        "Paid GCR's 2021 Binance deposit 0xa8fdf6b2... and Kraken deposit 0x5d1177f0.... Nonce 9."
+      ],
+      "hyperliquid": "no account (userRole missing, 2026-12-12)"
+    },
+    "0x5fbc6e1aaf5bc0a1bd06d4f9e60b92d722885256": {
+      "tier": "linked",
+      "role": "paid GCR's second Binance deposit address",
+      "evidence": [
+        "$5.29M to 0x7cb9857c.... Nonce 22."
+      ],
+      "hyperliquid": "no account (userRole missing, 2026-12-12)"
+    },
+    "0xf010bd21e10bad1e1f92e6f7b781a5a6565d255d": {
+      "tier": "linked",
+      "role": "paid GCR's Binance and MEXC deposit addresses",
+      "evidence": [
+        "$25.7M to GCR's 2021 Binance deposit 0xa8fdf6b2... and $2.0M to MEXC-side 0xef4d4d97.... Nonce 873."
+      ],
+      "hyperliquid": "airdrop spam only (LADY, OMNIX, one dust conversion): not a user"
+    },
+    "0x5d1177f01f6607628b78fb29c73c8de751b28839": {
+      "tier": "exchange_deposit",
+      "role": "Kraken deposit address (second)",
+      "evidence": [
+        "Paid by 0x3d3fd455... and 0x5e472773..., which also paid GCR's 2021 Binance deposit 0xa8fdf6b2...: one owner's exchange accounts."
+      ],
+      "hyperliquid": "never used"
+    },
+    "0x7cb9857c6be1c1d9634403fa1e4f50ffc6affa9c": {
+      "tier": "exchange_deposit",
+      "role": "Binance deposit address (second), swept to 0xb38e8c17...",
+      "evidence": [
+        "Paid by 0x3216c586... ('GCR: Address 1', $301,110), 0x51396d7f... ($1.757M), 0x37cbd9eb... ($699,999 twice) and 0x5fbc6e1a... ($5.29M)."
+      ],
       "hyperliquid": "never used"
     }
   },
@@ -137,7 +310,13 @@
     "0xabefbc9fd2f806065b4f3c237d4b59d9a97bcac7": "Zora: Media, the NFT contract itself",
     "0xe468ce99444174bd3bbbed09209577d25d1ad673": "Zora AuctionHouse escrow",
     "0x337071a7e907f5a599747a2c9baf6efdf7eb4bcc": "the NFT creator (Atsuko Sato / Zora mint)",
-    "0x5b3256965e7c3cf26e11fcaf296dfc8807c01073": "OpenSea marketplace fee wallet"
+    "0x5b3256965e7c3cf26e11fcaf296dfc8807c01073": "OpenSea marketplace fee wallet",
+    "0xb38e8c17e38363af6ebdcb3dae12e0243582891d": "Binance hot wallet that sweeps 0x7cb9857c...; it ALSO funded the target and 0x3216c586... -- shared infrastructure, never a link.",
+    "0xdfd5293d8e347dfe59e90efd55b2956a1343963d": "exchange hot wallet, 15.7M transactions (Ethereum nonce 15,704,019)",
+    "0x9696f59e4d72e237be84ffd425dcad154bf96976": "exchange hot wallet, 10.3M transactions",
+    "0x267be1c1d684f78cb4f6a176c4911b741e4ffdc0": "Kraken hot wallet behind 0x7502aafc..., 5.2M+ transactions",
+    "0x0d0707963952f2fba59dd06f2b425ace40b492fe": "exchange hot wallet, 10.6M transactions on Ethereum, 1.8M on Arbitrum",
+    "0x156fdf14cdb80c9623b5eb06a164a799aa719119": "exchange hub on HyperCore behind GCR's deposit address 0x0c170aa3...: 31,498 ledger rows, 5,518 payees, >$1B each way with 0x716bd8d3...; its small sends are round amounts less a fixed 0.021 fee (withdrawals). Not GCR's."
   },
   "multichain_survey_2026_09_10": {
     "question": "Did the treasury 0xd7d8f266... bridge to Arbitrum, and from there reach Hyperliquid?",
@@ -201,5 +380,26 @@
       "363.2 ETH into one exchange account in eighty minutes. The trail ends there."
     ],
     "what_it_does_not_show": "No cluster address, including the two new ones, has any Hyperliquid presence, has touched the Arbitrum bridge, or is a counterparty of the target. Money entering an exchange cannot be followed, so this neither supports nor refutes the hypothesis -- it just ends."
+  },
+  "hyperliquid_operation": {
+    "found": "2026-12-12, by reading who else paid GCR's exchange deposit addresses (Ethereum and Arbitrum token logs over their whole history, through Tenderly's public gateway) and putting each sender to Hyperliquid.",
+    "path": [
+      "0x246ea68f... (confirmed) -> $1.0M -> 0x398d2824..., which registered ezekielx.eth itself.",
+      "0x398d2824... and 0xc70a4ddd... -> 363 ETH into Kraken deposit 0x7502aafc... on 2025-01-19.",
+      "0x7502aafc... was paid through 2025-11 by 0x54d796f9..., 0xffbd3e51... and 0x317fc9cc... (Hyperliquid accounts) and by 0x3216c586... ('GCR: Address 1').",
+      "0x3216c586... also pays Binance deposit 0x7cb9857c..., which 0x51396d7f... and 0x37cbd9eb... (Hyperliquid accounts) pay.",
+      "0x37cbd9eb... and 0xffbd3e51... approved frontend agents two minutes apart on 2026-08-17: an HL-native link across the two deposit-address families."
+    ],
+    "habit": "GCR's wallets send repdigit test amounts before a large send: on L1 111 (x9), 1,111 (x4), 11 (x2), 2,222, 11,111, 888 and 99 across six wallets from 2023 to 2025-11; on Hyperliquid 111 PURR and 222 HFUN.",
+    "separation_from_the_target": [
+      "Transfers: over the whole Ethereum and Arbitrum token history of 23 GCR-side wallets and 13 wallets of the target's world, no transfer between them. Native ETH is not in token logs and was not read this way.",
+      "Shared counterparties: 285, of which 256 are contracts, 18 busy EOAs and 11 quiet EOAs, every one of the 11 a spam airdrop or phishing sender.",
+      "Deposit addresses: GCR's (0xa8fdf6b2, 0xef4d4d97, 0x7502aafc, 0x5d1177f0, 0x7cb9857c, 0x0c170aa3) and the target world's (0x8570c2ae, 0x499662e0, 0x373d7f33) are disjoint.",
+      "Agents: GCR's 40 approved agents are in none of data/agents or data/actions, none is named, and none is now owned outside GCR's accounts.",
+      "Referrals: GCR's accounts were referred by wallet-app codes (MMREFCSI, RABBYWALLET) or none; the target's three accounts by none.",
+      "Habits: the target's world sent 4,232 stablecoin transfers on L1 and 207 on Hyperliquid with no repdigit test; it tests with round amounts (10,000 x6, 5,000 x3, 1,000; 1,000 / 2,000 / 10,000 HYPE).",
+      "His fill counterparties over 45 days: no unusual one (largest lift 4.1, market makers)."
+    ],
+    "what_it_means": "GCR trades on Hyperliquid in his own accounts, and nothing measured joins them to the target. That lowers, without settling, the odds that the target is GCR; the odds stay the operator's to set (decision queue: gcr_question). Either way these are GCR's wallets, not wallets the target is shown to operate, so they are watched here and never enter the roster or the casebook without a ruling."
   }
 }
