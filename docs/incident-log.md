@@ -3550,3 +3550,66 @@ How it is built, and why:
   burn could be read twice. The fake now honours range and selectors, and
   burns are deduplicated by (tx, log index).
 - **When the clock under a window changes, measure the window in time.**
+
+## 2026-12-11 — twelve addresses Blockscout would not describe held the graph's activity readings
+
+**What was seen.** Feed health had marked the transfer graph blind since 18:28
+UTC (it pages HIGH after 6 h): "12 of 22 whole-chain activity readings failed".
+Over the eight graph runs before it, 7-14 readings failed every run, and the
+number matched `VALUE_READINGS_PER_RUN` (12): the graph gives the addresses that
+move the most value with the cluster one reading each, chosen from those not
+yet measured, and the same unmeasurable ones were chosen again every run.
+
+**Why.** eth.blockscout.com answers 500 to `/api/v2/addresses/<a>` for some
+addresses on every request (four of four, three addresses tested:
+`0xe24ba275…`, `0x493f461a…`, `0x5f46d540…` — all three turn out to be
+contracts), while `/counters` for the same address answers 200 with the full
+counts. `fetch_activity` refused the reading whole when the address page
+failed. `0x493f461a…` carries 31,641 transactions and 181,707 token transfers:
+a service the walk could not recognise. Separately, `bsc` (an enabled chain) and
+HyperEVM had no reader at all, so every address on them was unmeasured, and a
+chain with no reader still spent a lookup and counted as a failure — a
+permanent coverage gap reported as an outage. A pre-existing slip hid one more:
+the no-Blockscout branch never forwarded `post`/`timeout` to the RPC reader.
+
+**Fix.** When the address page fails and the counters answer, the reading is
+Blockscout's counts plus `eth_getCode` over the chain's public RPC
+(`CODE_RPC`: publicnode for ethereum and optimism); if the bytecode cannot be
+read the address stays unmeasured, because a contract read as an EOA becomes a
+quiet "person" (rule 9). The reading is not thinner — the counts stand; only
+the contract flag comes from elsewhere — so the 2026-12-08 rule that a
+transient Blockscout failure is never replaced by a nonce-only reading still
+holds (a 503 fails the counters too, and the RPC is never asked). BSC
+(`bsc-rpc.publicnode.com`) and HyperEVM (`rpc.hyperliquid.xyz/evm`) are read
+over RPC like Monad. A chain nothing can read is skipped without a lookup or a
+failure. The cache keeps the first 20 failed keys, the graph records 12 as
+`failed_sample`, and feed health's message names three, so the next diagnosis
+does not need the 9-million-edge graph rebuilt on a laptop.
+
+**Verified live.** All three addresses now read (2-4 s each); a BSC hot
+wallet reads 58.9M transactions over RPC, HyperEVM's HYPE system address
+1.1M.
+
+**Also seen, not changed.** The L1 walk expands 2-7 wallets a run against a
+40-lookup budget, optimism/polygon/monad are degraded in every run (they come
+last in the sweep order and are retried from their cursors on refresh, the
+2026-09-29 design), and in two lookups of the 22:37 run every chain read
+nothing. That could not be diagnosed without the Etherscan key, because
+`partial_failures` named only the chains; each entry now carries `errors`
+(what every unread chain answered, 160 characters), so the next run's file
+says whether it was a rate limit, a spent budget or an outage.
+
+**Rules.**
+- **One refused endpoint is not a refused reading.** When a reader makes two
+  calls, ask which facts each supplies, and whether another source supplies
+  the one that failed.
+- **A cap on "not yet measured" must ask what happens to what can never be
+  measured.** It is chosen again every run and holds its slot for ever.
+- **A chain with no reader is a coverage gap, not a failed read.**
+- **Before writing error text to a committed file, ask what the text can
+  carry.** `requests` puts the whole URL in an HTTPError, and the Etherscan key
+  rides in the query string. `utils.redact_secrets` now scrubs it where
+  `etherscan_get` makes the text (every keyed request goes through it), and the
+  walk's `errors` scrub again. Checked before shipping: no committed `data/`
+  file held `apikey=`. Actions logs mask secrets; the repo does not.
+

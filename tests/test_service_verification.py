@@ -185,3 +185,6 @@ def test_verify_fan_services_reports_what_it_could_not_measure(monkeypatch, tmp_
         skip={T}, stats=stats)
     assert stats["lookups"] >= 1 and stats["failed"] == stats["lookups"]
     assert stats["measured"] == 0 and stats["unmeasured"] >= 1
+    # Which ones, so the blind reading names them (2026-12-11: twelve addresses
+    # failed every run and nothing said which).
+    assert stats["failed_sample"] and all(k.startswith("arbitrum:0x") for k in stats["failed_sample"])

@@ -160,12 +160,25 @@ def test_a_wallet_with_one_unreadable_chain_still_contributes_what_was_read(monk
     assert "monad" in diag["degraded_sources"]
     assert any(f["wallet"] == W1 and f["chains"] == ["monad"]
                for f in diag["partial_failures"])
+    # And WHY, in the committed file: on 2026-12-11 two lookups read nothing on
+    # any chain and the graph said only which chains, so nobody could tell a
+    # rate limit from a budget from an outage without the Etherscan key.
+    failure = next(f for f in diag["partial_failures"] if f["wallet"] == W1)
+    assert "rate limit" in failure["errors"]["monad"]
     # The unread chain comes back within the hour, not on the three-day cycle
     # a fully-read wallet gets.
     refresh = diag["refresh_state"][W1]
     assert "monad" in refresh["last_error"]
     assert refresh["next_check"] <= NOW + 3600
     assert refresh.get("last_successful_read") is None
+
+
+def test_a_chain_error_is_recorded_without_the_key_its_url_carried():
+    sweep = {"chains": {"ethereum": {"errors_by_kind": {
+        "native": "429 Client Error: Too Many Requests for url: https://api.etherscan.io/v2/api?chainid=1&apikey=SECRETKEY123&module=account"}}}}
+    errors = tg._chain_errors(sweep, ["ethereum", "monad"])
+    assert "SECRETKEY123" not in errors["ethereum"] and "apikey=***" in errors["ethereum"]
+    assert errors["monad"] == "no error recorded"
 
 def test_a_wallet_whose_every_chain_failed_is_deferred_not_expanded(monkeypatch):
     """Nothing read is not progress: the wallet stays queued for the next run."""

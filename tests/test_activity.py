@@ -48,7 +48,7 @@ def test_a_failed_read_is_none_and_unknown():
 
 
 def test_an_unknown_chain_is_none():
-    assert act.fetch_activity("0xAAA", "bsc") is None
+    assert act.fetch_activity("0xAAA", "sei") is None
 
 
 def test_cache_spends_one_lookup_and_persists(tmp_path):
@@ -193,7 +193,7 @@ def test_an_rpc_eoa_reads_its_nonce_and_a_failure_is_none():
                                   _Resp(500, {})) is None
     assert act.fetch_rpc_activity("0xAAA", "monad", post=lambda url, json=None, timeout=None:
                                   _Resp(200, [{"id": 1, "error": "x"}])) is None
-    assert act.fetch_rpc_activity("0xAAA", "bsc") is None
+    assert act.fetch_rpc_activity("0xAAA", "sei") is None
 
 
 def test_measurable_chains_include_the_rpc_only_ones():
@@ -276,3 +276,100 @@ def test_the_cache_counts_readings_it_could_not_take(tmp_path):
     for i in range(3):
         cache.get(f"0x{i:040x}", "arbitrum")
     assert (cache.lookups, cache.failed) == (3, 2)
+
+
+# --- Blockscout cannot describe some addresses (2026-12-11) ---------------------
+# eth.blockscout.com answers 500 to /api/v2/addresses/<a> for some addresses on
+# every request, while /counters answers 200 with the full counts (measured on
+# 0x493f461a...: 31,641 transactions, 181,707 token transfers). The reading was
+# refused whole, the address stayed unmeasured, and the graph's twelve
+# value-ranked slots went to the same twelve such addresses run after run:
+# 12 of 22 lookups failed every run and feed health called the graph blind.
+
+
+def _info_fails(counters, *, counters_status=200):
+    def get(url, timeout=0, headers=None):
+        if url.endswith("/counters"):
+            return _Resp(counters_status, counters)
+        return _Resp(500, "Internal server error")
+    return get
+
+
+def test_blockscout_counters_and_rpc_bytecode_stand_in_for_a_refused_address_page():
+    asked = []
+
+    def post(url, json=None, timeout=None):
+        asked.append(url)
+        return _Resp(200, [{"id": 1, "result": "0x"}, {"id": 2, "result": "0x7b"}])
+
+    got = act.fetch_activity(
+        "0x493f461aead031cee2027f1b95370a692611acb9", "ethereum",
+        get=_info_fails({"transactions_count": "31641", "token_transfers_count": "181707"}),
+        post=post)
+    # Blockscout's own counts, not the nonce: the reading is not a thinner one.
+    assert got == {"is_contract": False, "txs": 31641, "token_transfers": 181707, "name": None}
+    assert act.is_busy(got) is True
+    assert asked and "ethereum" in asked[0]
+
+
+def test_the_bytecode_still_decides_contract_when_the_address_page_is_refused():
+    post = lambda url, json=None, timeout=None: _Resp(  # noqa: E731
+        200, [{"id": 1, "result": "0x6080604052"}, {"id": 2, "result": "0x1"}])
+    got = act.fetch_activity("0xAAA", "optimism",
+                             get=_info_fails({"transactions_count": "3", "token_transfers_count": "0"}),
+                             post=post)
+    assert got["is_contract"] is True and got["txs"] == 3
+
+
+def test_no_guessed_contract_flag_when_the_bytecode_cannot_be_read():
+    # A contract read as an EOA becomes a quiet "person" (rule 9): unmeasured instead.
+    got = act.fetch_activity("0xAAA", "ethereum",
+                             get=_info_fails({"transactions_count": "3", "token_transfers_count": "0"}),
+                             post=lambda url, json=None, timeout=None: _Resp(500, {}))
+    assert got is None
+
+
+def test_a_refused_address_page_with_refused_counters_is_unmeasured():
+    def post(url, json=None, timeout=None):
+        raise AssertionError("bytecode read with no counts to go with it")
+    got = act.fetch_activity("0xAAA", "ethereum", get=_info_fails({}, counters_status=500), post=post)
+    assert got is None
+
+
+def test_every_blockscout_chain_can_read_bytecode_over_rpc():
+    for chain in act.HOSTS:
+        assert chain in act.RPC_HOSTS or chain in act.RPC_FALLBACK or chain in act.CODE_RPC, chain
+
+
+def test_bsc_and_hyperevm_are_read_over_rpc():
+    """Both are chains of his world with no Blockscout host here: every address
+    on them was unmeasured for ever, so a service seen there could never be told
+    from a person."""
+    for chain in ("bsc", "hyperevm"):
+        assert chain in act.MEASURABLE_CHAINS
+        seen = []
+
+        def post(url, json=None, timeout=None, seen=seen):
+            seen.append(url)
+            return _Resp(200, [{"id": 1, "result": "0x"}, {"id": 2, "result": "0x2a"}])
+
+        got = act.fetch_activity("0xAAA", chain, post=post)
+        assert got["txs"] == 42 and got["source"] == "rpc" and seen
+
+
+def test_a_chain_with_no_reader_spends_no_lookup_and_is_no_failure(tmp_path):
+    # A coverage gap, not a failed read (CLAUDE.md: a plan refusal is not a rate limit).
+    def fetch(addr, chain):
+        raise AssertionError("asked a chain nothing can read")
+    cache = act.ActivityCache(tmp_path / "a.json", fetcher=fetch, sleep=lambda s: None)
+    assert cache.get("0xAAA", "sei") is None
+    assert (cache.lookups, cache.failed) == (0, 0)
+
+
+def test_the_cache_names_the_readings_it_could_not_take(tmp_path):
+    cache = act.ActivityCache(tmp_path / "a.json", fetcher=lambda a, c: None, sleep=lambda s: None)
+    for i in range(30):
+        cache.get(f"0x{i:040x}", "ethereum")
+    assert cache.failed == 30
+    assert cache.failed_keys[0] == f"ethereum:0x{0:040x}"
+    assert len(cache.failed_keys) == act.FAILED_KEYS_KEPT

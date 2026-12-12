@@ -932,7 +932,13 @@ that it is.
   readings there fall back to batched public RPC (a contract's nonce never
   reads quiet), transfer reads there are refused like a plan
   (`ReaderRefused`), and feed health calls the graph blind when half its
-  activity readings fail. Where Blockscout answers, it gives
+  activity readings fail (naming them, `failed_sample`). **Even where it
+  answers, eth.blockscout refuses some addresses' own page (500 on every
+  request, contracts among them, 2026-12-11)**: their counters still answer,
+  so the reading is those counts plus the bytecode over public RPC
+  (`CODE_RPC`), never a guessed flag. BSC and HyperEVM, which had no reader,
+  are read over RPC; a chain nothing can read spends no lookup and is no
+  failure. Where Blockscout answers, it gives
   address counters and labels (`chain/activity.py`), decoded transaction
   inputs (`chain/bridges.py`). The Hyperliquid explorer
   (`rpc.hyperliquid.xyz/explorer`, `userDetails`) returns the last 300

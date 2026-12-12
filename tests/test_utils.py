@@ -150,6 +150,30 @@ def test_an_etherscan_request_bounds_connect_and_read_separately(monkeypatch):
     assert read <= 30
 
 
+def test_an_etherscan_error_never_carries_the_api_key(monkeypatch):
+    """`requests` puts the whole URL in an HTTPError's text, query string and
+    all, and the key rides in the query string. Error text is written to
+    committed files (the walk's `partial_failures.errors`, 2026-12-11) in a
+    public repo, so the key is removed where the text is made."""
+    import requests as rq
+
+    from src import utils
+
+    key = "SECRETKEY123"
+    monkeypatch.setenv("ETHERSCAN_API_KEY", key)
+
+    def fake_get(url, params=None, timeout=None):
+        raise rq.exceptions.HTTPError(
+            f"429 Client Error: Too Many Requests for url: {url}?chainid=1&apikey={key}&module=account")
+
+    monkeypatch.setattr(utils.requests, "get", fake_get)
+    monkeypatch.setattr(utils.time, "sleep", lambda s: None)
+    doc = utils.etherscan_get({"module": "account", "action": "txlist"})
+    assert doc["status"] == "0" and "429" in doc["message"]
+    assert key not in doc["message"] and "apikey=***" in doc["message"]
+    assert utils.redact_secrets(f"x?apikey={key}&y=1 and {key}") == "x?apikey=***&y=1 and ***"
+
+
 def test_etherscan_get_retries_its_per_second_refusal_and_paces_for_its_plan(monkeypatch):
     # First live provenance run (2026-10-06): "Max calls per sec rate limit
     # reached (3/sec)" - the key's plan is 3 calls a second and this paced 4.
