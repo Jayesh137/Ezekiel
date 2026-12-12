@@ -1,35 +1,32 @@
 {
   "wallet": "0x558072bed86151b5f992144785e4c4f8059f9c55",
   "first_seen": "2026-11-25T21:06:42.701145+00:00",
-  "last_seen": "2026-12-10T08:57:12.559095+00:00",
-  "last_checked": "2026-12-10T08:57:12.559095+00:00",
-  "last_successful_read": "2026-12-10T08:57:12.559095+00:00",
-  "last_scored": "2026-12-10T08:57:12.559095+00:00",
+  "last_seen": "2026-12-12T22:51:01.766282+00:00",
+  "last_checked": "2026-12-12T22:51:01.766282+00:00",
+  "last_successful_read": "2026-12-12T22:51:01.766282+00:00",
+  "last_scored": "2026-12-12T22:51:01.766282+00:00",
   "best_score": 0.5466,
-  "latest_score": 0.45,
+  "latest_score": 0.3746,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
-    "reasons": [
-      "Shares rare HIP-3 markets: xyz:SP500",
-      "xyz:SP500: traded by ~12.4% of scanned wallets \u2014 too common to be evidence (no bonus)",
-      "Market bonus withheld: style veto in force"
+    "reasons": [],
+    "warnings": [
+      "Weak asset overlap",
+      "Too few position episodes to compare holding style"
     ],
-    "warnings": [],
     "vetoes": [
-      "Decision frequency 6x apart (1.25 vs 7.62 position episodes/day)"
+      "Decision frequency 6x apart (1.50 vs 8.71 position episodes/day)"
     ],
     "asset_overlap": {
       "overlap": [
         "BTC",
-        "LIT",
-        "xyz:SP500"
+        "LIT"
       ],
       "target_only": [
         "@107",
-        "DOGE",
-        "xyz:ANT"
+        "DOGE"
       ],
       "candidate_only": [
         "@272",
@@ -58,46 +55,36 @@
         "xyz:CRCL",
         "xyz:GOOGL",
         "xyz:MSTR",
-        "xyz:NVDA"
-      ],
-      "overlap_count": 3,
-      "rare_overlap": [
+        "xyz:NVDA",
         "xyz:SP500"
       ],
-      "jaccard": 0.0909
+      "overlap_count": 2,
+      "rare_overlap": [],
+      "jaccard": 0.0625
     },
     "market_rarity": {
-      "shared_markets": [
-        "xyz:SP500"
-      ],
+      "shared_markets": [],
       "rare_markets": [],
-      "classification": {
-        "xyz:SP500": "COMMON"
-      },
-      "description": "xyz:SP500 (common, ~12.4% of wallets)",
+      "classification": {},
+      "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.45,
-      "explanations": [
-        "xyz:SP500: traded by ~12.4% of scanned wallets \u2014 too common to be evidence (no bonus)",
-        "Market bonus withheld: style veto in force"
-      ],
-      "frequencies": {
-        "xyz:SP500": 0.12355
-      }
+      "score_without_bonus": 0.3746,
+      "explanations": [],
+      "frequencies": {}
     },
     "episodes": {
       "status": "insufficient_data",
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.0059,
+        "relative_size_dispersion": 0.0037,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
         "round_100_fraction": 0.0,
         "maker_share": 0.0
       },
-      "independent_sessions": 4,
+      "independent_sessions": 2,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -105,65 +92,6 @@
       "parent_event_ids": [
         "fill::@272:1795478400111:0",
         "fill::@334:1795478400111:0",
-        "fill::ARB:1795120275078:1091350893202065",
-        "fill::ARB:1795120275078:143295145521771",
-        "fill::ARB:1795120275078:242512035950291",
-        "fill::ARB:1795120275078:262245747537767",
-        "fill::ARB:1795120275078:39528184434768",
-        "fill::ARB:1795120275078:545707040753086",
-        "fill::ARB:1795120275078:629794616572130",
-        "fill::ARB:1795120275078:630506430980504",
-        "fill::ARB:1795120275078:747585470197629",
-        "fill::ARB:1795120275078:801487286799199",
-        "fill::ARB:1795120275078:809676793104779",
-        "fill::ARB:1795120275078:82127885969204",
-        "fill::ARB:1795120275078:930474344059003",
-        "fill::ARB:1795120275078:945323355506935",
-        "fill::ARB:1795120275078:953428301365465",
-        "fill::ARB:1795120275078:964237605960196",
-        "fill::ARB:1795120275078:966352689439753",
-        "fill::ARB:1795120332266:208313745991893",
-        "fill::ARB:1795120332266:256079696197495",
-        "fill::ARB:1795120332266:387119884432342",
-        "fill::ARB:1795120332266:405941156221195",
-        "fill::ARB:1795120332266:45776604891307",
-        "fill::ARB:1795120332266:467139272851352",
-        "fill::ARB:1795120332266:490349850055110",
-        "fill::ARB:1795120332266:587080844833432",
-        "fill::ARB:1795120332266:655335476141310",
-        "fill::ARB:1795120332266:709359014623853",
-        "fill::ARB:1795120332266:922711633173786",
-        "fill::ARB:1795120358484:1009428624179142",
-        "fill::ARB:1795120358484:1080578531136388",
-        "fill::ARB:1795120358484:14042739932123",
-        "fill::ARB:1795120358484:190942133550647",
-        "fill::ARB:1795120358484:214940320002696",
-        "fill::ARB:1795120358484:245906499912511",
-        "fill::ARB:1795120358484:344678468050558",
-        "fill::ARB:1795120358484:398016916442863",
-        "fill::ARB:1795120358484:600099094209484",
-        "fill::ARB:1795120358484:657668840483569",
-        "fill::ARB:1795120358484:716308802510588",
-        "fill::ARB:1795120358484:867005363999769",
-        "fill::ARB:1795120380585:1051374106758529",
-        "fill::ARB:1795120380585:1054087044278762",
-        "fill::ARB:1795120380585:1073974486830853",
-        "fill::ARB:1795120380585:172812802808091",
-        "fill::ARB:1795120380585:230466964252118",
-        "fill::ARB:1795120380585:523385848622285",
-        "fill::ARB:1795120380585:542335064482209",
-        "fill::ARB:1795120380585:702310899153531",
-        "fill::ARB:1795120380585:786963818239379",
-        "fill::ARB:1795120380585:814018232431387",
-        "fill::ARB:1795120406215:133568048715200",
-        "fill::ARB:1795120406215:150110330560583",
-        "fill::ARB:1795120406215:294676925319185",
-        "fill::ARB:1795120406215:29761655630094",
-        "fill::ARB:1795120406215:603600837762760",
-        "fill::ARB:1795120406215:629180074804065",
-        "fill::ARB:1795120406215:69727402073377",
-        "fill::ARB:1795120406215:699150758012138",
-        "fill::ARB:1795120406215:934854376084137",
         "fill::ARB:1795445730918:103459313401628",
         "fill::ARB:1795445730918:1115615999948584",
         "fill::ARB:1795445730918:132867288750099",
@@ -358,7 +286,66 @@
         "fill::ARB:1795561464629:637976218948297",
         "fill::ARB:1795561465784:249002543724346",
         "fill::ARB:1795561466864:761363679888675",
-        "fill::ARB:1795561468003:449152994880374"
+        "fill::ARB:1795561468003:449152994880374",
+        "fill::ARB:1795561470983:1125637128635135",
+        "fill::ARB:1795561472128:453870311579136",
+        "fill::ARB:1795561473137:173492426835740",
+        "fill::ARB:1795561476120:851237939714063",
+        "fill::ARB:1795561480702:932720320534935",
+        "fill::ARB:1795561481055:106893287421489",
+        "fill::ARB:1795561481320:5787594020023",
+        "fill::ARB:1795561482108:1043709824429622",
+        "fill::ARB:1795561483198:725358653957380",
+        "fill::ARB:1795561484298:742845707619751",
+        "fill::ARB:1795561486155:553177935108351",
+        "fill::ARB:1795561487176:424405402854194",
+        "fill::ARB:1795561488192:218818440328953",
+        "fill::ARB:1795561489231:131973720736506",
+        "fill::ARB:1795561490236:342252656859175",
+        "fill::ARB:1795561491728:980165764513900",
+        "fill::ARB:1795561498665:599859251013041",
+        "fill::ARB:1795561498665:850012718808695",
+        "fill::ARB:1795561501667:612591848181470",
+        "fill::ARB:1795561501734:1032597098997853",
+        "fill::ARB:1795561501734:1068636957897570",
+        "fill::ARB:1795561501734:1098979313050986",
+        "fill::ARB:1795561501734:885685760987659",
+        "fill::ARB:1795561502271:973425838691377",
+        "fill::ARB:1795561503091:1066320459006544",
+        "fill::ARB:1795561503091:85888423286489",
+        "fill::ARB:1795561504820:784192756800667",
+        "fill::ARB:1795561505374:723730947592549",
+        "fill::ARB:1795561524022:1118405003653949",
+        "fill::ARB:1795561524841:314103086080178",
+        "fill::ARB:1795561526853:653308082158888",
+        "fill::ARB:1795561528559:917386321965074",
+        "fill::ARB:1795561529629:780225644795145",
+        "fill::ARB:1795561530714:205544708269391",
+        "fill::ARB:1795561532720:788701951732874",
+        "fill::ARB:1795561534755:21579550023136",
+        "fill::ARB:1795561536672:438717582173695",
+        "fill::ARB:1795561537684:490691146846901",
+        "fill::ARB:1795561538755:52814353513569",
+        "fill::ARB:1795561540422:805093656459938",
+        "fill::ARB:1795561541940:316090147114743",
+        "fill::ARB:1795561542973:105861809297048",
+        "fill::ARB:1795561544042:830082364536207",
+        "fill::ARB:1795561545909:1028156525350846",
+        "fill::ARB:1795561547007:727151928978630",
+        "fill::ARB:1795561548854:949743712999887",
+        "fill::ARB:1795561550838:667038323523675",
+        "fill::ARB:1795561551872:107185271008318",
+        "fill::ARB:1795561552793:421717134388109",
+        "fill::ARB:1795561552793:655457726154165",
+        "fill::ARB:1795561552862:506800900871782",
+        "fill::ARB:1795561552862:930245103118848",
+        "fill::ARB:1795561552947:247346343697793",
+        "fill::ARB:1795561553417:420753950672305",
+        "fill::ARB:1795561555258:53723539498942",
+        "fill::ARB:1795561555258:764786577223812",
+        "fill::ARB:1795561555874:528131820307625",
+        "fill::ARB:1795561557979:328389572616903",
+        "fill::ARB:1795561559677:1051104906466018"
       ]
     }
   },
@@ -467,6 +454,27 @@
         "loss_handling": 0.5962
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-12T22:51:01.766282+00:00",
+      "score": 0.3746,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.5225,
+        "timing_profile": null,
+        "leverage_profile": 0.4499,
+        "entry_exit_style": 0.2072,
+        "hold_duration": null,
+        "account_size": 0.5117,
+        "trade_sequencing": 0.7913,
+        "position_sizing": 0.0556,
+        "order_profile": null,
+        "activity": 0.5382,
+        "direction_bias": null,
+        "position_management": 0.7565,
+        "loss_handling": 0.5504
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "ACTIVE",
@@ -476,7 +484,7 @@
   "discovery_sources": [
     "leaderboard"
   ],
-  "last_positive_evidence": "2026-12-10T08:57:03.309759+00:00",
+  "last_positive_evidence": "2026-12-12T22:50:53.140004+00:00",
   "observations": [
     {
       "status": "ok",
@@ -569,17 +577,40 @@
       "source": "leaderboard",
       "positive": true,
       "observed_at": "2026-12-10T08:57:03.309759+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796657093854,
+      "coverage": {
+        "start_ms": 1795301438530,
+        "end_ms": 1797115838530,
+        "pages": 2,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1795301438530,
+        "requested_start_ms": 1795301438530,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1797115838530,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-12T22:50:53.140004+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795078608787,
-    "end_ms": 1796893008787,
+    "start_ms": 1795301438530,
+    "end_ms": 1797115838530,
     "pages": 2,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795078608787,
-    "requested_start_ms": 1795078608787,
+    "fetched_start_ms": 1795301438530,
+    "requested_start_ms": 1795301438530,
     "cached": true,
     "local_retention_fills": 50000
   }
