@@ -1451,7 +1451,24 @@ GCR_ALERTS = {
 }
 
 
-def alert_gcr(kind: str, hit: dict) -> bool:
+GCR_RULED_ALERTS = {
+    # After the operator ruled the target GCR (2026-12-12): GCR's wallets are
+    # his, so each of these is a Hyperliquid wallet of his appearing (CRITICAL).
+    "hyperliquid": ("CRITICAL", "A Wallet of His (GCR Side) Appeared on Hyperliquid",
+                    "One of GCR's addresses that is not yet a known wallet of his acted\n"
+                    "on Hyperliquid. The target was ruled GCR, so this is his: follow it,\n"
+                    "and rule it him to put it under the close watch."),
+    "bridge": ("CRITICAL", "A Wallet of His (GCR Side) Deposited Through the Hyperliquid Bridge",
+               "A deposit credits whatever account it names, so this can open an\n"
+               "account of his that no endpoint for the address itself would show."),
+    "new_hl_accounts": ("CRITICAL", "A New Hyperliquid Account of His, Behind GCR's Exchange Account",
+                        "A quiet wallet paid one of GCR's exchange deposit addresses and holds a\n"
+                        "Hyperliquid account. A deposit address belongs to one exchange account,\n"
+                        "and the target was ruled GCR: this is a wallet of his to follow."),
+}
+
+
+def alert_gcr(kind: str, hit: dict, ruled: bool = False) -> bool:
     """One GCR tripwire hit (src/gcr_wallets.py), routed by what it is about.
 
     CRITICAL only for a GCR address in the target's transfer graph: flow between
@@ -1459,8 +1476,11 @@ def alert_gcr(kind: str, hit: dict) -> bool:
     GCR and not yet the target (HIGH). Until 2026-12-12 this alert's subject
     carried no severity token, so it would have reached no channel and been
     recorded as a delivery failure. An unknown kind still routes HIGH.
+    `ruled` (the operator ruled the target GCR, 2026-12-12) makes every hit a
+    wallet of his appearing: CRITICAL.
     """
-    level, title, meaning = GCR_ALERTS.get(
+    table = {**GCR_ALERTS, **GCR_RULED_ALERTS} if ruled else GCR_ALERTS
+    level, title, meaning = table.get(
         kind, ("HIGH", "GCR Tripwire", "A GCR tripwire fired with a kind this alert does not know."))
     address = (hit.get("address") or "").lower()
     lines = [address_line(address, "GCR address"), f"Tier: {hit.get('tier') or 'n/a'}"]

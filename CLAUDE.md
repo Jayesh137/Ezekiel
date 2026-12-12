@@ -170,6 +170,10 @@ standing state and the rule each incident taught.
   The last two share P160F's Binance deposit address `0x373d7f33…`. None of
   the three has a Hyperliquid account. Evidence: the rulings' notes, and the
   local (uncommitted) `reports/Recent HYPE and USDC flow trace.md`.
+  **Since 2026-12-12** it also holds GCR's six Hyperliquid accounts (the
+  operator ruled the target GCR; see the GCR section) and two more wallets of
+  P160F's circle on two vectors each, `0x2bb7d1c7…` and `0xa05800f6…` (no HL
+  account): 13 known wallets, the close watch's step cap 25 minutes.
 - **His book is about half hedged (measured 2026-12-09, live on the dashboard's
   Connected page).** Spot in his own wallets covers 56% of his $92.1M perp
   short notional:
@@ -233,16 +237,22 @@ standing state and the rule each incident taught.
   co-firing detector is a tripwire for a habit he has not shown, not the net
   that finds him; the custody-gap vectors (execution program, dormancy,
   provenance) keep that job.
-- **GCR's own Hyperliquid accounts are found, and stay separate from the
-  target (2026-12-12).** Five trading accounts reached through his exchange
-  deposit addresses, last active 2026-08..11, joined to the target by nothing
-  measured. They are a GCR tripwire, not his wallets, until the operator rules
-  (`gcr_question` in the decision queue; the GCR section below has the evidence).
+- **The operator ruled the target GCR (2026-12-12), so GCR's Hyperliquid
+  accounts are his wallets.** Six accounts reached through GCR's exchange
+  deposit addresses (`0xffbd3e51…` peak $51.4M, `0x54d796f9…`, `0x37cbd9eb…`,
+  `0x317fc9cc…`, `0x51396d7f…`, `0x3216c586…`), last active 2026-08..11, are
+  in `known_self_wallets`: the close watch, position notices and the phone's
+  list follow them. Nothing measured joins them to the target; the ruling is
+  an identity judgement, recorded in each note. The GCR section has the rest.
 - **Decisions waiting on the operator are listed, not buried.** Read
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held
   `0x793a3e8a…`, `0xda0932d2…`, `0x160f6ef9…`, `0x41ba52ee…` and the
   `0xdd53c529…` watch question; three of those were ruled his on 2026-12-09.
+  On 2026-12-12 the operator ruled GCR's accounts his and delegated the rest:
+  two suspects ruled his on two vectors, four `unsure` with notes (one vector,
+  or dormancy alone), and `0xdd53c529…` `unsure` and still watched. The queue
+  read empty after.
 - **Every scheduled workflow was failing on 2026-10-27, and trace had not
   finished since 2026-10-18** (eight days of no roster/casebook/accounting).
   Four causes, each measured and replayed: the keeper re-dispatching a
@@ -313,6 +323,11 @@ Each one cost a real finding or a real outage. The story is in the incident log.
 - **First readings:** an absent previous record is a BASELINE for a fact about
   the past (an agent approval) and counts as BELOW THE BAND for a live state
   (size ratio) — and ask whether the whole RECORD can be new, not just a field.
+- **A wallet newly known to be his arrives with a past.** Each detector that
+  judges its actions as news needs a first-reading rule. An empty store is not
+  one, because P160F is read every run and stores nothing. Read the ruling's
+  time (`utils.joined_his_set`) or the detector's own record of a past read
+  (GCR's six accounts, 2026-12-12).
 - **The severity token is the routing key.** Only `ESCALATING_SEVERITIES`
   (CRITICAL/HIGH) route; an invented word reaches no channel and marks health
   false. Ask `_severity_of`, not "did an alert fire". CRITICAL is about HIM;
@@ -642,7 +657,9 @@ trade reviews (`Trade Reviews.pdf`, 406 images extracted to
 `trade_review_images/`, catalogued in `trade_review_index.json`). Structured in
 `research/gcr_reference.json`; tested by `src/gcr_hypothesis.py`.
 
-**The operator puts the odds that this wallet is GCR's at 55-75%.** So:
+**The operator ruled on 2026-12-12 that the target is GCR** (55-75% before
+the ruling). GCR's own wallets are therefore his, and the profile below still
+must not be used circularly:
 
 - The profile must be able to move that estimate DOWN. A test that can only
   confirm is worthless. `check_*` returns CONTRADICTS as readily as CONSISTENT.
@@ -816,9 +833,26 @@ withdrawals) is the exchange, not him.
 - **Habit:** GCR sends repdigit tests (111, 1,111, 2,222). The target's world
   never did once in 4,439 sends; it tests with 1,000/5,000/10,000.
 
-That lowers, without settling, the odds that the target is GCR. **The odds stay
-the operator's.** The decision queue carries one `gcr_question`. GCR's accounts
-never enter the roster or the casebook without a ruling.
+That lowered, without settling, the odds that the target is GCR, and **the
+operator ruled that he is (2026-12-12)**: GCR's six HL accounts are in
+`known_self_wallets`. Also measured before the ruling: their HL ledgers have no
+counterparty in his world, the target's 36 inflows ≥$500K (2025-08..2026-04)
+pair with no GCR exit by amount and time, and shared session timing is at
+chance (2 observed v 2.9). The ruling put three things in motion:
+- **The tripwire runs in ruled mode** (`gcr_wallets.ruled_his`, derived from
+  config). A graph hit is the cluster itself and is recorded only; a known
+  account acting is the close watch's to report. A GCR address not yet known
+  appearing on HL, a Bridge2 deposit by one, or a new quiet sharer with an HL
+  account pages **CRITICAL** as a new wallet of his.
+- **The perimeter adds GCR's world** (`gcr_wallets.perimeter_rows`): GCR's
+  wallets as `identity`, GCR's exchange deposit addresses as `deposit`
+  (`0x0c170aa3…` `hl_native`). Provenance and attribution now flag a new
+  account funded from them or paying them. Leads stay out.
+- **A wallet ruled his arrives with a past, and its past is a baseline**
+  (`utils.joined_his_set`, the ruling's `at`). The collector's action step
+  and attribution's per-account withdrawal history would have paged every
+  old withdrawal of the six as CRITICAL. Each now records anything dated
+  before the ruling and never pages it.
 
 **The 2021-2022 cluster is not on Hyperliquid, checked properly.** Ten addresses (the nine cluster
 members plus the NFT buyer) against twelve endpoints each — perp state, spot,
@@ -868,7 +902,7 @@ watches four things:
   account. Etherscan reads tokens and native ETH; the first reading is a
   baseline.
 
-The last three page HIGH, each once. **Two of its halves were dead
+The last three page HIGH, each once (CRITICAL in ruled mode, above). **Two of its halves were dead
 until 2026-12-12.** The Blockscout bridge read answered 403 from 2026-10-06.
 The alert subject carried no severity token, so a hit would never have
 routed. Watch out for two traps the tests pin: matching on shared exchange

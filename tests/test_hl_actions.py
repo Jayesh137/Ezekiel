@@ -228,3 +228,31 @@ def test_an_unparseable_signer_list_names_nobody_and_does_not_raise():
     row = {**CONVERT, "action": {**CONVERT["action"], "signers": "not json"}}
     act = ha.own_actions([row], TR)[0]
     assert act["parties"] == [] and act["destination"] is None
+
+
+def _act(h, t, dest="0x" + "7" * 40):
+    return {"hash": h, "time": t, "type": "usdSend", "destination": dest, "user": "0x" + "1" * 40}
+
+
+def test_news_is_only_what_the_store_has_not_seen():
+    acts = [_act("0xa", 1_000), _act("0xb", 2_000)]
+    assert [a["hash"] for a in ha.news(acts, {"0xa"})] == ["0xb"]
+
+
+def test_a_wallets_first_reading_is_a_baseline_not_news():
+    # A wallet the collector has never read: its window is its past.
+    assert ha.news([_act("0xa", 1_000)], set(), first=True) == []
+
+
+def test_an_empty_store_is_not_a_first_reading():
+    # P160F is read every run and has never acted on Hyperliquid: its first
+    # action is news, though nothing of it is stored.
+    assert [a["hash"] for a in ha.news([_act("0xa", 1_000)], set())] == ["0xa"]
+
+
+def test_actions_from_before_a_wallet_joined_his_set_are_its_past():
+    # GCR's accounts joined on a ruling; the replica tip may store a new action
+    # of theirs first, so the store is not empty when the explorer's older
+    # window arrives. The ruling's time, not the store, says what is past.
+    acts = [_act("0xold", 1_000_000), _act("0xnew", 3_000_000)]
+    assert [a["hash"] for a in ha.news(acts, {"replica:1:2"}, joined_s=2_000)] == ["0xnew"]

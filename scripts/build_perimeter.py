@@ -109,6 +109,8 @@ def main(argv=None, *, post=None, substrate=None, now=None, is_hot=None,
     except RuntimeError as exc:
         registry, notes = {}, [f"trace registry unreadable: {exc}"]
     solana = _read(data / "labels" / "solana_addresses.json").get("addresses") or {}
+    from src.gcr_wallets import perimeter_rows
+    gcr = perimeter_rows(config, _read(data / "labels" / "gcr_addresses.json"))
     services, hot = load_services(config, data)
     contract, busy, _known = measured(data)
     hot_test = is_hot or (lambda a: a in hot or busy(a) or contract(a))
@@ -122,7 +124,8 @@ def main(argv=None, *, post=None, substrate=None, now=None, is_hot=None,
     def build(found, families, substrate_at, rules_version):
         doc = pm.build(config=config, sentinels=sentinels, trace_report=trace_report,
                        trace_registry=registry, solana=solana, associates_found=found,
-                       families=families, services=services, previous=previous, now_iso=now_iso)
+                       families=families, services=services, previous=previous, now_iso=now_iso,
+                       gcr=gcr)
         doc.update(associates=found, substrate_at=substrate_at, rules_version=rules_version,
                    notes=notes, alerted=list(previous.get("alerted") or []))
         return doc
@@ -172,6 +175,8 @@ def main(argv=None, *, post=None, substrate=None, now=None, is_hot=None,
             m = doc["members"][addr]
             if addr in doc["alerted"] or m["weight"] < 0.6 or m.get("hl_native"):
                 continue            # an exchange's HyperCore deposit account is HL by nature
+            if "gcr_labels" in m.get("sources", []):
+                continue            # the GCR tripwire reads these strictly and pages them
             if alert_perimeter_hl_account(m, m["hl"]):
                 doc["alerted"].append(addr)
     utils.atomic_write_json(out_dir / "latest.json", doc)

@@ -19,6 +19,25 @@ def load_config():
     with open(CONFIG_PATH) as f:
         return json.load(f)
 
+
+def joined_his_set(config: dict) -> dict:
+    """Address -> unix seconds at which a `him` ruling made it his.
+
+    A wallet ruled his arrives with a past. Detectors that judge its actions
+    as news read this to tell that past (a baseline, recorded) from what it does
+    once it is known (news). A wallet configured by hand has no ruling and no
+    entry here; its first reading is a baseline by each detector's own rule."""
+    from datetime import datetime
+    out = {}
+    for address, ruling in (config.get("casebook_rulings") or {}).items():
+        if not isinstance(ruling, dict) or ruling.get("verdict") != "him":
+            continue
+        try:
+            out[str(address).lower()] = int(datetime.fromisoformat(str(ruling["at"])).timestamp())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
 # --- Hyperliquid API ---
 
 def hl_read(request_body: dict, retries: int = 3, *, timeout=None) -> dict:

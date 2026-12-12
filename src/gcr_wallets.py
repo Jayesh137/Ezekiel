@@ -398,14 +398,57 @@ def deposit_sharers(inflows: dict, data: dict | None = None) -> list[dict]:
     return out
 
 
+def ruled_his(config: dict, data: dict | None = None) -> set:
+    """GCR's addresses the operator has made his: in `known_self_wallets` or
+    ruled `him`. Any one means the target was ruled GCR (2026-12-12), and the
+    tripwire turns from "does GCR touch the target?" to "has a new wallet of his
+    appeared on GCR's side?"."""
+    data = data if data is not None else load_addresses()
+    gcr = {str(a).lower() for a in (data.get("addresses") or {})}
+    his = {str(w).lower() for w in config.get("known_self_wallets") or []}
+    his |= {str(a).lower() for a, r in (config.get("casebook_rulings") or {}).items()
+            if isinstance(r, dict) and r.get("verdict") == "him"}
+    return gcr & his
+
+
+def perimeter_rows(config: dict, data: dict | None = None) -> dict:
+    """GCR's world as perimeter roles, once the operator ruled the target GCR.
+
+    His own wallets (confirmed, linked) become `identity`, his exchange deposit
+    addresses `deposit` (a HyperCore one is HL by nature, `hl_native`). Before
+    a ruling, nothing: GCR's world was measured separate from the target's, and
+    joining them on a hypothesis would manufacture the links (rule: never
+    circular). Leads stay out either way."""
+    data = data if data is not None else load_addresses()
+    if not ruled_his(config, data):
+        return {}
+    out = {}
+    for address, rec in (data.get("addresses") or {}).items():
+        tier = rec.get("tier")
+        if tier in ("confirmed", "linked"):
+            out[address.lower()] = {"role": "identity",
+                                    "why": f"GCR's wallet ({tier}); the target was ruled GCR"}
+        elif tier == "exchange_deposit":
+            row = {"role": "deposit", "why": "GCR's exchange deposit address; the target was "
+                                             "ruled GCR"}
+            if rec.get("venue") == "hyperliquid":
+                row["hl_native"] = True
+            out[address.lower()] = row
+    return out
+
+
 def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
                  data: dict | None = None, previous: dict | None = None,
                  sharers: list | None = None, sharer_reads: dict | None = None,
                  sharers_unreadable: list | None = None,
-                 now: datetime | None = None) -> dict:
+                 now: datetime | None = None, ruled: set | None = None) -> dict:
     """The reading. `sharer_reads` maps a sharer address to its measured class
     and Hyperliquid role: {"class": quiet|busy|contract|unmeasured,
-    "hl_role": str|None}."""
+    "hl_role": str|None}. `ruled` holds GCR's addresses the operator made his
+    (`ruled_his`); with any, GCR's wallets are in the target's cluster, so a
+    graph hit is the cluster itself (recorded, never paged) and a known account
+    of his acting is the close watch's to report."""
+    ruled = {str(a).lower() for a in ruled or ()}
     data = data if data is not None else load_addresses()
     now = now or datetime.now(UTC)
     graph = {str(a).lower() for a in (graph_addresses or [])}
@@ -457,10 +500,11 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
     # construction.
     graph_before = set((previous or {}).get("graph_seen") or [])
     hl_before = set((previous or {}).get("hl_active_seen") or [])
-    due = {"graph": [h for h in graph_hits if h["address"] not in graph_before],
+    due = {"graph": [] if ruled else [h for h in graph_hits if h["address"] not in graph_before],
            "hyperliquid": [h for h in active
-                           if h.get("woke") or h["address"] not in hl_before],
-           "bridge": br_hits,
+                           if (h.get("woke") or h["address"] not in hl_before)
+                           and h["address"] not in ruled],
+           "bridge": [h for h in br_hits if h["address"] not in ruled],
            "new_hl_accounts": new_hl}
     return {
         "computed_at": now.isoformat(),
@@ -474,8 +518,10 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
         "hl_active_seen": sorted(hl_before | {h["address"] for h in active
                                                if not h.get("woke")}),
         "unreadable": unknown,
-        "clean": not graph_hits and not live and not new_hl,
-        "reading": _reading(graph_hits, live, unknown, new_hl),
+        "clean": (not any(due.values()) if ruled
+                  else not graph_hits and not live and not new_hl),
+        "reading": _reading(graph_hits, live, unknown, new_hl, ruled=ruled, due=due),
+        "ruled": sorted(ruled),
         "hl_accounts": hl_accounts(data, baselines),
         "hl_baselines": baselines,
         "bridge_seen": seen_bridge[-2000:],
@@ -487,7 +533,20 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
     }
 
 
-def _reading(graph_hits, live, unknown, new_hl=None) -> str:
+def _reading(graph_hits, live, unknown, new_hl=None, ruled=None, due=None) -> str:
+    if ruled:
+        if any((due or {}).values()):
+            return ("A wallet of his moved on GCR's side: a GCR address not yet known "
+                    "appeared on Hyperliquid or deposited, or a new wallet behind his "
+                    "exchange account trades there. The operator ruled the target GCR "
+                    "(2026-12-12), so each is a Hyperliquid wallet of his to follow.")
+        if unknown:
+            return (f"Nothing new, but {len(unknown)} reading(s) failed — this is "
+                    f"not a clean result.")
+        return (f"Quiet. The operator ruled the target GCR (2026-12-12): {len(ruled)} "
+                f"of GCR's addresses are his and the close watch follows them. No other "
+                f"GCR address appeared on Hyperliquid or deposited, and no new wallet "
+                f"behind his exchange accounts trades there.")
     if graph_hits:
         return ("A GCR-controlled address has moved into range of the target. "
                 "This is flow, not style — treat it as the strongest evidence "

@@ -287,3 +287,34 @@ def test_read_sharers_reads_recent_senders_first_and_rereads_unmeasured_ones():
     script.read_sharers(DATA, previous, l1=l1, core=lambda d: [],
                         classify=lambda s: asked.append(s["address"]) or {"class": "busy", "hl_role": None})
     assert asked == ["0xnew2025", "0xold2021", "0xunsure"]
+
+
+def test_main_in_ruled_mode_pages_new_wallets_of_his_and_not_the_graph(tmp_path, monkeypatch):
+    """Once a GCR address is his (the operator ruled the target GCR), the graph
+    hit is the cluster itself and every page is about him."""
+    monkeypatch.setattr(gw, "WATCH_DIR", tmp_path)
+    monkeypatch.setattr(script, "WATCH_DIR", tmp_path)
+    monkeypatch.setattr(script, "load_addresses", lambda: DATA)
+    monkeypatch.setattr(script, "load_config", lambda: {
+        "target_wallet": "0xtarget", "known_self_wallets": ["0xeee"],
+        "casebook_rulings": {"0xeee": {"verdict": "him", "at": "2026-12-12T00:00:00+00:00"}}})
+    paged = []
+    monkeypatch.setattr("src.alerts.alert_gcr",
+                        lambda kind, hit, ruled=False: paged.append((kind, hit["address"], ruled)))
+    from datetime import UTC, datetime, timedelta
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    pool = {"updated_at": (now - timedelta(hours=1)).isoformat(), "deposits": []}
+    states = {"0xaaa": {"read_ok": True, "role": "missing"},
+              "0xeee": {"read_ok": True, "last_activity_ms": 10_000_000_000}}
+    sharer = {"deposit": "0xdep", "address": "0xnew", "usd": 4_494_802.68, "eth": 0.0, "count": 2,
+              "first_ts": 1, "last_ts": 2, "chains": ["ethereum"], "tx_hash": "0xt"}
+
+    def run(sharers, reads):
+        return script.main(now=now, graph={"0xaaa"}, states=states, pool=pool,
+                           sharer_reader=lambda: (sharers, reads, []))
+
+    run([], {})
+    assert paged == [], "the graph hit is his own cluster once GCR is ruled his"
+    run([dict(sharer)], {"0xnew": {"class": "quiet", "hl_role": "user"}})
+    assert paged == [("new_hl_accounts", "0xnew", True)]
+    assert json.loads((tmp_path / "latest.json").read_text())["ruled"] == ["0xeee"]

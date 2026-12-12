@@ -308,7 +308,7 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
 
     # Judge, merge, alert. Stored findings are judged again against today's
     # perimeter: one judged while a member was missing from it does not stand.
-    found = at.classify_all(events, index)
+    found = at.classify_all(at.mark_baseline(events, utils.joined_his_set(config)), index)
     by_key = {f["key"]: f for f in at.classify_all(previous.get("findings") or [], index)}
     new = [f for f in found if f["key"] not in by_key]
     for f in found:

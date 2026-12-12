@@ -84,6 +84,25 @@ def test_his_account_withdrawing_to_a_new_address_reuses_the_foreign_destination
     assert sent["foreign"] and sent["foreign"][0][1] == "withdraw3" and sent["foreign"][0][2] == NEW
 
 
+def test_a_wallet_ruled_his_brings_its_past_withdrawals_as_a_baseline(sandbox, monkeypatch):
+    # Ruled his after these withdrawals (GCR's accounts, 2026-12-12): its past
+    # is recorded, never paged; what it does after the ruling pages as before.
+    tmp, sent = sandbox
+    from datetime import UTC, datetime
+    at = datetime.fromtimestamp(1_790_000_100, tz=UTC).isoformat()
+    monkeypatch.setattr(utils, "load_config", lambda: {
+        "target_wallet": T, "known_self_wallets": [TR],
+        "casebook_rulings": {TR: {"verdict": "him", "note": "", "at": at}}})
+    cb.main([], readers=readers(user={TR: [fw(TR, NEW, 1e6, 50, "0xold", nonce=7)]}))
+    st = _state(tmp)
+    old = [f for f in st["findings"] if f["ref"] == "0xold"][0]
+    assert old["severity"] is None and old["baseline"] and not sent["foreign"]
+    cb.main([], readers=readers(user={TR: [fw(TR, NEW, 1e6, 50, "0xold", nonce=7),
+                                           fw(TR, NEW, 2e6, 200, "0xnew", nonce=8)]},
+                                head=2_000))
+    assert [a[2] for a in sent["foreign"]] == [NEW] and len(sent["foreign"]) == 1
+
+
 def test_a_failed_read_keeps_the_cursor_and_the_other_sources_still_run(sandbox):
     tmp, sent = sandbox
     cb.main([], readers=readers(head=500))
