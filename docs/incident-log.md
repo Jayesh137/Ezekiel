@@ -3889,3 +3889,22 @@ neither links `0xdd53c529…` to him nor clears it. Zero-value transfers from
 **Rule.** **A field built from a rolling window is a reading of the window,
 not of the wallet.** When a complete store of the same facts exists, read it
 too, and keep what was seen.
+
+## 2026-12-12 — the decision queue hid the questions it was built to show
+
+**Found reading production after #472.** `data/decisions/latest.json` counted
+6 suspects, 1 GCR question and 1 watch question, but its five-item `pending`
+list held five suspects at 0.3-0.7%. The digest line names the first three. So
+neither the GCR question (#472) nor the `0xdd53c529…` watch question (open 92
+days) reached the digest or the Tripwires card. The ranking put every suspect
+first and cut after. "+N more" counted the cut list, so it said 2 where 5
+waited.
+
+**Fix.** One decision of each kind leads: the strongest suspect, the GCR
+question, the oldest watch question. The other suspects follow, then the
+other watch questions. "+N more" counts the whole queue. On production's
+data, the line now names the top suspect, GCR's 7 HL accounts and
+`0xdd53c529…` watched 92 days, then "+5 more".
+
+**Rule.** **A queue cut by rank must not let one kind of entry crowd out
+another.** Several kinds share the seats here, so give each kind one first.
