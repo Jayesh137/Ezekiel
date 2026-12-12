@@ -1,13 +1,13 @@
 {
   "wallet": "0x5e7cb6ad5a3a9a27b620c289414302f102f66d85",
-  "last_checked": "2026-12-10T08:47:14.208052+00:00",
+  "last_checked": "2026-12-12T13:06:24.154157+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-11-20T17:00:05.764435+00:00",
   "discovery_sources": [
     "bridge_depositor"
   ],
-  "last_successful_read": "2026-12-10T08:47:14.208052+00:00",
-  "last_positive_evidence": "2026-12-10T08:47:06.991506+00:00",
+  "last_successful_read": "2026-12-12T13:06:24.154157+00:00",
+  "last_positive_evidence": "2026-12-12T13:06:16.810813+00:00",
   "observations": [
     {
       "status": "ok",
@@ -192,24 +192,47 @@
       "source": "bridge_depositor",
       "positive": true,
       "observed_at": "2026-12-10T08:47:06.991506+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1795266365250,
+      "coverage": {
+        "start_ms": 1795266365250,
+        "end_ms": 1797080765250,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1795266365250,
+        "requested_start_ms": 1795266365250,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1797080765250,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-12T13:06:16.810813+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795078024901,
-    "end_ms": 1796892424901,
+    "start_ms": 1795266365250,
+    "end_ms": 1797080765250,
     "pages": 1,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795078024901,
-    "requested_start_ms": 1795078024901,
+    "fetched_start_ms": 1795266365250,
+    "requested_start_ms": 1795266365250,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_seen": "2026-12-10T08:47:14.208052+00:00",
-  "last_scored": "2026-12-10T08:47:14.208052+00:00",
+  "last_seen": "2026-12-12T13:06:24.154157+00:00",
+  "last_scored": "2026-12-12T13:06:24.154157+00:00",
   "best_score": 0.2349,
-  "latest_score": 0.1882,
+  "latest_score": 0.1508,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
@@ -217,18 +240,19 @@
     "reasons": [],
     "warnings": [
       "Weak asset overlap",
+      "Very different trading frequency",
       "Too few position episodes to compare holding style"
     ],
-    "vetoes": [],
+    "vetoes": [
+      "Decision frequency 6x apart (1.50 vs 0.25 position episodes/day)"
+    ],
     "asset_overlap": {
       "overlap": [],
       "target_only": [
         "@107",
         "BTC",
         "DOGE",
-        "LIT",
-        "xyz:ANT",
-        "xyz:SP500"
+        "LIT"
       ],
       "candidate_only": [
         "@142",
@@ -245,7 +269,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.1882,
+      "score_without_bonus": 0.1508,
       "explanations": [],
       "frequencies": {}
     },
@@ -254,49 +278,18 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.0051,
+        "relative_size_dispersion": 0.004,
         "partial_fills_per_order": 1.0,
-        "pacing_seconds": 0.1147,
+        "pacing_seconds": 0.1096,
         "round_100_fraction": 0.0,
         "maker_share": 0.0
       },
-      "independent_sessions": 4,
+      "independent_sessions": 2,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
       ],
       "parent_event_ids": [
-        "fill::@142:1795191457570:231352017332138",
-        "fill::@142:1795191457570:924198271643010",
-        "fill::@142:1795191457570:978080741650163",
-        "fill::@142:1795191457623:536306293652290",
-        "fill::@142:1795191457623:589415565344830",
-        "fill::@142:1795191458000:717378019800275",
-        "fill::@142:1795191458538:235455115602708",
-        "fill::@142:1795191458538:380667227968365",
-        "fill::@142:1795191458737:516642822295173",
-        "fill::@142:1795191461059:534790549821954",
-        "fill::@142:1795191461178:220576403429117",
-        "fill::@142:1795191461319:860015690077075",
-        "fill::@142:1795191461708:101500493397574",
-        "fill::@142:1795191461708:278669437942969",
-        "fill::@142:1795191461708:484216587593528",
-        "fill::@142:1795191461857:431760144396941",
-        "fill::@142:1795191461857:790420751303039",
-        "fill::@142:1795191461991:46006346480426",
-        "fill::@142:1795191461991:674824172748831",
-        "fill::@142:1795191461991:98807011475469",
-        "fill::@142:1795191462188:858648827415530",
-        "fill::@142:1795191462254:513362515832290",
-        "fill::@142:1795191462665:1032768891619705",
-        "fill::@142:1795191462665:1052936642913389",
-        "fill::@142:1795191462665:433731269377946",
-        "fill::@142:1795191462665:515914789701293",
-        "fill::@142:1795191465099:408559062264163",
-        "fill::@142:1795191465174:16377602397926",
-        "fill::@142:1795191465305:9270696035647",
-        "fill::@142:1795191465850:596290424034391",
-        "fill::@142:1795191541127:1057144657326860",
         "fill::@142:1796544462561:192343411809533",
         "fill::@142:1796544471682:1020672240382774",
         "fill::@142:1796544471682:592306243978309",
@@ -307,6 +300,18 @@
         "fill::@142:1796544471682:928223401417899",
         "fill::@142:1796544471751:28476115996608",
         "fill::@142:1796544582047:372499228848211",
+        "fill::@142:1796958034998:1085364414174017",
+        "fill::@142:1796958034998:193943806399527",
+        "fill::@142:1796958034998:194307123464859",
+        "fill::@142:1796958034998:353941118373595",
+        "fill::@142:1796958034998:466936229415020",
+        "fill::@142:1796958034998:699762464417841",
+        "fill::@142:1796958034998:884214630324325",
+        "fill::@142:1796958034998:95060115413229",
+        "fill::@142:1796958035188:121254447194399",
+        "fill::@142:1796958035648:1107172634858869",
+        "fill::@142:1796958035648:356515205013627",
+        "fill::@142:1796958035648:898636806612750",
         "fill::@151:1796672561832:285971706779674",
         "fill::@151:1796672563330:509805055692689",
         "fill::@151:1796672564401:325437512427544",
@@ -335,9 +340,9 @@
       ]
     },
     "tooling": {
-      "requests": 467.0,
-      "cum_volume_usd": 14474552.79,
-      "requests_per_1k_usd": 0.0323
+      "requests": 468.0,
+      "cum_volume_usd": 14606157.98,
+      "requests_per_1k_usd": 0.032
     }
   },
   "score_history": [
@@ -508,9 +513,30 @@
         "loss_handling": null
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-12T13:06:24.154157+00:00",
+      "score": 0.1508,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.0,
+        "timing_profile": null,
+        "leverage_profile": null,
+        "entry_exit_style": 0.0218,
+        "hold_duration": null,
+        "account_size": 0.3828,
+        "trade_sequencing": 0.4485,
+        "position_sizing": 0.5,
+        "order_profile": 0.7004,
+        "activity": 0.3271,
+        "direction_bias": null,
+        "position_management": 0.439,
+        "loss_handling": null
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.2058,
+  "recent_avg_score": 0.1954,
   "last_investigated_ms": 1795194698166
 }
