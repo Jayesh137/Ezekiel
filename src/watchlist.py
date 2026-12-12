@@ -244,7 +244,7 @@ def fold_destinations(previous: dict | None, current: dict,
 
     The explorer answers the last 300 actions, so on a wallet trading hard a
     withdrawal rolls out of it within hours: 0xdd53c529 sent $81M through Circle
-    to one address from 2026-10-31 to 11-20 and every reading said []. The set
+    to one address from 2026-10-31 to 12-09 and every reading said []. The set
     is cumulative, so a destination leaving the window is kept and never
     announced again. History the store held before the watch first read it
     (`destinations_history` absent from the previous reading) is adopted

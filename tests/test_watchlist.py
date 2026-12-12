@@ -501,7 +501,7 @@ def test_the_target_in_known_self_is_still_never_watched():
 # --- withdrawal destinations from the complete action history ---------------
 # The explorer answers the last 300 actions, so on a wallet trading hard a
 # withdrawal rolls out of it within hours: 0xdd53c529 sent $81M through Circle
-# to one address from 2026-10-31 to 11-20 and the watch read [] every run. The
+# to one address from 2026-10-31 to 12-09 and the watch read [] every run. The
 # replica sweep's store (data/actions/<wallet>/) holds every action.
 
 def snap(destinations_history=None, **kw):
