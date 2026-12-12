@@ -232,8 +232,8 @@ def test_replica_and_treasury_lines_appear_only_with_a_reading():
     assert digest.build(readings, {}, NOW)["replica"] is None
     assert digest.build(readings, {}, NOW)["treasury"] is None
     readings = _readings(
-        replica={"dataset": {"behind_blocks": 100_800, "backfill_complete": False,
-                             "backfill_segments_done": 3}, "users": ["0x" + "1" * 40],
+        replica={"dataset": {"behind_blocks": 100_800, "backfill_complete": False},
+                 "users": ["0x" + "1" * 40],
                  "agents_total": 4, "outside_total": 2, "agent_reused": [{"agent": "0x" + "a" * 40}]},
         treasury={"summary": {"wallets_seen": 900}, "sessions_read": 10, "sessions_total": 63,
                   "hits": [], "known_wallets": {"0x" + "2" * 40: {"sessions_with": 2, "hit": False},
@@ -242,11 +242,17 @@ def test_replica_and_treasury_lines_appear_only_with_a_reading():
     assert built["replica"]["reused"] == 1 and built["treasury"]["controls_present"] == 1
     _, body = digest.render(built)
     assert "Action history: 1 wallets, 4 agents ever approved, 2 outside destinations, 1 agent(s) reused" in body
-    assert "feed 2h behind, history 3 segments in" in body
+    assert "feed 2h behind, history not read yet" in body
     assert "Treasury sessions: 10/63 read, 900 accounts seen, 0 hit(s); known wallets present in 1/2, 0 hit." in body
     readings["replica"]["dataset"]["history_through"] = "2026-02-10T00:10:16+00:00"
     _, body = digest.render(digest.build(readings, {}, NOW))
     assert "feed 2h behind, history read through 2026-02-10" in body
+    readings["replica"]["dataset"]["backfill_unread_blocks"] = 36_500_000
+    _, body = digest.render(digest.build(readings, {}, NOW))
+    assert "history read through 2026-02-10 (36.5M blocks left to backfill)" in body
+    readings["replica"]["dataset"]["backfill_complete"] = True
+    _, body = digest.render(digest.build(readings, {}, NOW))
+    assert "history complete" in body
 
 
 def test_venue_line_appears_only_with_a_reading():

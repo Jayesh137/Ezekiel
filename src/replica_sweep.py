@@ -253,7 +253,7 @@ def check_agent_owners(pairs: list[tuple[str, str]], cluster: set, fetch, now_ms
 
 def build_report(reports: dict, *, state: dict, head: int | None, users: list[str],
                  agent_readings: dict, agent_findings: list[dict], registered: list[str],
-                 now_iso: str) -> dict:
+                 now_iso: str, backfill: dict | None = None) -> dict:
     kinds_total: dict[str, int] = defaultdict(int)
     for rep in reports.values():
         for k, n in (rep.get("kinds") or {}).items():
@@ -262,6 +262,12 @@ def build_report(reports: dict, *, state: dict, head: int | None, users: list[st
     # the history's position stands apart: the blocks between are unread.
     tip_to = state.get("tip_to") if state.get("tip_from") is not None else None
     front = tip_to if tip_to is not None else state.get("swept_to")
+    # Complete is read off the cursors: one cursor (no tip) within the hour of the
+    # head. The parallel backfill's own record says how much of the gap is left.
+    swept = state.get("swept_to")
+    complete = bool(tip_to is None and swept is not None and head
+                    and head - int(swept) <= rc.BLOCKS_PER_MINUTE * 60)
+    backfill = backfill or {}
     return {
         "computed_at": now_iso,
         "dataset": {"start_block": rc.START_BLOCK, "start": _stamp(rc.START_TS_MS),
@@ -271,8 +277,9 @@ def build_report(reports: dict, *, state: dict, head: int | None, users: list[st
                     "tip_to": tip_to, "tip_to_ts": _stamp(state.get("tip_to_ts")) if tip_to is not None else None,
                     "history_through": _stamp(state.get("swept_to_ts")) if tip_to is not None else None,
                     "behind_blocks": (head - int(front)) if head and front else None,
-                    "backfill_segments_done": len(state.get("segments_done") or []),
-                    "backfill_complete": bool(state.get("backfill_complete"))},
+                    "backfill_complete": complete,
+                    "backfill_unread_blocks": None if complete else backfill.get("unread_blocks"),
+                    "backfill_merged_at": backfill.get("merged_at")},
         "users": users,
         "wallets": reports,
         "kinds_total": dict(sorted(kinds_total.items())),

@@ -148,3 +148,126 @@ def test_ingest_file_reads_json_lines_and_skips_junk(tmp_path, monkeypatch):
     path.write_text(json.dumps(_row(7)) + "\n\n" + json.dumps({"nope": 1}) + "\n", encoding="utf-8")
     n, added = sw.ingest_file(path)
     assert n == 1 and added == {T: 1}
+
+
+# ---- the parallel backfill: plan, shards, merge, absorb ------------------------------------------
+
+def test_merged_ranges_union_what_touches_or_overlaps_and_keep_the_furthest_end_stamp():
+    ranges = [[10, 20, 2], [21, 30, 3], [25, 28, 1], [40, 50, 5], [1, 4, None]]
+    assert sw.merge_ranges(ranges) == [[1, 4, None], [10, 30, 3], [40, 50, 5]]
+    assert sw.merge_ranges([]) == []
+
+
+def test_the_plan_covers_the_gap_between_history_and_tip_minus_what_is_already_read():
+    state = {"swept_to": 99, "tip_from": 1_001, "tip_to": 2_000}
+    plan = sw.plan_backfill(state, [[300, 399, 7]], head=5_000, segment=100, shards=2)
+    segs = sorted(s for shard in plan for s in shard)
+    assert segs == [[100, 199], [200, 299], [400, 499], [500, 599], [600, 699], [700, 799],
+                    [800, 899], [900, 999], [1_000, 1_000]]
+    # Round-robin: every shard starts at the old end, so a run cut short leaves a
+    # read prefix the trace's cursor can absorb, not scattered islands.
+    assert plan[0][0] == [100, 199] and plan[1][0] == [200, 299]
+
+
+def test_with_no_tip_the_plan_runs_to_the_head_and_an_empty_gap_plans_nothing():
+    assert sorted(s for p in sw.plan_backfill({"swept_to": 99}, [], head=250, segment=100, shards=4)
+                  for s in p) == [[100, 199], [200, 250]]
+    assert sw.plan_backfill({"swept_to": 99, "tip_from": 100}, [], head=900, segment=100, shards=3) == []
+
+
+def _chunked(per_chunk, rows_at=(), fail=None):
+    calls = []
+
+    def stream(a, b, **kw):
+        calls.append((a, b))
+        assert kw["action_types"] == rc.NON_TRADING_TYPES
+        if fail is not None and fail(a):
+            raise rc.FeedError("answered 500")
+        last = min(b, a + per_chunk - 1)
+        return {"actions": [_row(x) for x in rows_at if a <= x <= last], "last_block": last,
+                "last_ts": last * 10, "requests": 1, "overloads": 0, "complete": last >= b,
+                "stopped": None if last >= b else "bound"}
+    return stream, calls
+
+
+def test_a_shard_reads_its_segments_and_writes_what_it_read_after_every_chunk(tmp_path):
+    out = tmp_path / "shard-0.json"
+    stream, calls = _chunked(50, rows_at=(120, 260))
+    writes = []
+    doc = sw.read_shard([[100, 199], [200, 299]], [T], out_path=out, workers=2, deadline=1e18,
+                        stream=stream, sleep=lambda s: None,
+                        on_write=lambda d: writes.append(len(d["ranges"])))
+    assert doc["ranges"] == [[100, 299, 2_990]] and len(doc["rows"]) == 2
+    assert json.loads(out.read_text(encoding="utf-8"))["ranges"] == [[100, 299, 2_990]]
+    assert len(calls) == 4 and len(writes) == 5    # one write per chunk read, and the last
+
+
+def test_a_shard_stopped_by_its_deadline_keeps_the_part_of_a_segment_it_read(tmp_path):
+    now = [0]
+    inner, _calls = _chunked(50)
+
+    def stream(a, b, **kw):
+        now[0] = 10                                  # the first chunk ends past the deadline
+        return inner(a, b, **kw)
+    doc = sw.read_shard([[100, 299]], [T], out_path=tmp_path / "s.json", workers=1, deadline=5,
+                        stream=stream, sleep=lambda s: None, clock=lambda: now[0])
+    assert doc["ranges"] == [[100, 149, 1_490]]
+
+
+def test_a_shard_waits_out_an_overload_and_carries_on_until_its_deadline(tmp_path):
+    answers = iter([{"actions": [], "last_block": None, "last_ts": None, "requests": 12,
+                     "overloads": 12, "complete": False, "stopped": "overloaded"}])
+    slept = []
+
+    def stream(a, b, **kw):
+        try:
+            return next(answers)
+        except StopIteration:
+            return {"actions": [], "last_block": b, "last_ts": 1, "requests": 1, "overloads": 0,
+                    "complete": True, "stopped": None}
+    doc = sw.read_shard([[100, 199]], [T], out_path=tmp_path / "s.json", workers=1, deadline=1e18,
+                        stream=stream, sleep=slept.append)
+    assert doc["ranges"] == [[100, 199, 1]] and slept and doc["overloads"] == 12
+
+
+def test_a_segment_the_feed_keeps_refusing_is_given_up_with_what_was_read_kept(tmp_path):
+    stream, calls = _chunked(50, fail=lambda a: a >= 150)
+    doc = sw.read_shard([[100, 199]], [T], out_path=tmp_path / "s.json", workers=1, deadline=1e18,
+                        stream=stream, sleep=lambda s: None)
+    assert doc["ranges"] == [[100, 149, 1_490]]
+    assert doc["errors"] and "500" in doc["errors"][0]
+    assert len(calls) == 1 + sw.SHARD_FEED_RETRIES
+
+
+def test_merging_shards_stores_rows_apart_from_the_trace_and_unions_the_ranges(tmp_path, monkeypatch):
+    monkeypatch.setattr(hl_actions, "ACTIONS_DIR", tmp_path / "actions")
+    monkeypatch.setattr(sw, "ACTIONS_DIR", tmp_path / "actions")
+    a, b = tmp_path / "shard-0.json", tmp_path / "shard-1.json"
+    a.write_text(json.dumps({"ranges": [[100, 199, 1]], "rows": [_row(150)], "requests": 3,
+                             "overloads": 1, "errors": []}), encoding="utf-8")
+    b.write_text(json.dumps({"ranges": [[200, 299, 2]], "rows": [_row(250)], "requests": 2,
+                             "overloads": 0, "errors": ["x"]}), encoding="utf-8")
+    doc = {"ranges": [[300, 399, 3]]}
+    out = sw.merge_shards([a, b], doc, run_id="77", now_iso="2026-12-12T10:00:00Z")
+    assert doc["ranges"] == [[100, 399, 3]] and out["rows"] == 2 and out["added"] == {T: 2}
+    assert doc["runs"][-1]["run"] == "77" and doc["runs"][-1]["errors"] == 1
+    # Rows land in a file only the backfill writes, so a trace run committing the
+    # same day's file can never take them away in a rebase.
+    files = sorted(p.name for p in (tmp_path / "actions" / T).iterdir())
+    assert files and all(f.endswith(f"{sw.BACKFILL_STEM}.json") for f in files)
+    assert sorted(x["nonce"] for x in sw.stored_history(T)) == [150, 250]
+
+
+def test_the_trace_cursor_absorbs_backfill_ranges_it_touches_and_never_jumps_a_hole():
+    state = {"swept_to": 99, "swept_to_ts": 1}
+    assert sw.absorb_backfill(state, [[100, 199, 5], [150, 250, 6], [300, 400, 9]]) is True
+    assert state == {"swept_to": 250, "swept_to_ts": 6}         # 251-299 unread: stop there
+    assert sw.absorb_backfill(state, [[10, 50, 1]]) is False and state["swept_to"] == 250
+
+
+def test_when_the_backfill_closes_the_gap_the_trace_has_one_cursor_again():
+    state, calls = {"swept_to": 999, "tip_from": 5_001, "tip_to": 9_000, "tip_to_ts": 90}, []
+    out = sw.incremental([T], state, max_requests=100, time_budget=60, head=lambda: 9_500,
+                         stream=_paged(calls), backfill_ranges=[[1_000, 5_000, 50]], **_quiet())
+    assert "tip_from" not in state and state["swept_to"] == 9_500 and out["complete"] is True
+    assert all(a > 5_000 for a, _b in calls)                     # nothing re-read below the tip

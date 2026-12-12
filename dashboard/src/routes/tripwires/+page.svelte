@@ -303,7 +303,7 @@
 				{replica.users?.length ?? 0} wallets asked · {replica.agents_total ?? 0} agents ever approved ·
 				{replica.outside_total ?? 0} destinations outside his perimeter ·
 				{replicaReused.length} agent{replicaReused.length === 1 ? '' : 's'} reused by another account
-				{#if replica.dataset?.backfill_complete}· history complete{:else}· history {replica.dataset?.backfill_segments_done ?? 0} segments in{/if}
+				{#if replica.dataset?.backfill_complete}· history complete{:else if replica.dataset?.history_through}· history read through {replica.dataset.history_through.slice(0, 10)}{#if replica.dataset?.backfill_unread_blocks} ({(replica.dataset.backfill_unread_blocks / 1e6).toFixed(1)}M blocks left to backfill){/if}{:else}· history not read yet{/if}
 			</p>
 			{#each replicaReused as r}
 				<p class="text-danger">AGENT REUSED: <Addr address={r.agent} /> approved by <Addr address={r.approved_by} /> now resolves to <Addr address={r.owner} /></p>
