@@ -1,20 +1,36 @@
 {
-  "computed_at": "2026-12-13T00:54:09.391355+00:00",
+  "computed_at": "2026-12-13T01:14:45.790846+00:00",
   "base_rate": {
     "read": 29986,
-    "measured": 18311,
+    "measured": 18294,
     "his_class": 156,
     "rate": 0.0085,
     "upper": 0.01,
     "labels": {
       "sdk_ioc_loop": 156,
-      "maker": 1691,
-      "mixed": 9242,
-      "cloid_bot": 5747,
+      "mixed": 9229,
+      "cloid_bot": 5742,
+      "maker": 1692,
       "web_ui": 1475
     }
   },
   "his_class_wallets": [
+    {
+      "wallet": "0x3bcc125bc6468988d75493200e15d4c7a0782b03",
+      "t": 1797124339232,
+      "n": 1170,
+      "sd": 0.04,
+      "ioc": 1.0,
+      "fe": 0.0,
+      "cl": 0.0,
+      "rs": 0.0,
+      "rd": 0.006,
+      "runs": 4,
+      "opa": 1.0,
+      "cp": [],
+      "lab": "sdk_ioc_loop",
+      "his": true
+    },
     {
       "wallet": "0x030bbb8fd95cb6d72217182928cb032772732c7c",
       "cl": 0.0,
@@ -810,22 +826,6 @@
       "runs": 5,
       "sd": 4.87,
       "t": 1796811284232
-    },
-    {
-      "wallet": "0xb7598aec8a178196cd4f969e5b62ad84c1e393e2",
-      "cl": 0.0,
-      "cp": [],
-      "fe": 0.0093,
-      "his": true,
-      "ioc": 0.9907,
-      "lab": "sdk_ioc_loop",
-      "n": 858,
-      "opa": 1.0,
-      "rd": 0.9977,
-      "rs": 0.0,
-      "runs": 7,
-      "sd": 18.83,
-      "t": 1796811284232
     }
   ],
   "controls": {
@@ -1065,19 +1065,26 @@
   },
   "run": {
     "candidates": 40,
-    "read": 40,
-    "failed": [],
-    "his_class_new": [],
+    "read": 36,
+    "failed": [
+      {
+        "wallet": "0x2c0bd965de00a507f4625ceb43c36adce38a9739",
+        "error": "time_budget"
+      }
+    ],
+    "his_class_new": [
+      "0x3bcc125bc6468988d75493200e15d4c7a0782b03"
+    ],
     "budget": {
-      "calls": 41,
-      "weight": 1146,
+      "calls": 37,
+      "weight": 1565,
       "failed_reads": 0,
       "incomplete_histories": 0,
-      "elapsed_seconds": 112.82,
-      "stopped_reason": null,
+      "elapsed_seconds": 145.02,
+      "stopped_reason": "time_budget",
       "phases": {},
-      "status": "ok"
+      "status": "partial"
     }
   },
-  "population_pending": 17210
+  "population_pending": 17222
 }
