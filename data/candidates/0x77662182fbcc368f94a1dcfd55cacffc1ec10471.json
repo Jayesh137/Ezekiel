@@ -1,14 +1,14 @@
 {
   "wallet": "0x77662182fbcc368f94a1dcfd55cacffc1ec10471",
-  "last_checked": "2026-12-11T03:54:08.944091+00:00",
+  "last_checked": "2026-12-13T15:49:15.913781+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-11-10T16:52:22.126026+00:00",
   "discovery_sources": [
     "leaderboard",
     "newborn"
   ],
-  "last_successful_read": "2026-12-11T03:54:08.944091+00:00",
-  "last_positive_evidence": "2026-12-11T03:54:00.721259+00:00",
+  "last_successful_read": "2026-12-13T15:49:15.913781+00:00",
+  "last_positive_evidence": "2026-12-13T15:49:06.811925+00:00",
   "observations": [
     {
       "status": "ok",
@@ -354,95 +354,105 @@
       "source": "leaderboard",
       "positive": true,
       "observed_at": "2026-12-11T03:54:00.721259+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796466897103,
+      "coverage": {
+        "start_ms": 1795362519989,
+        "end_ms": 1797176919989,
+        "pages": 3,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1795362519989,
+        "requested_start_ms": 1795362519989,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1797176919989,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-13T15:49:06.811925+00:00"
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1795146814363,
-    "end_ms": 1796961214363,
+    "start_ms": 1795362519989,
+    "end_ms": 1797176919989,
     "pages": 3,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1795146814363,
-    "requested_start_ms": 1795146814363,
+    "fetched_start_ms": 1795362519989,
+    "requested_start_ms": 1795362519989,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_seen": "2026-12-11T03:54:08.944091+00:00",
-  "last_scored": "2026-12-11T03:54:08.944091+00:00",
+  "last_seen": "2026-12-13T15:49:15.913781+00:00",
+  "last_scored": "2026-12-13T15:49:15.913781+00:00",
   "best_score": 0.4131,
-  "latest_score": 0.4131,
+  "latest_score": 0.3084,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
-      "Shares rare HIP-3 markets: xyz:ANT",
-      "Similar scaling/TWAP/clip-size habits",
-      "xyz:ANT: traded by ~31.0% of scanned wallets \u2014 too common to be evidence (no bonus)",
-      "Market bonus withheld: style veto in force"
+      "Similar scaling/TWAP/clip-size habits"
     ],
     "warnings": [
-      "Weak asset overlap"
+      "Weak asset overlap",
+      "Too few position episodes to compare holding style"
     ],
     "vetoes": [
-      "Incompatible hold style: 80% vs 0% of holds under 1h"
+      "Incompatible hold style: 100% vs 12% of holds under 1h"
     ],
     "asset_overlap": {
       "overlap": [
-        "BTC",
-        "xyz:ANT"
+        "BTC"
       ],
       "target_only": [
         "@107",
         "DOGE",
-        "LIT",
-        "xyz:SP500"
+        "LIT"
       ],
       "candidate_only": [
         "HYPE",
+        "SOL",
         "XMR",
         "ZEC",
-        "io:ANTH"
-      ],
-      "overlap_count": 2,
-      "rare_overlap": [
+        "io:ANTH",
         "xyz:ANT"
       ],
-      "jaccard": 0.2
+      "overlap_count": 1,
+      "rare_overlap": [],
+      "jaccard": 0.1
     },
     "market_rarity": {
-      "shared_markets": [
-        "xyz:ANT"
-      ],
+      "shared_markets": [],
       "rare_markets": [],
-      "classification": {
-        "xyz:ANT": "COMMON"
-      },
-      "description": "xyz:ANT (common, ~31.0% of wallets)",
+      "classification": {},
+      "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.4131,
-      "explanations": [
-        "xyz:ANT: traded by ~31.0% of scanned wallets \u2014 too common to be evidence (no bonus)",
-        "Market bonus withheld: style veto in force"
-      ],
-      "frequencies": {
-        "xyz:ANT": 0.31008
-      }
+      "score_without_bonus": 0.3084,
+      "explanations": [],
+      "frequencies": {}
     },
     "episodes": {
       "status": "insufficient_data",
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.005,
+        "relative_size_dispersion": 0.0032,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
         "round_100_fraction": 0.0,
         "maker_share": 0.0
       },
-      "independent_sessions": 4,
+      "independent_sessions": 2,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -1022,9 +1032,30 @@
         "loss_handling": 0.2357
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-13T15:49:15.913781+00:00",
+      "score": 0.3084,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.1,
+        "timing_profile": null,
+        "leverage_profile": 0.6714,
+        "entry_exit_style": 0.319,
+        "hold_duration": null,
+        "account_size": 0.3695,
+        "trade_sequencing": 0.6875,
+        "position_sizing": 0.1411,
+        "order_profile": null,
+        "activity": 0.6831,
+        "direction_bias": null,
+        "position_management": 0.9119,
+        "loss_handling": 0.2393
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.3121,
+  "recent_avg_score": 0.3178,
   "last_investigated_ms": 1796473668717
 }
