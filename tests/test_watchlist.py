@@ -519,7 +519,15 @@ def test_withdrawal_destinations_come_from_every_kind_that_moves_money_out():
     rows = _stored(("sendToEvmWithData", "0xA"), ("withdraw3", "0xb"), ("spotSend", "0xc"),
                    ("usdSend", "0xd"), ("sendAsset", "0xe"), ("approveAgent", "0xagent"),
                    ("withdraw3", None), ("spotSend", "0xw"))
-    assert wl.stored_withdrawal_destinations(rows) == {"0xa", "0xb", "0xc", "0xd", "0xe", "0xw"}
+    assert set(wl.stored_withdrawal_destinations(rows)) == {"0xa", "0xb", "0xc", "0xd", "0xe", "0xw"}
+
+
+def test_each_stored_destination_carries_its_earliest_action_time():
+    rows = [{"type": "withdraw3", "destination": "0xA", "time": 50},
+            {"type": "spotSend", "destination": "0xa", "time": 20},
+            {"type": "spotSend", "destination": "0xa"},
+            {"type": "usdSend", "destination": "0xb"}]
+    assert wl.stored_withdrawal_destinations(rows) == {"0xa": 20, "0xb": None}
 
 
 def test_history_already_in_the_store_is_adopted_silently_once():
@@ -556,3 +564,46 @@ def test_a_first_reading_records_the_history_as_its_baseline():
     assert before is None
     assert after["withdrawal_destinations"] == ["0xa", "0xb"]
     assert wl.changes(before, after) == []
+
+
+# History reaching the store after the watch first held it (the replica
+# catch-up of a wallet newly added to his world reads back to January).
+
+def _at(iso):
+    from datetime import datetime
+    return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+def test_a_late_arriving_past_destination_is_adopted_silently():
+    previous = snap(withdrawal_destinations=["0xold"], destinations_history=True)
+    previous["history_since"] = "2026-12-12T23:41:00+00:00"
+    stored = {"0xold": _at("2026-03-01T00:00:00+00:00"),
+              "0xjune": _at("2026-06-15T00:00:00+00:00")}
+    before, after = wl.fold_destinations(previous, snap(withdrawal_destinations=[]), stored)
+    assert wl.changes(before, after) == [], "a June withdrawal read in December is the past"
+    assert "0xjune" in after["withdrawal_destinations"]
+    assert after["history_since"] == "2026-12-12T23:41:00+00:00", "the moment is kept, never moved"
+
+
+def test_a_destination_dated_after_the_watch_held_the_history_still_pages():
+    previous = snap(withdrawal_destinations=[], destinations_history=True)
+    previous["history_since"] = "2026-12-12T23:41:00+00:00"
+    stored = {"0xlate": _at("2026-12-13T02:00:00+00:00")}   # the replica tip, hours behind
+    before, after = wl.fold_destinations(previous, snap(withdrawal_destinations=[]), stored)
+    assert [(c["kind"], c["address"]) for c in wl.changes(before, after)] == [
+        ("new_withdrawal_destination", "0xlate")]
+
+
+def test_a_reading_from_before_history_since_existed_holds_history_as_of_its_own_time():
+    previous = snap(withdrawal_destinations=[], destinations_history=True)
+    previous["checked_at"] = "2026-12-12T23:41:00+00:00"
+    stored = {"0xpast": _at("2026-07-01T00:00:00+00:00"),
+              "0xnew": _at("2026-12-13T00:30:00+00:00")}
+    before, after = wl.fold_destinations(previous, snap(withdrawal_destinations=[]), stored)
+    assert [c["address"] for c in wl.changes(before, after)] == ["0xnew"]
+    assert after["history_since"] == "2026-12-12T23:41:00+00:00"
+
+
+def test_a_first_reading_starts_history_since_at_its_own_time():
+    _, after = wl.fold_destinations(None, snap(withdrawal_destinations=[]), {"0xb": 1})
+    assert after["history_since"] == after["checked_at"]

@@ -12,6 +12,9 @@ on:
 permissions:
   contents: write
   issues: write
+  # The replica sweep dispatches its own parallel backfill (replica-backfill.yml)
+  # when more history is unread than trace runs read in a day.
+  actions: write
 
 
 jobs:
@@ -540,6 +543,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - name: Commit and push
+        id: commit
         if: always()
         run: |
           python scripts/discovery_cursor_guard.py --producer cctp --snapshot '${{ steps.discovery_snapshot.conclusion }}' --upload '${{ steps.observation_upload.conclusion }}' --artifact '${{ steps.observation_upload.outputs.artifact-id }}'
@@ -588,6 +592,19 @@ jobs:
             sleep $(( (RANDOM % 7) + 3 ))
           done
           git push origin main
+      # A wallet joining his world (a ruling, a perimeter member, a roster
+      # CONFIRMED) has its history read from the dataset's start by a catch-up,
+      # for the users nobody read it for. The trace reads it with what its
+      # budget leaves; when much is unread this dispatches the parallel backfill
+      # (never into a running one, at most once in 6 h). One API read, one post.
+      # AFTER the push: the backfill plans from main's state.json, and the catch-up
+      # this run opened exists only once it is pushed.
+      - name: Dispatch the replica backfill when history is unread
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' && steps.commit.conclusion == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        timeout-minutes: 2
+        run: exec python scripts/sweep_replica_actions.py --dispatch
       # Opens the issue AND pushes HIGH to ntfy, again every 6h while it stays
       # red (scripts/pipeline_status.py): trace failed 34 runs in a row on
       # 2026-09-29/30 behind an issue opened once and never looked at.
