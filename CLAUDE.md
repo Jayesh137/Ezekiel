@@ -258,6 +258,24 @@ standing state and the rule each incident taught.
   1,000 and 9,000, the target's habit, not GCR's repdigits. Its other two
   payees (`0xe5ccc9d8…` $19.59M on 01-01, `0xd6e8a24a…` $20M on 02-05) are
   one-transaction EOAs with no HL account: deposit addresses, unread.
+- **GCR moved again in December 2026: his live account is `0x64b766b0…`**
+  (ruled 2026-12-16; peak $55M, $2.1B volume). Three independent vectors:
+  - **Handover trade.** 12-05 21:47:55: `0x091159a8…`'s resting bid
+    (Close Short) for exactly 54,346.82 xyz:JPY (~$8.75M) was taken by
+    `0x64b766b0…` (Open Short), its first ever JPY trade.
+  - **Custody gap to the dollar.** `0x091159a8…` cashed out $1,196,067.55
+    into the exchange behind hot wallet `0xf96d9b5f…` on 12-05. That
+    exchange also paid `0xffbd3e51…` $70M. `0x64b766b0…` received a Circle
+    deposit of $1,196,066.36 on 12-09.
+  - **Habit.** Both trade dollar-neutral BTC/ETH TWAP pairs typed about
+    12 s apart. Venue-wide that is 7 of 868 TWAP users (12-09..10). The new
+    account also topped up margin by 44,111.
+
+  **His rotation is a handover with overlap.** The new account is funded
+  months early, starts trading while the old one tapers, takes its open
+  positions through the book, then receives its cash through an exchange.
+  The self-cross that was measured-no for the target (2026-09-17) is how
+  GCR hands over.
 - **Decisions waiting on the operator are listed, not buried.** Read
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held

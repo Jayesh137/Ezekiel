@@ -304,21 +304,53 @@
       ]
     },
     {
-      "address": "0x091159a8106b077c13e89bc09701117e8b5f129a",
-      "label": "GCR account 0x0911 (active)",
+      "address": "0x64b766b07362405a9cc19c2226490f3015929da9",
+      "label": "GCR account 0x64b7 (active)",
       "chains": [
         "hyperliquid",
         "arbitrum"
       ],
       "group": "his_hl",
       "status": "his",
-      "headline": "GCR's account still trading in December 2026: peak $20.5M, $2.06B traded; found 2026-12-16 through 0xffbd's money.",
+      "headline": "GCR's live account since December 2026: took over 0x091159a8's book and money; peak $55M, $2.1B traded.",
+      "evidence": [
+        "2026-12-05 21:47:55 UTC, tx 0x510cc97b...: 0x091159a8's resting bid (Close Short) for exactly 54,346.82 xyz:JPY at 160.95 (~$8.75M) was taken by this account (Open Short), its first ever JPY trade. It opened EUR on 12-07; 0x091159a8 closed EUR on 12-08.",
+        "12-05 23:36: 0x091159a8 withdrew $1,196,067.55 by Circle to its own Arbitrum address and paid it into two one-transaction deposit addresses (0xf25aca99..., 0x796b6b24...) of exchange hot wallet 0xf96d9b5f..., which paid GCR's 0xffbd3e51... $70M. 12-09 23:36: this account received a Circle deposit of $1,196,066.36.",
+        "Same habit: dollar-neutral BTC/ETH TWAP pairs typed ~12 s apart, $2.5-7.5M a leg. 0x091159a8's last pair 12-03 21:58, this account's first 12-04 09:43. Measured venue-wide on 12-09..10: 7 of 868 TWAP users do this.",
+        "Isolated-margin top-up of 44,111 (GCR's 111 habit); trades 0x091159a8's alts (MON, MEGA, LIT, SAGA); withdraws to its own Arbitrum address.",
+        "Funded 2026-09-19 by Circle (a 9,999.8 test, then $3.74M and $5.03M) the morning 0x091159a8 withdrew $5.03M by Circle; $28M more as BTC through Unit (Nov); first fill 2026-11-25. Ruled his 2026-12-16 under the operator's delegation."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x64b766b07362405a9cc19c2226490f3015929da9"
+        },
+        {
+          "label": "Handover trade (Hypurrscan)",
+          "url": "https://hypurrscan.io/tx/0x510cc97b3912baf75286044a52408e02034b0060d415d9c9f4d574cdf81694e1"
+        },
+        {
+          "label": "0x091159a8 cash-out (Arbiscan)",
+          "url": "https://arbiscan.io/address/0x091159a8106b077c13e89bc09701117e8b5f129a#tokentxns"
+        }
+      ]
+    },
+    {
+      "address": "0x091159a8106b077c13e89bc09701117e8b5f129a",
+      "label": "GCR account 0x0911 (handed off 2026-12)",
+      "chains": [
+        "hyperliquid",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's account until December 2026: peak $20.5M, $2.06B traded; it handed its book and its money to 0x64b766b0... on 12-05..12-09 and stopped.",
       "evidence": [
         "2026-02-05: GCR account 0xffbd3e51... paid this address a 1,000 test, then 6,998,999.01 USDC on Arbitrum; it was deposited to this Hyperliquid account one minute later (6,999,999.01).",
         "Same morning: this account withdrew 18,499,997 to its own address, sent a 1,000 test then 18,498,997 to deposit address 0x80f417ee...; 17 minutes later an exchange wallet paid 0xffbd3e51... 18,000,000, deposited to Hyperliquid at 06:32.",
         "Born 2025-09-17 22:54 UTC, 30 minutes before GCR account 0x317fc9cc... (23:24).",
         "Isolated-margin amounts end in 111 (222,111 / 255,111 / 155,111 / 55,111), GCR's repdigit habit; every withdrawal goes to its own Arbitrum address.",
-        "Trades xyz:EUR, xyz:JPY, MON, ETH and BTC, often by native TWAP; last fill 2026-12-08. Ruled his 2026-12-16 under the operator's delegation."
+        "Trades xyz:EUR, xyz:JPY, MON, ETH and BTC, often by native TWAP; last fill 2026-12-08, then $1.36M withdrawn to its own Arbitrum address and into an exchange. Ruled his 2026-12-16 under the operator's delegation."
       ],
       "sources": [
         {
