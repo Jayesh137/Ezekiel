@@ -65,7 +65,7 @@ jobs:
     concurrency:
       group: tape-data
       cancel-in-progress: false
-    timeout-minutes: 51  # caps sum to 45, + checkout/pip/push (2026-12-16). tape ~2 min, co-firing ~2.5, handover ≤4 (budget 150s), treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, Base history ≤7 (budget 300s), commit
+    timeout-minutes: 55  # caps sum to 49, + checkout/pip/push (2026-12-16). tape ~2 min, co-firing ~2.5, handover ≤4 (budget 150s), TWAP mirror ≤4, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, Base history ≤7 (budget 300s), commit
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -102,6 +102,15 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 4
         run: exec python scripts/check_handover.py --time-budget 150
+      # The same handover done by native TWAP (src/twap_mirror.py): every
+      # twapOrder on the venue since a block cursor (SQD replica, keyless), each
+      # of his paired with an opposite one of the same coin, duration and size
+      # (within 2%) placed within a minute. How GCR moved his BTC book into
+      # 0x5d2822d7 on 2026-12-05; no stranger did it over 14 days of the venue.
+      - name: Watch his TWAPs for a mirror on another account
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        timeout-minutes: 4
+        run: exec python scripts/check_twap_mirror.py
       # Who does TREASURY work when he does (src/treasury_sessions.py): his
       # non-trading sessions read venue-wide from SQD's replica-command feed, each
       # account's chance measured on ±7-day control windows; his known wallets are

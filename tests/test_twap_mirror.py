@@ -1,0 +1,186 @@
+"""Mirrored TWAPs (src/twap_mirror.py, scripts/check_twap_mirror.py).
+
+Replays the real 2026-12-05 pairs: GCR's 0x64b766b0 sold BTC by TWAP while
+0x5d2822d7 bought the same size, typed 11-15 s apart. Also replays the one
+"mirror" a 5% tolerance admitted by chance over 14 days of the venue."""
+
+import json
+
+from scripts import check_twap_mirror as ctm
+from src import twap_mirror as tm
+
+G = "0x64b766b07362405a9cc19c2226490f3015929da9"
+N = "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca"
+S = "0x" + "5" * 40
+T0 = 1796482216000   # 2026-12-05 14:50:16 UTC
+
+
+def act(user, t, *, buy, size, minutes=15, asset=0, status="ok", block=None):
+    return {"user": user, "type": "twapOrder", "status": status, "time": t, "block": block,
+            "action": {"type": "twapOrder", "twap": {"a": asset, "b": buy, "s": str(size),
+                                                     "r": False, "m": minutes, "t": False}}}
+
+
+def real_afternoon():
+    """The six BTC TWAPs >= 100 BTC on the venue, 2026-12-05 14:00-16:00."""
+    return [act(N, T0, buy=True, size="675.28368"), act(G, T0 + 13_000, buy=False, size="673.4708"),
+            act(G, T0 + 1_002_000, buy=False, size="467.22203"),
+            act(N, T0 + 1_013_000, buy=True, size="467.44262"),
+            act(G, T0 + 2_785_000, buy=False, size="223.79796"),
+            act(N, T0 + 2_800_000, buy=True, size="223.88815")]
+
+
+def test_the_real_handover_is_three_mirrors_and_internal_once_both_are_his():
+    rows = tm.twap_rows(real_afternoon())
+    found = tm.mirrors(rows, {G})
+    assert [(m["his"]["size"], m["other"]["size"], m["internal"]) for m in found] == [
+        (673.4708, 675.28368, False), (467.22203, 467.44262, False), (223.79796, 223.88815, False)]
+    ruled = tm.mirrors(rows, {G, N})
+    assert len(ruled) == 3 and all(m["internal"] for m in ruled)
+    f = tm.finding(found[0], coin="BTC", px=43_000.0, baseline=False)
+    assert (f["leader"], f["gap_s"], f["counterparty"], f["usd"]) == ("it", -13.0, N, 28959244.4)
+
+
+def test_the_chance_mirror_is_refused_by_size_and_duration():
+    """0x004edcd4's round 100-BTC buy, 28 s from a leg of 0x091159a8's own pair."""
+    his = act(G, T0, buy=False, size="97.24315", minutes=10)
+    other = act(S, T0 - 28_000, buy=True, size="99.99678", minutes=5)
+    assert tm.mirrors(tm.twap_rows([his, other]), {G}) == []
+    assert tm.mirrors(tm.twap_rows([his, {**other, "action": {"type": "twapOrder", "twap": {
+        "a": 0, "b": True, "s": "99.99678", "r": False, "m": 10, "t": False}}}]), {G}) == []
+
+
+def test_only_an_opposite_close_same_duration_twap_is_a_mirror():
+    his = act(G, T0, buy=False, size=100)
+    near = [act(S, T0 + 30_000, buy=True, size=101.9)]
+    not_mirrors = [act(S, T0 + 30_000, buy=False, size=100),               # same side
+                   act(S, T0 + 30_000, buy=True, size=100, minutes=30),    # other duration
+                   act(S, T0 + 30_000, buy=True, size=102.5),              # 2.4% off
+                   act(S, T0 + 61_000, buy=True, size=100),                # a minute late
+                   act(S, T0 + 30_000, buy=True, size=100, asset=1),       # other coin
+                   act(S, T0 + 30_000, buy=True, size=100, status="err"),  # refused
+                   act(G, T0 + 30_000, buy=True, size=100)]                # his own reversal
+    assert len(tm.mirrors(tm.twap_rows([his] + near), {G})) == 1
+    for other in not_mirrors:
+        assert tm.mirrors(tm.twap_rows([his, other]), {G}) == [], other
+
+
+def test_malformed_twaps_are_dropped_never_guessed():
+    bad = [act(G, T0, buy="yes", size=1), act(G, T0, buy=True, size="x"),
+           act(G, T0, buy=True, size=0), {"user": G, "type": "order", "time": T0}]
+    assert tm.twap_rows(bad) == []
+
+
+def test_the_cursor_never_passes_a_hole():
+    assert tm.contiguous_end(0, [(0, 9), (10, 19), (30, 39)], [(20, 29)]) == 19
+    assert tm.contiguous_end(0, [(10, 19)], [(0, 9)]) is None
+    assert tm.contiguous_end(0, [(0, 9), (10, 19)], []) == 19
+
+
+class Fake:
+    def __init__(self, actions, *, head=1_000_000, incomplete=None, px=43_000.0):
+        self.actions, self.top, self.incomplete, self.px = actions, head, incomplete or [], px
+        self.observed, self.alerts, self.calls = [], [], []
+
+    def head(self):
+        return self.top
+
+    def sweep(self, a, b, **kw):
+        self.calls.append((a, b))
+        segs = [(s, min(b, s + 9_999)) for s in range(a, b + 1, 10_000)]
+        bad = [s for s in segs if s in self.incomplete]
+        return {"actions": [x for x in self.actions if x.get("block") is None or a <= x["block"] <= b],
+                "done": [s for s in segs if s not in bad], "incomplete": bad,
+                "requests": len(segs), "overloads": 0}
+
+    def lookup(self, asset):
+        return ("BTC", self.px)
+
+    def observe(self, wallet, obs):
+        self.observed.append((wallet, obs))
+
+    def alert(self, row):
+        self.alerts.append(row)
+
+
+def run(fake, tmp_path, config, argv=()):
+    return ctm.main(list(argv), head=fake.head, sweep=fake.sweep, prices=fake, observe=fake.observe,
+                    alert=fake.alert, out_dir=tmp_path, config=config)
+
+
+def doc(tmp_path):
+    return json.loads((tmp_path / "latest.json").read_text(encoding="utf-8"))
+
+
+def test_a_first_reading_is_a_baseline_then_a_new_mirror_pages_once(tmp_path):
+    config = {"target_wallet": G, "known_self_wallets": []}
+    first = Fake(real_afternoon()[:2], head=200_000)
+    run(first, tmp_path, config)
+    assert first.alerts == [] and [w for w, _ in first.observed] == [N]
+    state = doc(tmp_path)
+    assert state["cursor_block"] == 200_000 and state["findings"][0]["baseline"] is True
+    later = [act(G, T0 + 1_002_000, buy=False, size="467.22203", block=200_100),
+             act(S, T0 + 1_013_000, buy=True, size="467.44262", block=200_200)]
+    second = Fake(later, head=201_000)
+    run(second, tmp_path, config)
+    assert [a["counterparty"] for a in second.alerts] == [S] and second.calls == [(200_001, 201_000)]
+    third = Fake([], head=202_000)
+    run(third, tmp_path, config)          # the pair is still in the tail: never paged twice
+    assert third.alerts == [] and len(doc(tmp_path)["findings"]) == 2
+
+
+def test_a_pair_of_his_own_wallets_is_recorded_and_never_paged(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    fake = Fake(real_afternoon(), head=5_000)
+    run(fake, tmp_path, {"target_wallet": G, "known_self_wallets": [N]})
+    found = doc(tmp_path)["findings"]
+    assert len(found) == 3 and all(f["internal"] for f in found)
+    assert fake.observed == [] and fake.alerts == []
+
+
+def test_a_twap_before_its_wallets_ruling_is_a_baseline(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    config = {"target_wallet": "0x" + "1" * 40, "known_self_wallets": [G],
+              "casebook_rulings": {G: {"verdict": "him", "at": "2026-12-16T17:57:50+00:00"}}}
+    fake = Fake(real_afternoon()[:2], head=5_000)
+    run(fake, tmp_path, config)
+    assert fake.alerts == [] and doc(tmp_path)["findings"][0]["baseline"] is True
+
+
+def test_rows_past_a_hole_wait_for_the_next_run(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    pair = [act(G, T0, buy=False, size=100, block=25_000), act(S, T0 + 5_000, buy=True, size=100, block=25_001)]
+    fake = Fake(pair, head=30_000, incomplete=[(10_001, 20_000)])
+    run(fake, tmp_path, {"target_wallet": G})
+    state = doc(tmp_path)
+    assert state["cursor_block"] == 10_000 and state["findings"] == [] and state["status"] == "partial"
+    again = Fake(pair, head=30_000)
+    run(again, tmp_path, {"target_wallet": G})
+    assert again.calls == [(10_001, 30_000)] and [a["counterparty"] for a in again.alerts] == [S]
+
+
+def test_an_unpriced_mirror_pages_and_a_small_one_is_not_a_finding(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    pair = [act(G, T0, buy=False, size=2, block=1), act(S, T0 + 5_000, buy=True, size=2, block=2)]
+    small = Fake(pair, head=5_000, px=43_000.0)        # $86K: under the $100K floor
+    run(small, tmp_path, {"target_wallet": G})
+    assert small.observed == [] and doc(tmp_path)["run"]["small"] == 1
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    unpriced = Fake(pair, head=5_000, px=None)
+    run(unpriced, tmp_path, {"target_wallet": G})
+    assert [a["usd"] for a in unpriced.alerts] == [None]
+
+
+def test_half_an_hour_of_chain_with_no_twap_is_blind(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    run(Fake([], head=40_000), tmp_path, {"target_wallet": G})
+    assert doc(tmp_path)["blind"] is True and doc(tmp_path)["status"] == "partial"
+
+
+def test_feed_health_calls_a_mirror_read_with_no_twaps_or_far_behind_blind():
+    from src import feed_health as fh
+    check = fh.BLIND_CHECKS["TWAP mirror"]
+    assert check({"blind": True, "run": {"blocks_read": 30_000}}) == "0 twapOrders in 30,000 replica blocks"
+    assert "behind" in check({"blind": False, "behind_blocks": fh.TWAP_MIRROR_MAX_BEHIND_BLOCKS + 1})
+    assert check({"blind": False, "behind_blocks": 1_000}) is None
+    assert fh.OTHER_FEEDS["TWAP mirror"][0] == "twap_mirror/latest.json"

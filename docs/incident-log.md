@@ -4350,3 +4350,31 @@ On 12-05, `0x64b766b0` sold and `0x5d2822d7` bought BTC by native TWAP,
 closing fill by trade id. TWAP slices run on each account's own 30 s clock
 and rarely meet in one trade, so a mirrored-TWAP handover is invisible to
 it. That kind of handover needs a detector of its own.
+
+**Built the same day: the mirrored-TWAP detector** (`src/twap_mirror.py`,
+`scripts/check_twap_mirror.py`, tape.yml).
+- **How it reads:** every `twapOrder` on the venue since a block cursor,
+  paired against his TWAPs.
+- **What counts as a mirror:** an opposite TWAP on the same coin and
+  duration, within 2% of his size, within 60 s.
+- **Why those bounds:** measured on 14 days of venue BTC/ETH TWAPs
+  (2026-11-18..12-01).
+  - At 2%: 0 of 900 stranger TWAPs ≥$100K had a mirror by another account
+    (Wilson ceiling 0.43%).
+  - At 5%: one did, a stranger's round 100-BTC buy 28 s from one leg of
+    `0x091159a8`'s own BTC/ETH pair. Its duration differed (5 vs 10 min),
+    which is why a mirror must also share the duration.
+- **Positive control, live:** with the cursor rewound to 12-05 14:00, two
+  hours of chain (100,800 blocks, 1,864 TWAPs, 141 requests, 52 refused and
+  retried) took 60 s. It found exactly the three pairs, all internal.
+- **First production reading** (three hours, no state): 92 s, 2,805 TWAPs.
+  So a run reads at most two hours of chain, inside a 4-minute step.
+- **Wiring:**
+  - Casebook kind `twap_mirror`, family `handover`. Band (0.8, 1.5, 2.3),
+    `estimated`; it never sums with `position_handover`. Model
+    `casebook-model/2026-12-16.2`.
+  - Roster evidence `twap_mirror` (never a vote).
+  - HIGH page `alert_twap_mirror` from $1M, or when unpriced.
+  - Feed `TWAP mirror`: blind on 30 minutes of chain with no TWAP, or 6 h
+    behind the replica head.
+  - tape.yml's job ceiling 51 → 55; step caps now sum to 49.

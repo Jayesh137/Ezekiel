@@ -281,6 +281,15 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             f"closed it ({big.get('his_dir')}, {usd(big.get('usd'))})"
             + (f", and {len(takeovers) - 1} more" if len(takeovers) > 1 else ""))
 
+    mirrored = rows_of("twap_mirror")
+    if mirrored:
+        big = max(mirrored, key=lambda r: _num(r.get("usd")) or 0)
+        add("twap_mirror", {"twaps": mirrored},
+            f"Placed the opposite TWAP to his {short(_addr(big.get('wallet')))} on {big.get('coin')} "
+            f"({big.get('his_side')} {big.get('size')} vs {big.get('its_size')}, {big.get('minutes')} min, "
+            f"{abs(_num(big.get('gap_s')) or 0):.0f} s apart, {usd(big.get('usd'))})"
+            + (f", and {len(mirrored) - 1} more" if len(mirrored) > 1 else ""))
+
     # Tooling.
     study = evidence.get("study") if isinstance(evidence.get("study"), dict) else None
     families = (study or {}).get("families")
