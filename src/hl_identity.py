@@ -138,6 +138,68 @@ def parse_birth(payload) -> int | None:
     return None
 
 
+# Ledger rows that are the account acting or being funded, whoever signed them.
+# `spotGenesis` is a token's genesis balance, given to holders without their act.
+_OWN_LEDGER_TYPES = frozenset({"deposit", "withdraw", "accountClassTransfer", "cStakingTransfer",
+                               "vaultCreate", "vaultDeposit", "vaultWithdraw", "borrowLend"})
+# An inbound transfer below this is dust: anyone may send it to any address.
+DUST_USD = 1.0
+
+
+def ledger_birth(rows, wallet: str) -> int | None:
+    """First activity in ms from the account's own ledger, oldest first: the first
+    row the account signed, a deposit or own-account movement, or an inbound
+    transfer of at least $1. None when no row qualifies.
+
+    Why not `parse_birth`: `portfolio`'s all-time series is sampled about once a
+    week, on dates shared by every account, so its first non-zero point lands up
+    to a week (measured: 0.0-9.2 days, median ~3) after the real birth. Judged
+    against his silences with a 3-day window, that put whole cohorts of accounts
+    born the week before a sampling date "inside" a silence, and moved real ones
+    out (2026-12-16, `docs/incident-log.md`).
+    """
+    me = str(wallet or "").lower()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        delta = row.get("delta") if isinstance(row.get("delta"), dict) else {}
+        kind = delta.get("type")
+        if kind == "spotGenesis":
+            continue
+        try:
+            when = int(row.get("time"))
+        except (TypeError, ValueError):
+            continue
+        if kind in _OWN_LEDGER_TYPES or str(delta.get("user") or "").lower() == me:
+            return when
+        value = _finite(delta.get("usdcValue", delta.get("usdc")))
+        if value is not None and abs(value) >= DUST_USD:
+            return when
+    return None
+
+
+LEDGER_PAGE = 500
+
+
+def read_birth(wallet: str, fetch, portfolio_birth: int | None = None) -> int:
+    """The account's birth in ms, read from its ledger (`ledger_birth`), never
+    later than `portfolio_birth`. `fetch` answers in `utils.hl_read`'s shape.
+
+    Strict (rule 5): an unreadable ledger, or one whose first page holds nothing
+    that counts, raises ValueError, so the caller defers the wallet rather than
+    judging it on the weekly-sampled point."""
+    answer = fetch({"type": "userNonFundingLedgerUpdates", "user": wallet, "startTime": 0})
+    rows = answer.get("data") if isinstance(answer, dict) and answer.get("ok") else None
+    if not isinstance(rows, list):
+        raise ValueError((answer or {}).get("error") or "ledger unreadable")
+    born = ledger_birth(rows, wallet)
+    if born is None:
+        if portfolio_birth and not rows:
+            raise ValueError("portfolio shows value but the ledger is empty")
+        raise ValueError("no ledger row marks a birth" + (" in the first page" if len(rows) >= LEDGER_PAGE else ""))
+    return min(born, int(portfolio_birth)) if portfolio_birth else born
+
+
 # The `portfolio` windows that hold spot AND perp. `perpDay`, `perpWeek`,
 # `perpMonth` and `perpAllTime` hold perp only and are never read for a total.
 TOTAL_WINDOWS = ("day", "week", "month", "allTime")

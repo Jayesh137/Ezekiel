@@ -68,12 +68,18 @@ def test_a_wallet_that_fills_with_capital_pages_again_at_each_step(monkeypatch):
 DAY = 86_400_000
 
 
-def _answers(role, master_birth=None):
+def _ledger(born):
+    return {"ok": True, "data": [{"time": born, "delta": {"type": "deposit", "usdc": "5"}}]}
+
+
+def _answers(role, master_birth=None, master_ledger_birth=None):
     def fetch(body):
         if body["type"] == "userRole":
             return role
         if master_birth is None:
             return {"ok": False, "error": "timeout"}
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return _ledger(master_ledger_birth or master_birth)
         return {"ok": True, "data": _portfolio([[master_birth, "5"]])}
     return fetch
 
@@ -87,6 +93,14 @@ def test_a_sub_account_takes_its_masters_earlier_birth():
     role = {"ok": True, "data": {"role": "subAccount", "data": {"master": "0xMASTER"}}}
     got = dormancy.operator_birth("0xa", 200 * DAY, _answers(role, master_birth=20 * DAY))
     assert got == {"birth_ms": 20 * DAY, "master": "0xmaster"}
+
+
+def test_a_masters_birth_is_read_from_its_ledger():
+    """The master's portfolio point is sampled weekly too: its ledger dates it."""
+    role = {"ok": True, "data": {"role": "subAccount", "data": {"master": "0xMASTER"}}}
+    got = dormancy.operator_birth("0xa", 200 * DAY, _answers(role, master_birth=20 * DAY,
+                                                             master_ledger_birth=14 * DAY))
+    assert got["birth_ms"] == 14 * DAY
 
 
 def test_an_unreadable_role_or_master_raises_and_is_never_a_verdict():
@@ -108,9 +122,11 @@ def test_a_sub_account_of_an_old_master_is_not_a_handoff_in_the_collector():
     def fetch(body):
         if body["type"] == "userRole":
             return {"ok": True, "data": {"role": "subAccount", "data": {"master": "0x" + "6" * 40}}}
+        born = 11 * DAY if body["user"] == sub else 2 * DAY                        # the master is old
         if body["type"] == "portfolio":
-            born = 11 * DAY if body["user"] == sub else 2 * DAY                    # the master is old
             return {"ok": True, "data": _portfolio([[born, "5000000"]])}
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return _ledger(born)
         return {"ok": True, "data": [{"time": 11 * DAY}]}
 
     candidates, coverage = check.collect_candidates([sub], target, {}, fetch=fetch)

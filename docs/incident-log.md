@@ -4235,3 +4235,71 @@ match.
   `estimated` from the 1-in-72 stranger rate. It is standing, because a
   trade cannot un-happen. Model `casebook-model/2026-12-16.1`; no other
   band moved.
+
+## 2026-12-16: every handoff was judged on a weekly sampling date, not a birth
+
+**What was wrong.** The dormancy handoff ("first active within 3 days of
+the start of one of his long silences") read a wallet's birth from
+`portfolio`'s first non-zero all-time point (`hl_identity.parse_birth`).
+Three callers used it: the dormancy detector, `operator_birth` (a
+sub-account's master) and the tape's newcomer path.
+- **The all-time series is sampled about once a week**, on dates every
+  account shares. Its first point lands after the real birth by:
+  - a median of 3.6 days and a p90 of 6.5, measured against the first
+    ledger row;
+  - up to a week for 419 of 440 handoff readings;
+  - more than 30 days for 10 accounts that were funded, emptied and funded
+    again.
+- **The births piled onto those dates.** The 440 readings' `portfolio`
+  births fell on 22 dates, mostly 06-17 (75), 06-03 (72), 09-09 (69) and
+  11-11 (43). Their ledger births fell on 74.
+- **The window let the grid decide.** Against a 3-day window, a sampling
+  date that fell inside one of his silences made every account born in the
+  week before it read as "born in his silence". A real handoff sampled after
+  its window was dropped. The 2026-11-14 chance rate (27 of 299) was
+  measured on the same births.
+
+**Found** by re-reading `0x0c684f33…`, which shares the exact first `allTime`
+point (2025-09-17 22:24) with GCR's `0x317fc9cc…`. Its ledger starts
+2025-09-11.
+
+**Measured on every stored handoff reading** (8 from the detector, 432 from
+the tape registry), each re-judged on its first ledger row:
+- **Overall:** 294 had scored; 188 of them do not on the real birth, and
+  78 that had not now do.
+- **CRITICAL readings:** 18 had scored, and only 7 still do.
+  - The five the detector paged CRITICAL are all artefacts: `0xf29c6bc1…`,
+    `0x696d1265…`, `0x251f933e…`, `0x9df286bc…` and `0x345e9d43…`.
+  - `0x3b2d7db2…` (HIGH) strengthens, 0.24 → 0.71.
+- **HIGH readings:** 46 had scored, and 30 still do.
+
+**Fixed.**
+- `hl_identity.ledger_birth` / `read_birth` take the birth from the
+  account's own ledger, oldest first. The birth is the first row it signed,
+  a deposit or own-account move, or an inbound transfer of at least $1;
+  `spotGenesis` and dust don't count.
+- **Strict.** An unreadable ledger defers the wallet; it is never judged on
+  the sampled point.
+- **All three callers use it**, and every reading now carries
+  `birth_source: "ledger"`.
+- **The roster ignores any handoff without that mark**, from the detector
+  or the registry, and the detector does not carry one forward.
+- **The casebook voids old items** (`cases.void_grid_birth`, reversible):
+  every `dormancy_handoff` item whose facts lack the mark is invalidated,
+  peak included. A ledger-judged reading lifts the void.
+
+**Rule.** **A sampled series' first point is not the time of an event.**
+Ask how often a series is sampled before reading a time off it, and
+whether its sampling dates are shared. A shared grid turns a window test
+into a test of where the grid fell.
+
+**The chance rate, re-measured on ledger births.**
+- **Sample:** 400 venue takers (`data/tape/venue_population.json`, seed
+  20261216).
+- **Ledger births:** 313 were born inside his history. 28 of them (8.9%,
+  Wilson ceiling 12.6%) land in one of his silences by chance, and none had
+  ever held $1M (ceiling 1.2%).
+- **The same wallets on `portfolio` births:** 19 of 311 (6.1%).
+- **What changed:** the grid moved WHICH wallets scored, not how many. The
+  2026-11-14 policy (page by capital: CRITICAL from $1M) stands, now on
+  correct births.

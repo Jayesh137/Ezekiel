@@ -271,12 +271,13 @@ def judge_newcomers(rows, target_days, now_day, state, *, fetch, data_dir=None,
     closed one in his history or the one open now — is registered as a
     `tape_handoff` candidate and alerted through the dormancy detector's own
     alert (same cooldown key, so the two never page twice for one wallet). One
-    `portfolio` read each, largest notional first; an unreadable birth is
-    recorded as unread, never as "not a handoff".
+    `portfolio` read (capital) and one ledger read (the birth) each, largest
+    notional first; an unreadable birth is recorded as unread, never as "not a
+    handoff".
     """
     from src.candidate_registry import observe_candidate, valid_wallet
-    from src.dormancy import MS_PER_DAY, capital, handoff_severity, operator_birth
-    from src.hl_identity import parse_birth
+    from src.dormancy import BIRTH_SOURCE, MS_PER_DAY, capital, handoff_severity, operator_birth
+    from src.hl_identity import parse_birth, read_birth
 
     judged, handoffs, unread = [], [], []
     for row in (rows or [])[:limit]:
@@ -291,6 +292,12 @@ def judge_newcomers(rows, target_days, now_day, state, *, fetch, data_dir=None,
         birth = parse_birth(response.get("data"))
         if not birth:
             unread.append({"wallet": wallet, "error": "no observed portfolio birth"})
+            continue
+        try:
+            # The portfolio point is sampled weekly: the ledger dates the birth.
+            birth = read_birth(wallet, fetch, birth)
+        except ValueError as exc:
+            unread.append({"wallet": wallet, "error": str(exc)[:120]})
             continue
         birth_day = int(birth) // MS_PER_DAY
         verdict = tc.born_in_silence(target_days, birth_day, now_day, state)
@@ -310,7 +317,7 @@ def judge_newcomers(rows, target_days, now_day, state, *, fetch, data_dir=None,
         if verdict.get("score", 0) > 0:
             detail = {**verdict, "birth_day": birth_day, "notional_usd": row.get("notional_usd"),
                       "rare_markets": row.get("rare_markets"), **capital(response.get("data")),
-                      "master": master}
+                      "master": master, "birth_source": BIRTH_SOURCE}
             detail["severity"] = handoff_severity(detail)
             observe_candidate(wallet, {
                 "source": "tape_handoff", "positive": True,
@@ -321,6 +328,82 @@ def judge_newcomers(rows, target_days, now_day, state, *, fetch, data_dir=None,
                 alert(wallet, detail)
     return {"judged": judged, "handoffs": handoffs, "unread": unread,
             "deferred": max(0, len(rows or []) - limit)}
+
+
+REJUDGE_PER_RUN = 10
+
+
+def _stored_peak(row: dict) -> float:
+    best = 0.0
+    for o in row.get("observations") or []:
+        value = ((o.get("detail") or {}) if isinstance(o.get("detail"), dict) else {}).get("peak_value")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            best = max(best, float(value))
+    return best
+
+
+def grid_birth_backlog(rows) -> list[dict]:
+    """Registry candidates whose tape handoff was judged on `portfolio`'s weekly
+    point (no `birth_source`) and not yet re-judged on the ledger, largest
+    capital first: the order the casebook would want them back in."""
+    from src.dormancy import BIRTH_SOURCE
+    out = []
+    for row in rows or []:
+        obs = [o for o in row.get("observations") or [] if o.get("source") == "tape_handoff"]
+        old = [o for o in obs if o.get("positive")
+               and ((o.get("detail") or {}).get("birth_source") != BIRTH_SOURCE)]
+        done = any(o.get("event_id") == f"tapehandoff-birth:{row.get('wallet')}" for o in obs)
+        if old and not done:
+            out.append(row)
+    return sorted(out, key=lambda r: (-_stored_peak(r), r.get("wallet") or ""))
+
+
+def rejudge_grid_births(target_days, now_day, state, *, fetch, data_dir=None,
+                        limit: int = REJUDGE_PER_RUN) -> dict:
+    """Re-judge, on the ledger birth, the tape handoffs registered before 2026-12-16.
+
+    Their old reading was judged on a weekly sampling date and the roster no
+    longer reads it, so without this a wallet that really was born in one of his
+    silences would lose its evidence. Each re-judgement is recorded under its own
+    event id, positive or not, so it is done once. Never paged: the birth is
+    history, and the casebook ranks it. An unreadable wallet is left for a later
+    run."""
+    from src.candidate_registry import iter_candidates, observe_candidate
+    from src.dormancy import BIRTH_SOURCE, MS_PER_DAY, capital, handoff_severity, operator_birth
+    from src.hl_identity import parse_birth, read_birth
+
+    backlog = grid_birth_backlog(iter_candidates(data_dir))
+    done, kept, unread = [], [], []
+    for row in backlog[:limit]:
+        wallet = row["wallet"]
+        try:
+            response = fetch({"type": "portfolio", "user": wallet})
+            if not response.get("ok"):
+                raise ValueError(response.get("error") or "portfolio unreadable")
+            birth = read_birth(wallet, fetch, parse_birth(response.get("data")))
+            verdict = tc.born_in_silence(target_days, int(birth) // MS_PER_DAY, now_day, state)
+            master = None
+            if verdict.get("score", 0) > 0:
+                operator = operator_birth(wallet, birth, fetch)
+                master = operator["master"]
+                if master:
+                    verdict = tc.born_in_silence(target_days, int(operator["birth_ms"]) // MS_PER_DAY,
+                                                 now_day, state)
+        except ValueError as exc:
+            unread.append({"wallet": wallet, "error": str(exc)[:120]})
+            continue
+        positive = verdict.get("score", 0) > 0
+        detail = {**verdict, "birth_day": int(birth) // MS_PER_DAY, **capital(response.get("data")),
+                  "master": master, "birth_source": BIRTH_SOURCE, "rejudged": True}
+        detail["severity"] = handoff_severity(detail)
+        observe_candidate(wallet, {"source": "tape_handoff", "positive": positive,
+                                   "event_id": f"tapehandoff-birth:{wallet}", "detail": detail},
+                          data_dir=data_dir)
+        done.append(wallet)
+        if positive:
+            kept.append({"wallet": wallet, **detail})
+    return {"rejudged": done, "handoffs": kept, "unread": unread,
+            "backlog": max(0, len(backlog) - len(done))}
 
 
 def stream_trades(markets, seconds, *, connect=None):
@@ -428,6 +511,11 @@ def main():
                              orders=orders, now_ms=now_ms)
     census = folded["census"]
     registered = register_census_hits(census.get("hits"))
+    try:
+        rejudged = rejudge_grid_births(target_days, (now_ms or int(time.time() * 1000)) // 86_400_000,
+                                       load_dormancy_state(), fetch=hl_read)
+    except Exception as exc:  # noqa: BLE001 - a backlog read never costs the tape its reading
+        rejudged = {"error": f"{type(exc).__name__}: {exc}"[:200]}
     cof = fold_cofire(orders, config, state=cofire_state, now_ms=now_ms)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_json(SKETCH_FILE, folded["sketches"], sort_keys=True, compact=True)
@@ -446,6 +534,7 @@ def main():
     report["newcomers_unread"] = judged.get("unread") or []
     report["rare_markets"] = folded["rare_markets"]
     report["rare_bar"] = folded["rare_bar"]
+    report["birth_rejudged"] = rejudged
     save_latest(str(OUT_DIR), report)
     print(f"[tape] {source}: {report['taker_orders']} taker orders, {report['distinct_takers']} "
           f"takers, {report['hit_count']} program hits at his clips over {seconds}s")
@@ -466,6 +555,12 @@ def main():
     for h in report["newcomer_handoffs"]:
         print(f"  HANDOFF {h['wallet']} score={h.get('score')} born day {h.get('birth_day')} "
               f"{'(open silence)' if h.get('open') else ''} on {h.get('rare_markets')}")
+    if "error" in rejudged:
+        print(f"[tape-birth] re-judgement failed: {rejudged['error']}")
+    else:
+        print(f"[tape-birth] re-judged {len(rejudged['rejudged'])} grid-birth handoff(s) on the "
+              f"ledger: {len(rejudged['handoffs'])} still a handoff, {len(rejudged['unread'])} unread, "
+              f"{rejudged['backlog']} left")
     return report
 
 

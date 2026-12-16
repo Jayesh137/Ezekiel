@@ -75,7 +75,7 @@ def test_vectors_found_on_two_accounts_of_one_operator_agree(tmp_path, monkeypat
     _setup(tmp_path, monkeypatch,
            surface={"subaccounts": {SUB: _sub(MASTER, 50_000.0)}},
            correlations={"matches": [{"wallet": MASTER, "confidence": 0.7}]},
-           dormancy={"handoffs": {SUB: {"score": 0.43}}})
+           dormancy={"handoffs": {SUB: {"score": 0.43, "birth_source": "ledger"}}})
     rows = _rows()
     for wallet in (MASTER, SUB):
         assert rows[wallet]["tier"] == roster.TIER_POSSIBLE
@@ -91,7 +91,7 @@ def test_a_service_neither_lends_nor_borrows_group_vectors(tmp_path, monkeypatch
            transfer_graph={"nodes": [{"wallet": EXCHANGE, "confidence": 0.9,
                                       "evidence": {"is_service": True,
                                                    "transfer_count": 9}}]},
-           dormancy={"handoffs": {SUB: {"score": 0.43}}})
+           dormancy={"handoffs": {SUB: {"score": 0.43, "birth_source": "ledger"}}})
     rows = _rows()
     assert rows[EXCHANGE]["tier"] == roster.TIER_INFRASTRUCTURE
     assert rows[SUB]["vectors"] == []
@@ -115,7 +115,7 @@ def test_every_subaccount_of_a_probable_operator_gets_a_row(tmp_path, monkeypatc
     _setup(tmp_path, monkeypatch,
            surface={"subaccounts": {EMPTY_SUB: _sub(MASTER, 0.0)}},
            correlations={"matches": [{"wallet": MASTER, "confidence": 0.7}]},
-           dormancy={"handoffs": {MASTER: {"score": 0.43}}})
+           dormancy={"handoffs": {MASTER: {"score": 0.43, "birth_source": "ledger"}}})
     rows = _rows()
     assert rows[MASTER]["tier"] == roster.TIER_POSSIBLE
     assert rows[EMPTY_SUB]["tier"] == roster.TIER_POSSIBLE

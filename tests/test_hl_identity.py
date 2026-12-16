@@ -234,3 +234,40 @@ def test_a_cluster_wallet_that_is_someones_agent_names_that_someone():
     links = hi.explicit_links({T: {"owner": "0xboss"}}, {T})
     assert links == [{"kind": "agent", "address": T, "linked_to": "0xboss",
                       "why": "authorised as an agent by this account"}]
+
+
+# --- birth from the ledger (2026-12-16) -----------------------------------------
+
+def _row(t, kind, **delta):
+    return {"time": t, "delta": {"type": kind, **delta}}
+
+
+ME = "0x" + "ab" * 20
+
+
+def test_ledger_birth_is_the_first_row_that_marks_the_account_alive():
+    from src.hl_identity import ledger_birth
+    rows = [_row(1, "spotGenesis", token="X", amount="5"),
+            _row(2, "send", user="0x" + "cd" * 20, destination=ME, usdcValue="0.01"),
+            _row(3, "send", user="0x" + "cd" * 20, destination=ME, usdcValue="2500"),
+            _row(4, "deposit", usdc="10")]
+    assert ledger_birth(rows, ME) == 3
+    assert ledger_birth(rows[:2] + [_row(5, "deposit", usdc="0.5")], ME) == 5
+    assert ledger_birth(rows[:2] + [_row(6, "spotTransfer", user=ME, destination="0x1",
+                                         usdcValue="0")], ME.upper().replace("0X", "0x")) == 6
+    assert ledger_birth(rows[:2], ME) is None
+
+
+def test_read_birth_is_never_later_than_portfolio_and_is_strict():
+    import pytest
+
+    from src.hl_identity import read_birth
+    ok = lambda rows: (lambda body: {"ok": True, "data": rows})  # noqa: E731
+    assert read_birth(ME, ok([_row(100, "deposit", usdc="5")]), 400) == 100
+    assert read_birth(ME, ok([_row(500, "deposit", usdc="5")]), 400) == 400
+    with pytest.raises(ValueError):
+        read_birth(ME, lambda body: {"ok": False, "error": "timeout"}, 400)
+    with pytest.raises(ValueError):
+        read_birth(ME, ok([]), 400)
+    with pytest.raises(ValueError):
+        read_birth(ME, ok([_row(1, "spotGenesis", token="X", amount="5")]), 400)

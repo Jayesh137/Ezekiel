@@ -100,7 +100,7 @@ trading style. Never promote a wallet on one vector alone.
 | HL-native | `ledger_analyzer.py` | Two-way flow entirely inside Hyperliquid, invisible to L1 |
 | Shared agent | `agent_links.py` | An agent is authorised BY the account — two accounts sharing one are the same operator. Strong enough to CONFIRM alone |
 | HL account surface | `hl_surface.py`, `scripts/check_hl_surface.py` | `subAccounts`, `referral`, `userVaultEquities` for every detector candidate. A sub-account on either side of a cluster wallet CONFIRMs alone; a master and its sub-accounts are ONE operator in the roster; a quiet referral (≤10 accounts on the code) with the cluster is one vote (`referral`) |
-| Dormancy handoff | `dormancy.py` | One wallet goes quiet, another is born. The only vector needing NO connection between them. **Measured 2026-11-14: 9.0% of new wallets (27 of 299) are a handoff by chance; 0 of 299 so while having ever held $1M.** So the page follows capital (`handoff_severity`: CRITICAL ≥$1M, HIGH ≥$100K, recorded below), and a sub-account is judged on its master's birth (`operator_birth`) |
+| Dormancy handoff | `dormancy.py` | One wallet goes quiet, another is born. The only vector needing NO connection between them. **Re-measured 2026-12-16 on ledger births: 8.9% of new wallets (28 of 313) are a handoff by chance; 0 of 313 so while having ever held $1M.** Births come from the ledger (`hl_identity.read_birth`), never `portfolio`'s weekly-sampled point, which lagged a median 3.6 days and made 188 of 294 stored handoffs artefacts; the tape re-judges the old ones (`rejudge_grid_births`). So the page follows capital (`handoff_severity`: CRITICAL ≥$1M, HIGH ≥$100K, recorded below), and a sub-account is judged on its master's birth (`operator_birth`) |
 | HyperEVM watch | `scripts/check_hyperevm.py`, `scripts/probe_hyperevm_index.py` | Nonce tripwire, plus a survey. Chain 999 left Etherscan's free plan on 2026-12-01; SQD's keyless portal reads its logs |
 | Identity | `hl_identity.py`, `scripts/check_identity.py` | `userRole` (agent → owner, sub-account → master), `webData2` (frontend agent), `stakingLink`, delegations, `portfolio` birth. An explicit link CONFIRMs alone |
 | Own actions | `hl_actions.py` (collector step) | The explorer's last 300 L1 actions: `withdraw3` destinations, agent approvals, vault transfers, sub-accounts, and multi-sig (`convertToMultiSigUser` names every signer, `multiSig` names the account signed for; each outside address is its own finding). A foreign destination alerts |
@@ -150,7 +150,7 @@ standing state and the rule each incident taught.
 
 ## Where the hunt stands (read the roster, never this list, for a tier)
 
-- **The ranked suspects live in the casebook** (`data/casebook/latest.json`, `python scripts/casebook.py top`, the dashboard's Casebook page, the phone's Candidates list), never in this list. At its backfill (2026-10-08): 831 cases from 592 roster versions; his known wallets rank 3rd on evidence alone; the four September leads rest on history plus a current style veto (below the prior; ceiling up to ~35%); the strongest current HL suspects were the `0xb2f7374b…`/`0xd4758770…`/`0x4196dc4a…` sub-account family ($22.5M, born inside a 10-day silence of his) and `0x3b2d7db2…`. Rule on a case with `config.casebook_rulings`.
+- **The ranked suspects live in the casebook** (`data/casebook/latest.json`, `python scripts/casebook.py top`, the dashboard's Casebook page, the phone's Candidates list), never in this list. At its backfill (2026-10-08): 831 cases from 592 roster versions; his known wallets rank 3rd on evidence alone; the four September leads rest on history plus a current style veto (below the prior; ceiling up to ~35%); the strongest current HL suspects were the `0xb2f7374b…`/`0xd4758770…`/`0x4196dc4a…` sub-account family ($22.5M; its "birth inside a 10-day silence of his" was the 06-17 `portfolio` sampling date, and its ledger birth, 06-12, is outside it: an artefact, 2026-12-16) and `0x3b2d7db2…` (on its ledger birth a stronger handoff, 0.24 → 0.71). Rule on a case with `config.casebook_rulings`.
 - **Where his money goes (decoded 2026-09-10, not inferred):** $66.5M "to
   infrastructure" at the CCTP extension was him depositing into his own HL
   account through Circle; $22.75M went to a Solana wallet of his (`2xm4bb8K…`);
@@ -469,6 +469,11 @@ Each one cost a real finding or a real outage. The story is in the incident log.
   successful runs' durations, not only the failures. Bound by one budget
   shared across a loop, never one per item (sentinel sweeps, 2026-11-15), and
   cap a per-wallet read INSIDE the walk, never after (`records_by_wallet_capped`).
+- **A sampled series' first point is not the time of an event (2026-12-16).**
+  `portfolio`'s all-time series is sampled weekly on dates every account
+  shares, so its first point lags birth by a median 3.6 days. Against a 3-day
+  window that judged the grid, not the wallet: 188 of 294 stored handoff
+  readings were artefacts. Births come from the ledger (`hl_identity.read_birth`).
 - **An alarm is sized by the vector's measured chance rate.** The handoff fired
   CRITICAL on 1 new wallet in 11; it needed the fact strangers lack (capital)
   before it could say CRITICAL. Measure a detector on strangers as well as on him.

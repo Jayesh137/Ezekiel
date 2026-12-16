@@ -180,6 +180,8 @@ def test_judge_newcomers_reads_real_births_registers_handoffs_and_alerts(tmp_pat
     def fetch(body):
         if body["type"] == "userRole":
             return {"ok": True, "data": {"role": "user"}}
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return _ledger(births[body["user"]])
         return {"ok": True, "data": [["allTime", {"accountValueHistory": [[births[body["user"]], "1000"]]}]]}
 
     alerted = []
@@ -188,9 +190,44 @@ def test_judge_newcomers_reads_real_births_registers_handoffs_and_alerts(tmp_pat
                              alert=lambda w, d: alerted.append((w, d)))
     assert [h["wallet"] for h in out["handoffs"]] == [born_in]
     assert alerted and alerted[0][0] == born_in and alerted[0][1]["open"] is True
+    assert alerted[0][1]["birth_source"] == "ledger"
     assert [r["wallet"] for r in iter_candidates(tmp_path)] == [born_in]
     assert "tape_handoff" in iter_candidates(tmp_path)[0]["discovery_sources"]
     assert out["unread"] == [] and out["deferred"] == 0
+
+
+def _ledger(born):
+    return {"ok": True, "data": [{"time": born, "delta": {"type": "deposit", "usdc": "1000"}}]}
+
+
+def test_a_newcomer_is_judged_on_its_ledger_birth(tmp_path):
+    """Its portfolio point (day 142, inside his open silence) is a weekly sample; the
+    ledger says it was born on day 136, before he went quiet: no handoff."""
+    rows = [{"wallet": _w(1), "notional_usd": 90_000, "rare_markets": ["xyz:SILVER"]}]
+
+    def fetch(body):
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return _ledger(136 * DAY)
+        if body["type"] == "userRole":
+            return {"ok": True, "data": {"role": "user"}}
+        return {"ok": True, "data": [["allTime", {"accountValueHistory": [[142 * DAY, "1000"]]}]]}
+
+    out = ct.judge_newcomers(rows, [100, 120, 140], 150, {"unusual": True, "last_active_day": 140},
+                             fetch=fetch, data_dir=tmp_path, alert=lambda w, d: None)
+    assert out["handoffs"] == [] and out["judged"][0]["birth_day"] == 136
+
+
+def test_an_unreadable_ledger_is_unread_never_not_a_handoff(tmp_path):
+    rows = [{"wallet": _w(1), "notional_usd": 90_000, "rare_markets": ["xyz:SILVER"]}]
+
+    def fetch(body):
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return {"ok": False, "error": "timeout"}
+        return {"ok": True, "data": [["allTime", {"accountValueHistory": [[142 * DAY, "1000"]]}]]}
+
+    out = ct.judge_newcomers(rows, [100, 140], 150, {"unusual": True, "last_active_day": 140},
+                             fetch=fetch, data_dir=tmp_path)
+    assert out["judged"] == [] and out["handoffs"] == [] and out["unread"][0]["wallet"] == _w(1)
 
 
 def test_an_unreadable_birth_is_unread_never_not_a_handoff(tmp_path):
@@ -223,6 +260,8 @@ def test_fold_and_census_end_to_end_with_a_fake_portfolio(tmp_path):
         if body["type"] == "userRole":
             return {"ok": True, "data": {"role": "user"}}
         reads.append(body)
+        if body["type"] == "userNonFundingLedgerUpdates":
+            return _ledger(141 * DAY)
         return {"ok": True, "data": [["allTime", {"accountValueHistory": [[141 * DAY, "5"]]}]]}
 
     out = ct.fold_and_census(trades, TARGET, config, now_ms=150 * DAY, fetch=fetch, data_dir=tmp_path,
@@ -230,7 +269,7 @@ def test_fold_and_census_end_to_end_with_a_fake_portfolio(tmp_path):
                              target_days=[100, 120, 140])
     assert _w(7) not in out["sketches"]["wallets"]
     assert out["census"]["hits"][0]["wallet"] == _w(1)
-    assert all(b["type"] == "portfolio" for b in reads)
+    assert {b["type"] for b in reads} == {"portfolio", "userNonFundingLedgerUpdates"}
     assert out["judged"]["handoffs"][0]["wallet"] == _w(1)
     assert out["judged"]["handoffs"][0]["birth_day"] == 141
 
@@ -278,3 +317,38 @@ def test_a_rare_market_is_read_relative_to_his_busiest_one():
     assert tc.rare_markets(counts, coins) == ["BLAST", "xyz:COPPER", "xyz:MU"]
     # A small sketch keeps the fixed bar.
     assert tc.rare_bar({"BTC": 100, "xyz:MU": 12}, {"BTC", "xyz:MU"}) == tc.RARE_MARKET_TAKERS
+
+
+def _grid_reading(wallet, peak):
+    return {"source": "tape_handoff", "positive": True, "event_id": f"tapehandoff:{wallet}",
+            "detail": {"score": 0.5, "birth_day": 142, "peak_value": peak}}
+
+
+def test_grid_birth_handoffs_are_rejudged_once_on_the_ledger_capital_first(tmp_path):
+    """Tape handoffs registered before 2026-12-16 were judged on portfolio's weekly
+    point. Each is re-judged on its ledger birth, recorded under its own event id
+    (done once), and never paged."""
+    from src.candidate_registry import iter_candidates, observe_candidate
+    real, sampled, unreadable = _w(1), _w(2), _w(3)
+    for wallet, peak in ((real, 5e6), (sampled, 9e6), (unreadable, 1e6)):
+        observe_candidate(wallet, _grid_reading(wallet, peak), data_dir=tmp_path)
+    births = {real: 141 * DAY, sampled: 130 * DAY}
+
+    def fetch(body):
+        user = body["user"]
+        if body["type"] == "userRole":
+            return {"ok": True, "data": {"role": "user"}}
+        if body["type"] == "userNonFundingLedgerUpdates":
+            if user == unreadable:
+                return {"ok": False, "error": "timeout"}
+            return _ledger(births[user])
+        return {"ok": True, "data": [["allTime", {"accountValueHistory": [[142 * DAY, "2000000"]]}]]}
+
+    backlog = ct.grid_birth_backlog(iter_candidates(tmp_path))
+    assert [r["wallet"] for r in backlog] == [sampled, real, unreadable]
+    his_days = list(range(100, 141, 2)) + [160]          # a 20-day silence from day 140
+    out = ct.rejudge_grid_births(his_days, 170, None, fetch=fetch, data_dir=tmp_path)
+    assert out["rejudged"] == [sampled, real] and [h["wallet"] for h in out["handoffs"]] == [real]
+    assert out["unread"][0]["wallet"] == unreadable and out["backlog"] == 1
+    assert out["handoffs"][0]["birth_source"] == "ledger" and out["handoffs"][0]["rejudged"] is True
+    assert [r["wallet"] for r in ct.grid_birth_backlog(iter_candidates(tmp_path))] == [unreadable]

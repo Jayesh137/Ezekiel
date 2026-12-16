@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.alerts import alert_dormancy_handoff, alert_target_dormant
 from src.dormancy import (
+    BIRTH_SOURCE,
     active_days,
     build_report,
     capital,
@@ -36,7 +37,7 @@ from src.dormancy import (
 )
 from src.fingerprint import load_fills
 from src.hl_budget import ReadBudget, current_budget
-from src.hl_identity import parse_birth
+from src.hl_identity import parse_birth, read_birth
 from src.utils import DATA_DIR, load_config
 
 # One call each. Only wallets already interesting enough to be on the roster.
@@ -91,6 +92,8 @@ def collect_candidates(wallets, target_fills, previous, *, fetch=None):
                 # Empty/unknown birth cannot justify interpreting the oldest
                 # retained fill as a new account's first activity.
                 raise ValueError('no observed portfolio birth')
+            # The portfolio point is sampled weekly: the ledger dates the birth.
+            birth = read_birth(wallet, fetch, birth)
             got = [{'time': birth}]
             held[wallet] = capital(response.get('data'))
             if handoff_score(target_days, active_days(got)).get('score', 0) > 0:
@@ -147,8 +150,12 @@ def main() -> int:
         if coverage.get('masters', {}).get(wallet):
             detail['master'] = coverage['masters'][wallet]
         detail['severity'] = handoff_severity(detail)
+        detail['birth_source'] = BIRTH_SOURCE
     report['collection'] = coverage
     for wallet, detail in previous.get('handoffs', {}).items():
+        # A reading judged on the weekly-sampled portfolio point is not carried.
+        if detail.get('birth_source') != BIRTH_SOURCE:
+            continue
         if wallet in wallets and wallet not in coverage['checked']:
             report['handoffs'][wallet] = {**detail, 'stale': True,
                 'observed_at': detail.get('observed_at') or previous.get('computed_at')}
