@@ -4002,3 +4002,46 @@ address was traced back to the label file, the casebook or `watch_wallets`.
 detector that judges news a first-reading rule, and never take an empty
 store for one.** And **never type an address from memory into ground truth.**
 Copy it from the store it came from, then rebuild what reads it.
+
+## 2026-12-13: replica history is read per user, not per block
+
+**What was wrong.** The replica sweep keeps one block cursor and calls the
+history complete when it reaches the head. Each block range, though, was read
+only for the users named in that request, and the world's user list grows:
+a ruling, a perimeter member, a roster CONFIRMED. A wallet joining after the
+cursor passed got its tip and its explorer window, never January to its join
+day. The six GCR accounts were covered by hand on 2026-12-12; the rule was
+not. And the "complete" history was not complete for anyone named after the
+early incremental sweep: it read 2026-01-21 to early February oldest-first
+during October and November with whoever the world held then, and nothing
+recorded who.
+
+**Fix.**
+
+- `state.json` keeps `history_users`, the users read from the dataset's start
+  to the cursor. Any other world user opens a catch-up over [start, the
+  furthest block read], for those users only, one at a time.
+- The trace reads the catch-up with what its budget leaves.
+  `--plan-shards` plans it when the history gap is closed. Shards carry
+  `mode`/`users`, and the merge keeps catch-up ranges apart in
+  `backfill.json` `catchup`. A cursor absorbs them only when they were read
+  for at least its users.
+- After its push, the trace dispatches `replica-backfill.yml` itself when
+  ≥5M blocks are unread. It never dispatches into a running backfill, and at
+  most once in 6 h. Dispatching before the push would plan from a main
+  without the catch-up and read nothing.
+- No seed. A request costs the blocks it scans, not the users it names, so
+  the first catch-up takes all 45 world users over 387M blocks at the price of
+  one.
+- **The close watch.** Since #474 it reads withdrawal destinations from
+  `data/actions/`, so a June withdrawal arriving in December would have paged
+  as new. Each reading now keeps `history_since`, the moment the watch first
+  held the wallet's history. A reading stored before it existed holds the
+  history as of its own time. A destination whose earliest stored action
+  predates `history_since` is adopted silently. One dated after it still
+  pages, and the replica tip, about 2.5 h behind, stays news.
+
+**Rule.** **A cursor says how far you read, not for whom.** When the set a
+read is filtered by can grow, record who was read, and derive the unread
+from the set, never from the cursor.
+

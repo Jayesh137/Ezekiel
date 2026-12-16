@@ -271,3 +271,124 @@ def test_when_the_backfill_closes_the_gap_the_trace_has_one_cursor_again():
                          stream=_paged(calls), backfill_ranges=[[1_000, 5_000, 50]], **_quiet())
     assert "tip_from" not in state and state["swept_to"] == 9_500 and out["complete"] is True
     assert all(a > 5_000 for a, _b in calls)                     # nothing re-read below the tip
+
+
+# Per-user coverage: a wallet joining his world after the history was read
+# opens a catch-up over the whole dataset for the users nobody read it for.
+
+U = "0x" + "2" * 40
+S = rc.START_BLOCK
+
+
+def test_a_state_without_coverage_catches_up_every_user_from_the_dataset_start():
+    state = {"swept_to": S + 5_000}
+    assert sw.open_catchup(state, [T, U], "2026-12-13T00:00:00Z") == [T, U]
+    assert state["catchup_end"] == S + 5_000 and state["catchup_read"] == S - 1
+    assert state["history_users"] == []
+
+
+def test_a_newcomer_waits_for_the_open_catch_up_then_opens_its_own():
+    state = {"swept_to": S + 5_000, "history_users": [T]}
+    assert sw.open_catchup(state, [T, U], "t") == [U]
+    V = "0x" + "3" * 40
+    assert sw.open_catchup(state, [T, U, V], "t") == [U], "one catch-up at a time"
+    state["catchup_read"] = state["catchup_end"]
+    assert sw.close_catchup(state) is True
+    assert state["history_users"] == [T, U] and "catchup_users" not in state
+    state["swept_to"] = S + 9_000
+    assert sw.open_catchup(state, [T, U, V], "t") == [V] and state["catchup_end"] == S + 9_000
+
+
+def test_the_catch_up_ends_at_the_furthest_block_read_tip_included():
+    state = {"swept_to": S + 100, "tip_from": S + 5_000, "tip_to": S + 7_000, "history_users": [T]}
+    sw.open_catchup(state, [T, U], "t")
+    assert state["catchup_end"] == S + 7_000
+
+
+def test_a_covered_world_opens_nothing():
+    state = {"swept_to": S + 100, "history_users": [T, U]}
+    assert sw.open_catchup(state, [T, U], "t") == [] and "catchup_users" not in state
+
+
+def test_the_trace_reads_the_catch_up_for_its_users_only_and_closes_it():
+    state = {"swept_to": S + 3_000, "history_users": [T]}
+    sw.open_catchup(state, [T, U], "t")
+    seen = []
+
+    def stream(a, b, **kw):
+        seen.append(kw["users"])
+        return {"actions": [], "last_block": b, "last_ts": b, "requests": 1, "overloads": 0,
+                "complete": True}
+    out = sw.catch_up(state, max_requests=50, deadline=1e18, head=S + 9_000, stream=stream,
+                      store=lambda r: {}, save=lambda s: None)
+    assert out["complete"] is True and seen and all(u == [U] for u in seen)
+    assert state["history_users"] == [T, U] and "catchup_read" not in state
+
+
+def test_the_catch_up_absorbs_backfill_ranges_read_for_its_users_and_no_others():
+    state = {"swept_to": S + 3_000, "history_users": [T]}
+    sw.open_catchup(state, [T, U], "t")
+    other = {"catchup": {"users": [T], "ranges": [[S, S + 3_000, 7]]}}
+    out = sw.catch_up(state, max_requests=0, deadline=1e18, head=S + 9_000, backfill=other,
+                      save=lambda s: None)
+    assert out["complete"] is False and state["catchup_read"] == S - 1, "read for another round"
+    mine = {"catchup": {"users": [T, U], "ranges": [[S, S + 3_000, 7]]}}
+    out = sw.catch_up(state, max_requests=0, deadline=1e18, head=S + 9_000, backfill=mine,
+                      save=lambda s: None)
+    assert out["complete"] is True and state["history_users"] == [T, U]
+
+
+def test_the_backfill_plans_the_catch_up_once_the_gap_is_closed():
+    state = {"swept_to": S + 3_000, "history_users": [], "catchup_users": [U],
+             "catchup_end": S + 2_999, "catchup_read": S - 1}
+    backfill = {"catchup": {"users": [U], "ranges": [[S, S + 999, 1]]}}
+    assert sw.plan_backfill(state, [], S + 3_000, segment=1_000, shards=2) == []
+    shards = sw.plan_catchup(state, backfill, segment=1_000, shards=2)
+    assert shards == [[[S + 1_000, S + 1_999]], [[S + 2_000, S + 2_999]]]
+    assert sw.catchup_unread(state, backfill) == 2_000
+
+
+def test_merging_keeps_catch_up_ranges_apart_from_the_history_gap(tmp_path, monkeypatch):
+    monkeypatch.setattr(hl_actions, "ACTIONS_DIR", tmp_path / "actions")
+    monkeypatch.setattr(sw, "ACTIONS_DIR", tmp_path / "actions")
+    a = tmp_path / "shard-0.json"
+    a.write_text(json.dumps({"mode": "catchup", "users": [U], "ranges": [[S, S + 99, 1]],
+                             "rows": [], "requests": 1, "overloads": 0, "errors": []}),
+                 encoding="utf-8")
+    doc = {"ranges": [[S + 500, S + 600, 2]], "catchup": {"users": [T], "ranges": [[S, S + 50, 0]]}}
+    sw.merge_shards([a], doc, run_id="1", now_iso="t")
+    assert doc["ranges"] == [[S + 500, S + 600, 2]], "a catch-up range covers its users, not the world"
+    assert doc["catchup"] == {"users": [U], "ranges": [[S, S + 99, 1]]}, "another round starts afresh"
+    a.write_text(json.dumps({"mode": "catchup", "users": [U], "ranges": [[S + 100, S + 199, 3]],
+                             "rows": [], "requests": 1, "overloads": 0, "errors": []}),
+                 encoding="utf-8")
+    sw.merge_shards([a], doc, run_id="2", now_iso="t")
+    assert doc["catchup"]["ranges"] == [[S, S + 199, 3]]
+
+
+def test_a_shard_carries_its_plan_mode_and_users(tmp_path):
+    stream, _calls = _chunked(50)
+    doc = sw.read_shard([[100, 149]], [U], out_path=tmp_path / "s.json", workers=1, deadline=1e18,
+                        stream=stream, sleep=lambda s: None, meta={"mode": "catchup", "users": [U]})
+    saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
+    assert doc["mode"] == saved["mode"] == "catchup" and saved["users"] == [U]
+
+
+def test_the_trace_dispatches_the_backfill_only_when_much_is_unread_and_none_runs():
+    from datetime import UTC, datetime
+    now = datetime(2026, 12, 13, 12, tzinfo=UTC)
+    big = sw.DISPATCH_MIN_BLOCKS + 10
+    state = {"swept_to": S + big, "history_users": [], "catchup_users": [U],
+             "catchup_end": S + big, "catchup_read": S - 1}
+    due, why = sw.dispatch_due(state, {}, S + big, [], now)
+    assert due and "catch-up" in why
+    running = [{"id": 1, "status": "in_progress", "created_at": "2026-12-13T01:00:00Z"}]
+    assert sw.dispatch_due(state, {}, S + big, running, now)[0] is False
+    recent = [{"id": 1, "status": "completed", "created_at": "2026-12-13T09:00:00Z"}]
+    assert sw.dispatch_due(state, {}, S + big, recent, now)[0] is False
+    old = [{"id": 1, "status": "completed", "created_at": "2026-12-13T01:00:00Z"}]
+    assert sw.dispatch_due(state, {}, S + big, old, now)[0] is True
+    small = {**state, "catchup_end": S + 1_000}
+    assert sw.dispatch_due(small, {}, S + big, [], now)[0] is False
+    read = {"catchup": {"users": [U], "ranges": [[S, S + big, 1]]}}
+    assert sw.dispatch_due(state, read, S + big, [], now)[0] is False, "read but not yet absorbed"

@@ -222,23 +222,37 @@ def watched(config: dict, roster: dict | None = None) -> list[dict]:
 WITHDRAWAL_KINDS = ("withdraw3", "sendToEvmWithData", "usdSend", "spotSend", "sendAsset")
 
 
-def stored_withdrawal_destinations(rows: list) -> set:
+def stored_withdrawal_destinations(rows: list) -> dict:
     """Every address the account withdrew or sent to, from its stored actions
     (data/actions/<wallet>/: the explorer's rows and the replica sweep's, in
-    one shape). Its own address counts, as it always has in the window: a
-    withdraw3 to its own L1 address is a withdrawal. Pure."""
-    out = set()
+    one shape), each with the time (ms) of the earliest action naming it, None
+    when no row carries one. Its own address counts, as it always has in the
+    window: a withdraw3 to its own L1 address is a withdrawal. Pure."""
+    out: dict = {}
     for r in rows or []:
         if not isinstance(r, dict) or r.get("type") not in WITHDRAWAL_KINDS:
             continue
         dest = (r.get("destination") or "").lower()
-        if dest:
-            out.add(dest)
+        if not dest:
+            continue
+        t = r.get("time")
+        t = int(t) if isinstance(t, (int, float)) and not isinstance(t, bool) else None
+        if dest not in out:
+            out[dest] = t
+        elif t is not None and (out[dest] is None or t < out[dest]):
+            out[dest] = t
     return out
 
 
+def _iso_ms(value) -> int | None:
+    try:
+        return int(datetime.fromisoformat(str(value)).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return None
+
+
 def fold_destinations(previous: dict | None, current: dict,
-                      stored: set) -> tuple[dict | None, dict]:
+                      stored) -> tuple[dict | None, dict]:
     """(previous to diff against, current to store) with withdrawal
     destinations read from the complete history, not only the explorer window.
 
@@ -249,17 +263,39 @@ def fold_destinations(previous: dict | None, current: dict,
     announced again. History the store held before the watch first read it
     (`destinations_history` absent from the previous reading) is adopted
     silently, once, as a first reading is: the old payees of a settled wallet
-    are not news it just made. Pure.
+    are not news it just made.
+
+    History can also reach the store AFTER that first reading: the replica
+    sweep's catch-up reads a wallet newly added to his world back to January,
+    days after the watch began. `history_since` keeps the moment the watch first
+    held the wallet's history; a destination whose earliest stored action is
+    older than that is the wallet's past however late it arrives, and is adopted
+    silently. A destination dated after it, or undated, is news as before: the
+    replica tip lags the chain by hours, and its rows must still page.
+    `stored` maps destination -> earliest action ms (a plain set is undated).
+    Pure.
     """
+    dated = stored if isinstance(stored, dict) else {d: None for d in stored or ()}
+    dated = {(d or "").lower(): t for d, t in dated.items() if d}
     window = {(d or "").lower() for d in current.get("withdrawal_destinations") or [] if d}
-    found = window | {(d or "").lower() for d in stored or set() if d}
+    found = window | set(dated)
+    since = current.get("checked_at")
     if previous:
         before = {(d or "").lower() for d in previous.get("withdrawal_destinations") or [] if d}
         if not previous.get("destinations_history"):
             before |= found - window
-            previous = {**previous, "withdrawal_destinations": sorted(before)}
+        else:
+            # A reading stored before `history_since` existed held the history
+            # as of its own time.
+            since = previous.get("history_since") or previous.get("checked_at") or since
+            since_ms = _iso_ms(since)
+            if since_ms is not None:
+                before |= {d for d, t in dated.items()
+                           if t is not None and t < since_ms and d not in window}
+        previous = {**previous, "withdrawal_destinations": sorted(before)}
         found |= before
-    current = {**current, "withdrawal_destinations": sorted(found), "destinations_history": True}
+    current = {**current, "withdrawal_destinations": sorted(found), "destinations_history": True,
+               "history_since": since}
     return previous, current
 
 

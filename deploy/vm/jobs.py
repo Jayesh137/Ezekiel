@@ -70,6 +70,9 @@ JOBS: dict[str, dict] = {
             (["python", "scripts/check_hedge_match.py"], 360),
             (["python", "scripts/check_feed_health.py", "watch"], 120),
             (["python", "src/accounting.py"], 180),
+            # After the commit, as in trace.yml: the backfill plans from main's
+            # state. Without GITHUB_TOKEN it dispatches nothing and says so.
+            (["python", "scripts/sweep_replica_actions.py", "--dispatch"], 120),
         ],
     },
     "scan": {

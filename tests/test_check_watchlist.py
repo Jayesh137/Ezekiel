@@ -600,8 +600,23 @@ def test_a_destination_only_the_history_holds_is_a_change(monkeypatch, tmp_path)
     prev = {**wl.snapshot(W, account_value=1.0), "destinations_history": True}
     (tmp_path / "watchlist").mkdir()
     (tmp_path / "watchlist" / "latest.json").write_text(json.dumps({"wallets": [prev]}))
-    _store(tmp_path, W, [{"type": "sendToEvmWithData", "destination": "0x" + "e" * 40, "time": 1}])
+    import time as _time
+    later = int(_time.time() * 1000) + 60_000          # after the previous reading
+    _store(tmp_path, W, [{"type": "sendToEvmWithData", "destination": "0x" + "e" * 40, "time": later}])
     _, saved = _silent_loop(monkeypatch, tmp_path,
                             [{"address": W, "why": "born in his silence", "settled": False}], [])
     assert [(c["kind"], c["address"]) for c in saved["changes"][W]] == [
         ("new_withdrawal_destination", "0x" + "e" * 40)]
+
+
+def test_a_past_destination_the_history_learns_late_is_no_change(monkeypatch, tmp_path):
+    from src import watchlist as wl
+    prev = {**wl.snapshot(W, account_value=1.0), "destinations_history": True}
+    (tmp_path / "watchlist").mkdir()
+    (tmp_path / "watchlist" / "latest.json").write_text(json.dumps({"wallets": [prev]}))
+    # A replica catch-up row from months before the watch held this history.
+    _store(tmp_path, W, [{"type": "sendToEvmWithData", "destination": "0x" + "e" * 40,
+                          "time": 1_780_000_000_000}])
+    _, saved = _silent_loop(monkeypatch, tmp_path,
+                            [{"address": W, "why": "born in his silence", "settled": False}], [])
+    assert not saved["changes"].get(W)

@@ -669,7 +669,7 @@ def main() -> int:
         # of it in hours (0xdd53c529's $81M through Circle, read as none).
         stored = stored_withdrawal_destinations(stored_actions(address))
         prior, snap = fold_destinations(previous.get(address), snap, stored)
-        counterparties = sorted(set(counterparties) | stored)
+        counterparties = sorted(set(counterparties) | set(stored))
         snap["why"] = entry.get("why")
         snap["source"] = entry.get("source") or "config"
         snapshots.append(snap)

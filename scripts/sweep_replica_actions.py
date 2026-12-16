@@ -71,6 +71,29 @@ RUNS_KEPT = 20
 # tip keeps up from its first run; a day of pre-roll would take it three days.
 TIP_START_BLOCKS = rc.BLOCKS_PER_MINUTE * 60
 TIP_SHARE = 0.6
+# Per-user coverage. The history cursor is one block number, but each block was
+# read for the users his world held at the time, and that list grows: a wallet
+# ruled his, a new perimeter member, a roster CONFIRMED. Without a record of who
+# a range was read FOR, a wallet joining on 2026-12-12 had its January to
+# December actions (agents ever approved, Circle recipients, transfers out)
+# never read, while every cursor said complete. `history_users` holds the users
+# whose history is read from the dataset's start to the cursor; anyone else in
+# the world opens a CATCH-UP: [start, the furthest block read], for those users
+# only, read by the trace with what its budget leaves and by the parallel
+# backfill (`--plan-shards` plans it when the history gap is closed). A request
+# is served by the blocks it scans, not the users it names, so catching up every
+# user costs the same as catching up one: the first catch-up takes the whole
+# world, because the early incremental sweep (Jan 21 to early Feb, read in
+# Oct-Nov) named whoever the world held then, and nothing recorded who.
+CATCHUP_KEYS = ("catchup_users", "catchup_end", "catchup_read", "catchup_read_ts",
+                "catchup_opened_at")
+# The trace dispatches the parallel backfill itself when more is unread than its
+# own runs would read in about a day (~80 requests x 2,300 blocks a run), never
+# into a running one and at most once in DISPATCH_SPACING_HOURS (a dispatch reads
+# ~5.5 h; the next plans what it left).
+DISPATCH_MIN_BLOCKS = 5_000_000
+DISPATCH_SPACING_HOURS = 6
+BACKFILL_WORKFLOW = "replica-backfill.yml"
 
 
 def load_state() -> dict:
@@ -221,6 +244,130 @@ def incremental(users: list[str], state: dict, *, max_requests: int, time_budget
             "to": state.get("swept_to"), "tip": tip, "backfill": back}
 
 
+def open_catchup(state: dict, users: list[str], now_iso: str) -> list[str]:
+    """Open a catch-up for every world user whose history is not read, unless one
+    is open (newcomers then wait for the next). Returns the open catch-up's users."""
+    if not isinstance(state.get("history_users"), list):
+        state["history_users"] = []
+    covered = set(state["history_users"])
+    if state.get("catchup_users") is None:
+        new = sorted({u for u in users if u} - covered)
+        if new:
+            front = max(int(state.get("swept_to") or rc.START_BLOCK - 1),
+                        int(state.get("tip_to") or rc.START_BLOCK - 1))
+            state.update({"catchup_users": new, "catchup_end": front,
+                          "catchup_read": rc.START_BLOCK - 1, "catchup_read_ts": None,
+                          "catchup_opened_at": now_iso})
+    return list(state.get("catchup_users") or [])
+
+
+def close_catchup(state: dict) -> bool:
+    """A catch-up read to its end makes its users covered."""
+    if state.get("catchup_users") is None:
+        return False
+    if int(state.get("catchup_read") or rc.START_BLOCK - 1) < int(state.get("catchup_end") or 0):
+        return False
+    state["history_users"] = sorted(set(state.get("history_users") or [])
+                                    | set(state["catchup_users"]))
+    for key in CATCHUP_KEYS:
+        state.pop(key, None)
+    return True
+
+
+def backfill_catchup_ranges(state: dict, backfill: dict | None) -> list:
+    """The parallel backfill's catch-up ranges, when they were read for (at
+    least) the users of the open catch-up; a round for other users counts for
+    nothing here."""
+    cu = (backfill or {}).get("catchup") or {}
+    users = state.get("catchup_users")
+    if not users or not set(users) <= set(cu.get("users") or []):
+        return []
+    return list(cu.get("ranges") or [])
+
+
+def catch_up(state: dict, *, max_requests: int, deadline: float, head: int, stream=None,
+             store=None, save=None, clock=time.time, backfill=None) -> dict | None:
+    """Absorb what the parallel backfill read for the open catch-up, then read on
+    from its cursor within the budget left; close it once read to its end."""
+    if state.get("catchup_users") is None:
+        return None
+    save_fn = save or save_state
+    if absorb_backfill(state, backfill_catchup_ranges(state, backfill), key="catchup_read"):
+        save_fn(state)
+    users = list(state["catchup_users"])
+    out = {"users": len(users), "requests": 0, "overloads": 0, "rows": 0, "complete": False}
+    start, end = int(state["catchup_read"]) + 1, int(state["catchup_end"])
+    if start <= end and max_requests > 0 and clock() < deadline:
+        out.update(_walk(users, state, start, end, "catchup_read", head=head,
+                         max_requests=max_requests, deadline=deadline,
+                         stream_fn=stream or rc.stream, store_fn=store or store_rows,
+                         save_fn=save_fn, clock=clock))
+    out["complete"] = close_catchup(state)
+    if out["complete"]:
+        save_fn(state)
+        print(f"[replica] catch-up complete: {len(users)} user(s) now read from the dataset's start")
+    return out
+
+
+def _plan(lo: int, hi: int, ranges: list, *, segment: int, shards: int) -> list[list]:
+    todo, cursor = [], lo
+    for a, b, _ts in merge_ranges(ranges):
+        if b < cursor or a > hi:
+            continue
+        if a > cursor:
+            todo.append((cursor, min(a - 1, hi)))
+        cursor = max(cursor, b + 1)
+    if cursor <= hi:
+        todo.append((cursor, hi))
+    segs = [list(seg) for a, b in todo for seg in rc.segments(a, b, segment)]
+    return [p for p in (segs[i::max(1, shards)] for i in range(max(1, shards))) if p]
+
+
+def plan_catchup(state: dict, backfill: dict | None, *, segment: int, shards: int) -> list[list]:
+    """The open catch-up's unread blocks, cut and dealt as the gap's are."""
+    if state.get("catchup_users") is None:
+        return []
+    lo = int(state.get("catchup_read") or rc.START_BLOCK - 1) + 1
+    return _plan(lo, int(state["catchup_end"]), backfill_catchup_ranges(state, backfill),
+                 segment=segment, shards=shards)
+
+
+def catchup_unread(state: dict, backfill: dict | None) -> int:
+    return sum(b - a + 1 for shard in plan_catchup(state, backfill, segment=1 << 62, shards=1)
+               for a, b in shard)
+
+
+def dispatch_due(state: dict, backfill: dict | None, head: int, runs: list[dict],
+                 now: datetime) -> tuple[bool, str]:
+    """Whether the trace should dispatch the parallel backfill: more history
+    unread (the gap or the catch-up) than its own runs read in a day, no backfill
+    queued or running, none started in the last DISPATCH_SPACING_HOURS."""
+    gap = unread_blocks(state, (backfill or {}).get("ranges") or [], head)
+    catch = catchup_unread(state, backfill)
+    if max(gap, catch) < DISPATCH_MIN_BLOCKS:
+        return False, f"{gap:,} gap and {catch:,} catch-up block(s) unread: the trace reads them"
+    for run in runs:
+        if run.get("status") != "completed":
+            return False, f"backfill run {run.get('id')} is {run.get('status')}"
+    started = [datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
+               for r in runs if r.get("created_at")]
+    if started and (now - max(started)).total_seconds() < DISPATCH_SPACING_HOURS * 3600:
+        return False, f"a backfill started at {max(started).isoformat()}, under {DISPATCH_SPACING_HOURS} h ago"
+    what = "the history gap" if gap >= DISPATCH_MIN_BLOCKS else (
+        f"{len(state.get('catchup_users') or [])} user(s)' catch-up")
+    return True, f"{max(gap, catch):,} block(s) of {what} unread"
+
+
+def coverage_summary(state: dict, backfill: dict | None) -> dict:
+    return {"history_users": len(state.get("history_users") or []),
+            "catchup_users": state.get("catchup_users"),
+            "catchup_end": state.get("catchup_end"),
+            "catchup_read": state.get("catchup_read"),
+            "catchup_opened_at": state.get("catchup_opened_at"),
+            "catchup_unread_blocks": catchup_unread(state, backfill)
+            if state.get("catchup_users") is not None else 0}
+
+
 def merge_ranges(ranges: list) -> list[list]:
     """Union of [first, last, last_ts] block ranges; touching ranges join. The
     stamp is the one of the furthest end."""
@@ -246,21 +393,11 @@ def plan_backfill(state: dict, ranges: list, head: int, *, segment: int, shards:
     round-robin, so every shard reads from the old end and a run cut short leaves
     a read prefix the trace's cursor can absorb."""
     lo, hi = _gap(state, head)
-    todo, cursor = [], lo
-    for a, b, _ts in merge_ranges(ranges):
-        if b < cursor or a > hi:
-            continue
-        if a > cursor:
-            todo.append((cursor, min(a - 1, hi)))
-        cursor = max(cursor, b + 1)
-    if cursor <= hi:
-        todo.append((cursor, hi))
-    segs = [list(seg) for a, b in todo for seg in rc.segments(a, b, segment)]
-    return [p for p in (segs[i::max(1, shards)] for i in range(max(1, shards))) if p]
+    return _plan(lo, hi, ranges, segment=segment, shards=shards)
 
 
 def read_shard(segments: list, users: list[str], *, out_path: Path, workers: int, deadline: float,
-               stream=None, sleep=time.sleep, clock=time.time, on_write=None) -> dict:
+               stream=None, sleep=time.sleep, clock=time.time, on_write=None, meta=None) -> dict:
     """Read a shard's segments, `workers` at a time, until done or `deadline`.
 
     Each segment is read in chunks of CHUNK_REQUESTS, oldest first; every chunk
@@ -270,7 +407,7 @@ def read_shard(segments: list, users: list[str], *, out_path: Path, workers: int
     in a row is left, with the part read kept, for the next run."""
     stream_fn = stream or rc.stream
     doc = {"ranges": [], "rows": [], "requests": 0, "overloads": 0, "errors": [],
-           "segments": len(segments)}
+           "segments": len(segments), **(meta or {})}
     lock = threading.Lock()
 
     def write():
@@ -321,6 +458,7 @@ def merge_shards(paths: list[Path], doc: dict, *, run_id: str, now_iso: str, sto
     ranges into `doc` (the contents of data/replica/backfill.json)."""
     store_fn = store or (lambda rows: store_rows(rows, stem=BACKFILL_STEM))
     rows, ranges = [], list(doc.get("ranges") or [])
+    catch, catch_users = [], None
     totals = {"shards": 0, "requests": 0, "overloads": 0, "errors": 0, "unreadable": 0}
     for path in paths:
         try:
@@ -330,12 +468,21 @@ def merge_shards(paths: list[Path], doc: dict, *, run_id: str, now_iso: str, sto
             continue
         totals["shards"] += 1
         rows.extend(shard.get("rows") or [])
-        ranges.extend(shard.get("ranges") or [])
+        if shard.get("mode") == "catchup":
+            # Read for the catch-up's users only: it covers them, not the world.
+            catch.extend(shard.get("ranges") or [])
+            catch_users = sorted(set(catch_users or []) | set(shard.get("users") or []))
+        else:
+            ranges.extend(shard.get("ranges") or [])
         totals["requests"] += int(shard.get("requests") or 0)
         totals["overloads"] += int(shard.get("overloads") or 0)
         totals["errors"] += len(shard.get("errors") or [])
     added = store_fn(rows)
     doc["ranges"] = merge_ranges(ranges)
+    if catch_users is not None:
+        prior = doc.get("catchup") or {}
+        kept = list(prior.get("ranges") or []) if prior.get("users") == catch_users else []
+        doc["catchup"] = {"users": catch_users, "ranges": merge_ranges(kept + catch)}
     doc["runs"] = ([*(doc.get("runs") or []),
                     {"run": run_id, "at": now_iso, "rows": len(rows), **totals}])[-RUNS_KEPT:]
     doc["merged_at"] = now_iso
@@ -348,16 +495,17 @@ def unread_blocks(state: dict, ranges: list, head: int) -> int:
                for a, b in shard)
 
 
-def absorb_backfill(state: dict, ranges: list) -> bool:
-    """Move the history cursor across backfill ranges that start at or before it
-    and reach past it; never across a hole. Returns whether it moved."""
+def absorb_backfill(state: dict, ranges: list, key: str = "swept_to") -> bool:
+    """Move a cursor (the history's, or the catch-up's) across backfill ranges
+    that start at or before it and reach past it; never across a hole. Returns
+    whether it moved."""
     moved = False
     for a, b, ts in merge_ranges(ranges):
-        swept = int(state.get("swept_to") or rc.START_BLOCK - 1)
+        swept = int(state.get(key) or rc.START_BLOCK - 1)
         if a <= swept + 1 < b + 1:
-            state["swept_to"] = b
+            state[key] = b
             if ts is not None:
-                state["swept_to_ts"] = ts
+                state[f"{key}_ts"] = ts
             moved = True
     return moved
 
@@ -383,7 +531,12 @@ def main() -> int:
     parser.add_argument("--hours", type=float, default=SHARD_MAX_HOURS)
     parser.add_argument("--merge-shards", type=str, default=None, metavar="DIR",
                         help="store the rows and ranges of every DIR/shard-*.json")
+    parser.add_argument("--dispatch", action="store_true",
+                        help="dispatch the parallel backfill when enough history is unread")
     args = parser.parse_args()
+
+    if args.dispatch:
+        return dispatch_main()
 
     if args.read_shard:
         plan = json.loads(Path(args.read_shard).read_text(encoding="utf-8"))
@@ -403,7 +556,8 @@ def main() -> int:
                   f"in {el:.0f}s = {done / max(el, 1):,.0f} blocks/s; {len(doc['rows'])} row(s), "
                   f"{doc['requests']} requests, {doc['overloads']} overloads", flush=True)
         doc = read_shard(segs, plan.get("users") or [], out_path=Path(args.out), workers=args.workers,
-                         deadline=t0 + hours * 3600, on_write=progress)
+                         deadline=t0 + hours * 3600, on_write=progress,
+                         meta={"mode": plan.get("mode") or "gap", "users": plan.get("users") or []})
         blocks = sum(b - a + 1 for a, b, _ts in doc["ranges"])
         print(f"[replica] shard {args.shard}: {blocks:,} of {planned:,} blocks ({blocks / planned:.0%}) "
               f"in {time.time() - t0:.0f}s, {len(doc['rows'])} row(s), {doc['requests']} requests, "
@@ -422,10 +576,12 @@ def main() -> int:
             head = int(state.get("head_seen") or 0)
         lo, hi = _gap(state, head)
         doc["gap"], doc["unread_blocks"] = [lo, hi], unread_blocks(state, doc["ranges"], head)
+        doc["catchup_unread_blocks"] = catchup_unread(state, doc)
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         atomic_write_json(BACKFILL_FILE, doc)
         print(f"[replica] merged {len(paths)} shard file(s): {out}; gap {lo:,}-{hi:,}, "
-              f"{doc['unread_blocks']:,} block(s) still unread")
+              f"{doc['unread_blocks']:,} block(s) still unread; catch-up "
+              f"{doc['catchup_unread_blocks']:,} block(s) unread")
         return 0
 
     config = load_config()
@@ -439,15 +595,24 @@ def main() -> int:
     state = load_state()
     if args.plan_shards:
         head = rc.head()
-        shards = plan_backfill(state, load_backfill().get("ranges") or [], head,
+        backfill = load_backfill()
+        shards = plan_backfill(state, backfill.get("ranges") or [], head,
                                segment=args.segment, shards=args.plan_shards)
         lo, hi = _gap(state, head)
+        mode, plan_users = "gap", users
+        if not shards:
+            # The history gap is closed: read the open catch-up, for its users only.
+            shards = plan_catchup(state, backfill, segment=args.segment, shards=args.plan_shards)
+            if shards:
+                mode, plan_users = "catchup", list(state["catchup_users"])
+                lo, hi = int(state["catchup_read"]) + 1, int(state["catchup_end"])
         plan = {"planned_at": datetime.now(UTC).isoformat(), "head": head, "gap": [lo, hi],
-                "segment": args.segment, "users": users, "shards": shards}
+                "mode": mode, "segment": args.segment, "users": plan_users, "shards": shards}
         Path(args.plan_out).write_text(json.dumps(plan), encoding="utf-8")
         blocks = sum(b - a + 1 for shard in shards for a, b in shard)
-        print(f"[replica] plan: gap {lo:,}-{hi:,}, {blocks:,} block(s) unread in "
-              f"{sum(len(x) for x in shards)} segment(s) over {len(shards)} shard(s), {len(users)} users")
+        print(f"[replica] plan ({mode}): {lo:,}-{hi:,}, {blocks:,} block(s) unread in "
+              f"{sum(len(x) for x in shards)} segment(s) over {len(shards)} shard(s), "
+              f"{len(plan_users)} users")
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
                 fh.write(f"shards={json.dumps(list(range(len(shards))))}\n")
@@ -456,7 +621,13 @@ def main() -> int:
     print(f"[replica] {len(users)} users in his world; history cursor {state.get('swept_to')}, "
           f"tip {state.get('tip_from')}-{state.get('tip_to')}")
 
+    catchup_users = open_catchup(state, users, datetime.now(UTC).isoformat())
+    if catchup_users:
+        save_state(state)
+        print(f"[replica] catch-up open for {len(catchup_users)} user(s): blocks "
+              f"{int(state['catchup_read']) + 1:,}-{int(state['catchup_end']):,}")
     sweep: dict = {}
+    t_start = time.time()
     try:
         if args.ingest:
             n, added = ingest_file(Path(args.ingest))
@@ -467,6 +638,13 @@ def main() -> int:
                                 time_budget=args.time_budget,
                                 backfill_ranges=load_backfill().get("ranges"))
             print(f"[replica] incremental: {sweep}")
+            left = args.max_requests - int(sweep.get("requests") or 0)
+            catch = catch_up(state, max_requests=left, deadline=t_start + args.time_budget,
+                             head=int(sweep.get("head") or state.get("head_seen") or 0),
+                             backfill=load_backfill())
+            if catch is not None:
+                sweep["catchup"] = catch
+                print(f"[replica] catch-up: {catch}")
     except rc.FeedError as exc:
         sweep = {"error": str(exc)}
         print(f"[replica] feed unavailable: {exc}")
@@ -509,9 +687,39 @@ def main() -> int:
                              registered=registered, now_iso=datetime.now(UTC).isoformat(),
                              backfill=load_backfill())
     report["sweep"] = sweep
+    report["coverage"] = coverage_summary(state, load_backfill())
     save_latest(str(OUT_DIR), report)
     print(f"[replica] {len(reports)} wallet(s) with history, {report['agents_total']} agent(s), "
           f"{report['outside_total']} outside destination(s), {len(registered)} registered")
+    return 0
+
+
+def dispatch_main() -> int:
+    """Dispatch the parallel backfill when `dispatch_due` says so (trace.yml,
+    after the sweep). Needs GITHUB_TOKEN with actions: write."""
+    import requests
+    token, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repo:
+        print("[replica] dispatch: no GITHUB_TOKEN/GITHUB_REPOSITORY; nothing dispatched")
+        return 0
+    state, backfill = load_state(), load_backfill()
+    head = int(state.get("head_seen") or 0)
+    api = f"https://api.github.com/repos/{repo}/actions/workflows/{BACKFILL_WORKFLOW}"
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    r = requests.get(f"{api}/runs", params={"per_page": 5}, headers=headers, timeout=(10, 30))
+    if r.status_code >= 400:
+        print(f"[replica] dispatch: listing runs answered {r.status_code}: {r.text[:200]}")
+        return 1
+    due, why = dispatch_due(state, backfill, head, r.json().get("workflow_runs") or [],
+                            datetime.now(UTC))
+    if not due:
+        print(f"[replica] dispatch: not due ({why})")
+        return 0
+    r = requests.post(f"{api}/dispatches", json={"ref": "main"}, headers=headers, timeout=(10, 30))
+    if r.status_code >= 400:
+        print(f"[replica] dispatch: refused {r.status_code}: {r.text[:200]}")
+        return 1
+    print(f"[replica] dispatched the parallel backfill: {why}")
     return 0
 
 
