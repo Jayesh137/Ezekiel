@@ -1,5 +1,5 @@
 {
-  "computed_at": "2026-12-16T20:26:31.790741+00:00",
+  "computed_at": "2026-12-16T21:41:58.238831+00:00",
   "members": {
     "0x041cd9b839a7312be3cbadd3c77ce28384c9464a": {
       "address": "0x041cd9b839a7312be3cbadd3c77ce28384c9464a",
@@ -11,7 +11,7 @@
       ],
       "first_seen": "2026-12-13T20:01:46.759877+00:00",
       "hl": {
-        "checked_at": "2026-12-15T21:27:06.743143+00:00",
+        "checked_at": "2026-12-16T21:43:25.248400+00:00",
         "read_ok": true,
         "account_value": 0.0,
         "spot_usdc": 0,
@@ -488,11 +488,11 @@
     },
     "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca": {
       "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
-      "role": "sink",
-      "weight": 0.6,
-      "why": "quiet wallet holding $14,499,999 of his money (50% of its inflow)",
+      "role": "core",
+      "weight": 1.0,
+      "why": "configured (ground truth)",
       "sources": [
-        "trace_engine"
+        "config"
       ],
       "first_seen": "2026-12-16T20:26:31.790741+00:00",
       "hl": {
@@ -938,8 +938,9 @@
       "address": "0xf50e381631b2d1c94152dba5a21b182dc37901cd",
       "role": "deposit",
       "weight": 1.0,
-      "why": "cex_deposit the cluster paid (hub unknown)",
+      "why": "his private exchange deposit address: inferred exchange deposit address: deposit address forwarding to 0xf96d9b5ff9ddc67ffd58921398795b83a9e50001",
       "sources": [
+        "deposit_sentinels",
         "trace_engine"
       ],
       "first_seen": "2026-12-16T20:26:31.790741+00:00",
@@ -952,8 +953,7 @@
         "max_value": 0.0,
         "birth": null,
         "active": false
-      },
-      "hl_native": false
+      }
     },
     "0xffbd3e51ae0e2c4407434e157965c064f2a11628": {
       "address": "0xffbd3e51ae0e2c4407434e157965c064f2a11628",
@@ -1012,10 +1012,9 @@
     }
   },
   "counts": {
-    "core": 16,
+    "core": 17,
     "deposit": 21,
     "identity": 13,
-    "sink": 1,
     "funder": 3,
     "associate": 3
   },
@@ -1061,6 +1060,7 @@
       "0x8bc110db7029197c3621bea8092ab1996d5dd7be",
       "0x8f10b468b06c6fd214b65f87778827f7d113f996",
       "0x92f3f71cef740ed5784874b8c70ff87ecdf33588",
+      "0x977b6fc5de62598b08c85ac8cf2b745874e8b78c",
       "0x98c23e9d8f34fefb1b7bd6a91b7ff122f4e16f5c",
       "0x990636ecb3ff04d33d92e970d3d588bf5cd8d086",
       "0xa0d9c1e9e48ca30c8d8c3b5d69ff5dc1f6dffc24",
@@ -1102,8 +1102,21 @@
       "0x3304e22ddaa22bcdc5fca2269b418046ae7b566a",
       "0xb38e8c17e38363af6ebdcb3dae12e0243582891d"
     ],
+    "deposit:0x4dddf7830bd908103a3ab05522418d7f9ac9c6a1": [
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
+    ],
+    "deposit:0x509d71ec1be919dd1cd06831b984ffc9e9f6aa20": [
+      "0x05ff6964d21e5dae3b1010d5ae0465b3c450f381",
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
+    ],
     "deposit:0x734c92135eb462b8ba5a5edfe4000c5d7f6a6ec4": [
       "0x604dd02d620633ae427888d41bfd15e38483736e"
+    ],
+    "deposit:0x80f417eea515658b7625213423167b960b98c31a": [
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
+    ],
+    "deposit:0x8406144b98d6576c0530136cd57122a0c3837089": [
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
     ],
     "deposit:0x841b9e4f5b5edf84e71da3aae2db8d4b3fb2eed4": [
       "0x28c6c06298d514db089934071355e5743bf21d60",
@@ -1120,20 +1133,38 @@
       "0xcd531ae9efcce479654c4926dec5f6209531ca7b",
       "0xceb69f6342ece283b2f5c9088ff249b5d0ae66ea"
     ],
+    "deposit:0xd6e8a24a4d1164e1582cae54b9d109006dc71e8f": [
+      "0x260b364fe0d3d37e6fd3cda0fa50926a06c54cea",
+      "0x62425cd6bdcb6bfe51558ea465b063486b70dc9f",
+      "0x9d271a4e9523d74572b618ec10419a0a330e1bf0"
+    ],
+    "deposit:0xe5ccc9d8311410a592aced2450e2d6444af1cd3b": [
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
+    ],
+    "deposit:0xf50e381631b2d1c94152dba5a21b182dc37901cd": [
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
+    ],
     "paid_him": [
       "0x07ae8551be970cb1cca11dd7a11f47ae82e70e67",
+      "0x0d0707963952f2fba59dd06f2b425ace40b492fe",
+      "0x1f7bc4da1a0c2e49d7ef542f74cd46a3fe592cb1",
       "0x21a31ee1afc51d94c2efccaa2092ad1028285549",
       "0x25681ab599b4e2ceea31f8b498052c53fc2d74db",
+      "0x260b364fe0d3d37e6fd3cda0fa50926a06c54cea",
       "0x28c6c06298d514db089934071355e5743bf21d60",
       "0x3304e22ddaa22bcdc5fca2269b418046ae7b566a",
       "0x3931dab967c3e2dbb492fe12460a66d0fe4cc857",
       "0x428ab2ba90eba0a4be7af34c9ac451ab061ac010",
+      "0x62383739d68dd0f844103db8dfb05a7eded5bbe6",
       "0x690c3eebf6ee237f00fc96f9766282f096c191cc",
       "0x8bc110db7029197c3621bea8092ab1996d5dd7be",
+      "0x9d271a4e9523d74572b618ec10419a0a330e1bf0",
       "0x9e4e147d103def9e98462884e7ce06385f8ac540",
       "0xb38e8c17e38363af6ebdcb3dae12e0243582891d",
+      "0xc678e0a1e9700e497b209bc17ad4dd910a572d55",
       "0xcd531ae9efcce479654c4926dec5f6209531ca7b",
-      "0xdfd5293d8e347dfe59e90efd55b2956a1343963d"
+      "0xdfd5293d8e347dfe59e90efd55b2956a1343963d",
+      "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001"
     ]
   },
   "associates": {
@@ -1154,17 +1185,15 @@
       "he_paid_usd": 5276705.69
     }
   },
-  "substrate_at": "2026-12-15T21:25:23.299069+00:00",
+  "substrate_at": "2026-12-16T21:41:58.238831+00:00",
   "rules_version": 3,
   "notes": [],
   "alerted": [
     "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca"
   ],
   "closed": {
-    "checked": 2,
+    "checked": 1,
     "unreadable": [],
-    "active": [
-      "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca"
-    ]
+    "active": []
   }
 }
