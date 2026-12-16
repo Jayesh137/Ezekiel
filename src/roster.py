@@ -1194,6 +1194,18 @@ def build_roster(config: dict | None = None) -> dict:
                                       "chance_any", "pool", "token", "on_hl", "first_seen",
                                       "tracked", "untracked")}
 
+    # Took over a position of his in one trade (scripts/check_handover.py).
+    # Read from the detector's own file, so it survives the registry being
+    # pruned. Evidence for the casebook, never a vote: one reading.
+    for f in _read(DATA_DIR / "handover" / "latest.json", "findings"):
+        a = (f.get("counterparty") or "").lower()
+        if not a or a == target:
+            continue
+        held = entry(a)["evidence"].setdefault("position_handover", [])
+        if len(held) < 10 and all(h.get("tid") != f.get("tid") for h in held):
+            held.append({k: f.get(k) for k in ("wallet", "coin", "usd", "size", "his_dir",
+                                               "their_dir", "tid", "hash", "at", "baseline")})
+
     for acct in _read(DATA_DIR / "hyperevm" / "latest.json", "wallets"):
         a = (acct.get("address") or "").lower()
         if not a or a == target:

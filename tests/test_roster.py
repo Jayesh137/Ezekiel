@@ -411,3 +411,13 @@ def test_a_rare_hedge_match_is_evidence_and_never_a_vote(tmp_path, monkeypatch):
     assert rows[W]["evidence"]["hedge_match"]["chance_any"] == 0.02
     assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH
     assert common not in rows
+
+
+def test_a_position_handover_is_evidence_and_never_a_vote(tmp_path, monkeypatch):
+    f = {"wallet": TARGET, "counterparty": W, "coin": "xyz:JPY", "usd": 8.7e6, "size": "1",
+         "his_dir": "Close Short", "their_dir": "Open Short", "tid": 7, "hash": "0x1",
+         "at": "2026-12-05T21:47:55+00:00", "baseline": False}
+    _setup(tmp_path, monkeypatch, handover=("findings", [f, dict(f), {**f, "counterparty": TARGET}]))
+    rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
+    assert [h["tid"] for h in rows[W]["evidence"]["position_handover"]] == [7]
+    assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH

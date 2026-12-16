@@ -1052,6 +1052,36 @@ address.
     return _send_with_cooldown(key, 168, subject, body)
 
 
+def alert_position_handover(finding: dict) -> bool:
+    """A wallet of his closed a position and a stranger opened it from flat, at
+    his size, in the same trade (`src/handover.py`).
+
+    HIGH, never CRITICAL: measured 2026-12-16, 2 of 73 named counterparties of
+    his large fills had this shape. One was his next account (ruled on three
+    vectors), the other a small FX trader with no other link. So it names a
+    lead, and another vector has to agree before the lead is him.
+    """
+    from src.links import address_line
+    cp = finding.get("counterparty") or ""
+    subject = "[EZEKIEL] HIGH: Position Handover - A Stranger Took Over His Position"
+    body = f"""A wallet of his closed a position, and another account opened exactly that
+position from flat, in the same trade.
+
+{address_line(finding.get('wallet') or '', 'His wallet')}
+{address_line(cp, 'Opened it')}
+{finding.get('coin')}: {finding.get('his_dir')} -> {finding.get('their_dir')}, size {finding.get('size')} at {finding.get('px')} (${float(finding.get('usd') or 0):,.0f})
+Trade {finding.get('tid')} at {finding.get('at')}, tx {finding.get('hash')}
+
+This is how GCR moved his book from 0x091159a8 to 0x64b766b0 on 2026-12-05.
+Measured on his history, 1 in 73 of his large fills meets a stranger this way,
+so it needs a second vector.
+
+Action: look for a cash-out of his landing in it (same amount through an
+exchange), the BTC/ETH TWAP-pair habit, and 111 margin amounts.
+"""
+    return _send_with_cooldown(f"handover_{cp.lower()}", 168, subject, body)
+
+
 def alert_casebook_wake(wallet: str, kind: str, detail: dict, row: dict, in_silence: bool) -> bool:
     """A suspect already in the casebook woke up (spec 2026-10-08 §8): it opened a
     Hyperliquid account, started trading after 30 quiet days, or grew past $1M.
