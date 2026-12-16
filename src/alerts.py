@@ -1082,6 +1082,37 @@ exchange), the BTC/ETH TWAP-pair habit, and 111 margin amounts.
     return _send_with_cooldown(f"handover_{cp.lower()}", 168, subject, body)
 
 
+def alert_twap_mirror(finding: dict) -> bool:
+    """A wallet of his placed a native TWAP and another account placed the
+    opposite one, same coin, same duration, within 2% of his size and a minute
+    of it (`src/twap_mirror.py`).
+
+    HIGH, never CRITICAL. It is one reading, and over 14 days of venue BTC/ETH
+    TWAPs no stranger produced it (0 of 900 at least $100K), but one reading
+    names a lead, and another vector has to agree before the lead is him.
+    """
+    from src.links import address_line
+    cp = finding.get("counterparty") or ""
+    usd = finding.get("usd")
+    size_usd = f"${float(usd):,.0f}" if isinstance(usd, (int, float)) else "unpriced"
+    subject = "[EZEKIEL] HIGH: Mirrored TWAP - Another Account Took The Other Side Of His TWAP"
+    body = f"""A wallet of his placed a native TWAP, and another account placed the opposite
+TWAP on the same coin, for the same duration and almost the same size, seconds apart.
+
+{address_line(finding.get('wallet') or '', 'His wallet')}
+{address_line(cp, 'Mirrored it')}
+{finding.get('coin')}: his {finding.get('his_side')} {finding.get('size')} over {finding.get('minutes')} min ({size_usd}); theirs {finding.get('its_size')}, {finding.get('gap_s')} s {'before' if finding.get('leader') == 'it' else 'after'} his
+
+This is how GCR moved his BTC book from 0x64b766b0 into 0x5d2822d7 on 2026-12-05:
+three mirrored pairs, 11-15 s apart, sizes within 0.3%. Over 14 days of venue
+BTC/ETH TWAPs no stranger mirrored another account this closely.
+
+Action: look for money of his reaching it (a relay or a same-amount deposit),
+its first ledger rows, and whether its position grew by his size.
+"""
+    return _send_with_cooldown(f"twap_mirror_{cp.lower()}", 168, subject, body)
+
+
 def alert_casebook_wake(wallet: str, kind: str, detail: dict, row: dict, in_silence: bool) -> bool:
     """A suspect already in the casebook woke up (spec 2026-10-08 §8): it opened a
     Hyperliquid account, started trading after 30 quiet days, or grew past $1M.

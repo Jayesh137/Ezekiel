@@ -1209,6 +1209,19 @@ def build_roster(config: dict | None = None) -> dict:
             held.append({k: f.get(k) for k in ("wallet", "coin", "usd", "size", "his_dir",
                                                "their_dir", "tid", "hash", "at", "baseline")})
 
+    # Took the other side of a TWAP of his, mirrored (scripts/check_twap_mirror.py).
+    # The same successor reading as a handover, so it shares that family in the
+    # casebook and never sums with it. A pair of two wallets of his is internal.
+    for f in _read(DATA_DIR / "twap_mirror" / "latest.json", "findings"):
+        a = (f.get("counterparty") or "").lower()
+        if not a or a == target or f.get("internal"):
+            continue
+        held = entry(a)["evidence"].setdefault("twap_mirror", [])
+        if len(held) < 10 and all(h.get("key") != f.get("key") for h in held):
+            held.append({k: f.get(k) for k in ("key", "wallet", "coin", "usd", "size", "its_size",
+                                               "his_side", "minutes", "gap_s", "leader",
+                                               "his_time", "baseline")})
+
     for acct in _read(DATA_DIR / "hyperevm" / "latest.json", "wallets"):
         a = (acct.get("address") or "").lower()
         if not a or a == target:

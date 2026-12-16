@@ -269,3 +269,17 @@ def test_the_handover_kind_is_a_successor_reading_beside_dormancy():
     assert model.FAMILY_CATEGORY[kind["family"]] == model.FAMILY_CATEGORY[
         model.KINDS["dormancy_handoff"]["family"]] == "successor"
     assert kind["family"] != model.KINDS["dormancy_handoff"]["family"]
+
+
+def test_a_mirrored_twap_is_an_item_in_the_handover_family():
+    from src.casebook import model
+    twap = {"key": "k", "wallet": SELF, "coin": "BTC", "usd": 28_959_244.4, "size": 673.4708,
+            "its_size": 675.28368, "his_side": "SELL", "minutes": 15, "gap_s": -13.0}
+    got = kinds({"wallet": A, "tier": "WATCH", "vectors": [],
+                 "evidence": {"twap_mirror": [twap, {**twap, "key": "j", "usd": 1.0}]}})
+    item = got["twap_mirror"]
+    assert item["summary"] == (f"Placed the opposite TWAP to his {SELF[:10]}... on BTC (SELL 673.4708 "
+                               "vs 675.28368, 15 min, 13 s apart, $28,959,244), and 1 more")
+    assert item["summary"].isascii()
+    assert model.KINDS["twap_mirror"]["family"] == model.KINDS["position_handover"]["family"]
+    assert "twap_mirror" in model.STANDING_KINDS

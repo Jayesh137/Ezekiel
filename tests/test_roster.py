@@ -438,3 +438,15 @@ def test_a_position_handover_is_evidence_and_never_a_vote(tmp_path, monkeypatch)
     rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
     assert [h["tid"] for h in rows[W]["evidence"]["position_handover"]] == [7]
     assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH
+
+
+def test_a_mirrored_twap_is_evidence_never_a_vote_and_internal_pairs_are_skipped(tmp_path, monkeypatch):
+    f = {"key": "k1", "wallet": TARGET, "counterparty": W, "internal": False, "coin": "BTC",
+         "usd": 2.9e7, "size": 673.47, "its_size": 675.28, "his_side": "SELL", "minutes": 15,
+         "gap_s": -13.0, "leader": "it", "his_time": 1, "baseline": False}
+    own = {**f, "key": "k2", "counterparty": "0x" + "7" * 40, "internal": True}
+    _setup(tmp_path, monkeypatch, twap_mirror=("findings", [f, dict(f), own]))
+    rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
+    assert [h["key"] for h in rows[W]["evidence"]["twap_mirror"]] == ["k1"]
+    assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH
+    assert "0x" + "7" * 40 not in rows

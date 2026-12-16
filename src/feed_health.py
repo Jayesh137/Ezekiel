@@ -54,6 +54,7 @@ OTHER_FEEDS = {
     # Daily, behind analyze's gate: measured 18-36 h apart (2026-12-09..11).
     "GCR tripwire": ("gcr_wallets/latest.json", "computed_at", 4_320),
     "Base history": ("base_history/latest.json", "computed_at", 360),
+    "TWAP mirror": ("twap_mirror/latest.json", "computed_at", 720),
 }
 GROUPS = {"watch": WATCH_FEEDS, "other": OTHER_FEEDS}
 
@@ -349,6 +350,23 @@ def _bridges(doc: dict):
     return None
 
 
+# Six hours of replica blocks (840 a minute): a TWAP-mirror cursor this far
+# behind the dataset head is not keeping up, however fresh its file.
+TWAP_MIRROR_MAX_BEHIND_BLOCKS = 6 * 60 * 840
+
+
+def _twap_mirror(doc: dict):
+    """The venue places ~900 twapOrders an hour (measured 2026-12-05 and 12-16),
+    so half an hour of chain that answers none is a read that no longer works."""
+    run = doc.get("run") or {}
+    if doc.get("blind"):
+        return f"0 twapOrders in {run.get('blocks_read') or 0:,} replica blocks"
+    behind = doc.get("behind_blocks")
+    if isinstance(behind, int) and behind > TWAP_MIRROR_MAX_BEHIND_BLOCKS:
+        return f"cursor {behind:,} blocks behind the replica head"
+    return None
+
+
 # feed name -> a function answering "is this fresh reading blind?" with a reason.
 BLIND_CHECKS = {
     "casebook": _casebook,
@@ -374,6 +392,7 @@ BLIND_CHECKS = {
     "GCR tripwire": _gcr,
     "Base tip": _base_tip,
     "Base history": _base_history,
+    "TWAP mirror": _twap_mirror,
 }
 
 
