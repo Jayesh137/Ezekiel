@@ -4160,3 +4160,54 @@ and the amounts the correlator matches on.
 enforced.** `is_impostor` was silent wherever the registry was silent, and
 pricing then trusted the ticker. Ask what the fallback does for the pair
 nobody catalogued: for a dollar value, it must be "unpriced".
+
+## 2026-12-16: GCR handed his live account over, and the watch could not have seen it
+
+**What happened.** `0x091159a8…` was ruled his on 2026-12-16, eight days
+after its last fill. Asking where its trading went found **`0x64b766b0…`**,
+which was ruled his the same day under the operator's delegation. The
+handover ran over three weeks:
+- **2026-09-19.** `0x64b766b0…` was born by Circle: a 9,999.8 test, then
+  $3.74M and $5.03M. That was the morning `0x091159a8…` withdrew $5.03M by
+  Circle.
+- **2026-11-25.** It made its first fill, while `0x091159a8…` tapered
+  ($60M a day on 11-21, then small).
+- **BTC/ETH pair trades.** `0x091159a8…` did its last dollar-neutral pair
+  (two opposite TWAPs typed about 12 s apart) on 12-03. `0x64b766b0…` did
+  its first on 12-04.
+- **2026-12-05 21:47:55** (tx `0x510cc97b…`). `0x091159a8…`'s resting bid
+  for exactly 54,346.82 xyz:JPY (~$8.75M, Close Short) was taken by
+  `0x64b766b0…` (Open Short). It was its first ever JPY trade, and it
+  opened EUR two days before `0x091159a8…` closed its EUR.
+- **12-05 23:36.** `0x091159a8…` cashed out by Circle to its own Arbitrum
+  address: 9,000 to `0xf25aca99…`, then 15,000 and $1,172,067.55 to
+  `0x796b6b24…`. Both are one-transaction deposit addresses that forwarded
+  within two minutes to exchange hot wallet `0xf96d9b5f…`. Look-alikes of
+  both addresses (`0xf25a…f03e`, `0x796b…1a9a`) were address-poisoned
+  within minutes.
+- **12-09 23:36.** `0x64b766b0…` received a Circle deposit of
+  $1,196,066.36, $1.19 under the cash-out.
+
+**Why nothing caught it.**
+- The trade is a self-cross on a thin HIP-3 market. Nothing reads fills
+  between two accounts: the self-cross idea was measured-no for the target
+  in September and never built.
+- The cash-out was silenced, because it predated the ruling.
+- The amount match crossed an exchange. The correlator pairs only exits of
+  ACCOUNTS it already watches, and `0x091159a8…` was not watched until
+  12-16.
+
+**Measured.**
+- Venue-wide twapOrder census, 12-09..10 (SQD replica, 36,934 orders): 7
+  of 868 TWAP users placed opposite BTC/ETH TWAPs within 60 s.
+- One of the other six, `0x0c684f33…`, shares the TWAP style only: no
+  contact with his world and round margin amounts. It stays out.
+- `0x574bafce…`, which sent `0x64b766b0…` $28M of UBTC, is Unit's BTC
+  distributor, not a person.
+
+**Rule.** **When a wallet of his stops, ask which account took its open
+positions.** A migration on Hyperliquid can move the book through the
+order book: the old account's closing order filled by the new account's
+opening one. A fill shared between a known wallet and a stranger, on the
+stranger's first trade in that market, is a protocol fact, not a style
+match.
