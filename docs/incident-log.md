@@ -4045,3 +4045,28 @@ recorded who.
 read is filtered by can grow, record who was read, and derive the unread
 from the set, never from the cursor.
 
+## 2026-12-16: a ruled wallet's past was silenced but never searched
+
+**What happened.** GCR's six accounts were ruled his on 2026-12-12. Every
+forward-reading detector (relay watch, boundary attribution, the collector's
+actions) correctly treated their past as a baseline and paged nothing. None
+searched it. On 2026-02-05 `0xffbd3e51…` paid `0x091159a8…` $6,998,999 on
+Arbitrum and it was deposited to Hyperliquid a minute later: the relay
+template, which would have paged CRITICAL had it happened after the ruling.
+`0x091159a8…` ($2.06B volume, trading until 2026-12-08) sat in the roster
+at WATCH with no vectors for four days while the watch followed six accounts
+whose last fill was in 2025 or February 2026.
+
+**Found by hand** by reading `0xffbd3e51…`'s Bridge2 withdrawals
+(`FinalizedWithdrawal`, topic1 = account, Tenderly's public gateway now caps
+ranges at 68,000 blocks) and its Arbitrum USDC transfers, then putting each
+payee to Hyperliquid. Ruled his under the operator's delegation (notes in
+`config.casebook_rulings`).
+
+**Rule.** **A wallet newly known to be his arrives with a past: silence it
+for paging, but SEARCH it for leads.** Baseline means "not news", never "not
+read". Every forward detector that would have found a wallet had the event
+happened after the ruling owes the past one replay, recorded and registered,
+not paged. And a ruled account that has stopped trading is a migration
+question, not a settled one: ask where its trading went.
+

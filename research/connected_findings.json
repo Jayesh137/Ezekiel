@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-12",
+  "updated": "2026-12-16",
   "_comment": [
     "Curated, sourced findings for the Connected wallets page (scripts/build_connected.py merges these with",
     "config, the perimeter, the casebook, the roster, the sentinels, the Solana watch and the relay tripwire).",
@@ -300,6 +300,38 @@
         {
           "label": "Etherscan",
           "url": "https://etherscan.io/address/0x3216c586b6e682fc5cd41ddc2abef6a0c71d22c3"
+        }
+      ]
+    },
+    {
+      "address": "0x091159a8106b077c13e89bc09701117e8b5f129a",
+      "label": "GCR account 0x0911 (active)",
+      "chains": [
+        "hyperliquid",
+        "arbitrum"
+      ],
+      "group": "his_hl",
+      "status": "his",
+      "headline": "GCR's account still trading in December 2026: peak $20.5M, $2.06B traded; found 2026-12-16 through 0xffbd's money.",
+      "evidence": [
+        "2026-02-05: GCR account 0xffbd3e51... paid this address a 1,000 test, then 6,998,999.01 USDC on Arbitrum; it was deposited to this Hyperliquid account one minute later (6,999,999.01).",
+        "Same morning: this account withdrew 18,499,997 to its own address, sent a 1,000 test then 18,498,997 to deposit address 0x80f417ee...; 17 minutes later an exchange wallet paid 0xffbd3e51... 18,000,000, deposited to Hyperliquid at 06:32.",
+        "Born 2025-09-17 22:54 UTC, 30 minutes before GCR account 0x317fc9cc... (23:24).",
+        "Isolated-margin amounts end in 111 (222,111 / 255,111 / 155,111 / 55,111), GCR's repdigit habit; every withdrawal goes to its own Arbitrum address.",
+        "Trades xyz:EUR, xyz:JPY, MON, ETH and BTC, often by native TWAP; last fill 2026-12-08. Ruled his 2026-12-16 under the operator's delegation."
+      ],
+      "sources": [
+        {
+          "label": "Hypurrscan",
+          "url": "https://hypurrscan.io/address/0x091159a8106b077c13e89bc09701117e8b5f129a"
+        },
+        {
+          "label": "Arbiscan",
+          "url": "https://arbiscan.io/address/0x091159a8106b077c13e89bc09701117e8b5f129a"
+        },
+        {
+          "label": "0xffbd payment (Arbiscan)",
+          "url": "https://arbiscan.io/address/0xffbd3e51ae0e2c4407434e157965c064f2a11628#tokentxns"
         }
       ]
     },

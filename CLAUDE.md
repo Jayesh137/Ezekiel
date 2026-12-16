@@ -244,6 +244,20 @@ standing state and the rule each incident taught.
   in `known_self_wallets`: the close watch, position notices and the phone's
   list follow them. Nothing measured joins them to the target; the ruling is
   an identity judgement, recorded in each note. The GCR section has the rest.
+- **GCR's six ruled accounts are all dead, and his live one was found through
+  their past (2026-12-16).** Last fills: `0x54d796f9…` 2025-09-18,
+  `0x317fc9cc…` 2025-11-23, `0xffbd3e51…` ($5.86B volume) 2026-02-07, the
+  rest May 2025. They rotate: `0x317fc9cc…` was born the day before
+  `0x54d796f9…` stopped. Walking `0xffbd3e51…`'s exits found
+  **`0x091159a8…`** (peak $20.5M, $2.06B volume, last fill 2026-12-08), ruled
+  his: on 2026-02-05 `0xffbd3e51…` paid it a 1,000 test then $6,998,999,
+  deposited one minute later (the relay template); the same morning it sent
+  $18,498,997 into deposit address `0x80f417ee…` and an exchange paid
+  `0xffbd3e51…` $18,000,000 17 minutes later; it was born 30 minutes before
+  `0x317fc9cc…`; its margin amounts end in 111. `0xffbd3e51…` tests with
+  1,000 and 9,000, the target's habit, not GCR's repdigits. Its other two
+  payees (`0xe5ccc9d8…` $19.59M on 01-01, `0xd6e8a24a…` $20M on 02-05) are
+  one-transaction EOAs with no HL account: deposit addresses, unread.
 - **Decisions waiting on the operator are listed, not buried.** Read
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held
