@@ -251,3 +251,89 @@ def test_a_cyrillic_usdc_is_NOT_folded_onto_the_real_one():
                                   chain="arbitrum", canonical=CANONICAL)
     assert usd is None
     assert basis == "unpriced"
+
+
+# --- a stablecoin ticker is priced only where a contract vouches for it -----
+#
+# Measured 2026-12-16: where the registry had no row for (chain, ticker),
+# `is_impostor` could not judge and `_price_as` priced the TICKER at par. On
+# Arbitrum, whose Tether reports `USD₮0`, any token calling itself `USDT` was
+# a dollar: 22,865 records from 387 contracts at $4.39 quadrillion, among them
+# 296 copies of a $5.8M GCR deposit. On Ethereum "United States Doge Service"
+# (ticker USDS) was booked at $2.72B.
+
+def _registry():
+    import pathlib
+
+    from src.chain.assets import load_canonical_contracts, load_par_contracts
+    path = pathlib.Path(__file__).parent.parent / "data" / "labels" / "token_contracts.json"
+    return load_canonical_contracts({}, path), load_par_contracts(path)
+
+
+def test_a_stable_ticker_no_row_vouches_for_is_unpriced_not_par():
+    canon, par = _registry()
+    usd, basis = assets.value_usd("USDT", 5_827_017.40, "2025-11-23", _no_price,
+                                  contract="0x5135c6572cce27dec1c645a2b8d8aad887d07f7d",
+                                  chain="arbitrum", canonical=canon, par_contracts=par)
+    assert (usd, basis) == (None, "unpriced")
+
+
+def test_an_unvouched_ticker_is_never_called_a_forgery():
+    """The registry cannot say it is one: kept as an edge, not quarantined."""
+    canon, _par = _registry()
+    assert assets.is_impostor("USDT", "0x413f1661a78a9675c95e33d63b0c90dbd747c43b",
+                              "arbitrum", canon) is False
+
+
+def test_the_real_contract_still_prices_through_its_par_row():
+    """Arbitrum Tether reporting plain USDT is vouched for by its contract."""
+    canon, par = _registry()
+    assert assets.value_usd("USDT", 10.0, "2026-12-16", _no_price, contract=ARB_USDT0,
+                            chain="arbitrum", canonical=canon,
+                            par_contracts=par) == (10.0, "stable_par")
+
+
+def test_a_caller_that_judges_nothing_is_unchanged():
+    assert assets.value_usd("USDT", 10.0, "2026-12-16", _no_price) == (10.0, "stable_par")
+    assert assets.value_usd("DAI", 10.0, "2026-12-16", _no_price, contract=UNKNOWN,
+                            chain="ethereum") == (10.0, "stable_par")
+
+
+def test_a_meme_coin_wearing_a_stable_ticker_is_refused():
+    canon, par = _registry()
+    usd, basis = assets.value_usd("USDS", 2_716_321_166.0, "2026-10-01", _no_price,
+                                  contract="0xa14f8837f8043686dc3e2386314885b9c3d14c04",
+                                  chain="ethereum", canonical=canon, par_contracts=par)
+    assert usd is None and basis == "impostor_token"
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("chain, symbol, contract", [
+    ("ethereum", "USDE", "0x4c9edd5852cd905f086c759e8383e09bff1e68b3"),
+    ("ethereum", "SUSDE", "0x9d39a5de30e57443bff2a8307a4256c8797a3497"),
+    ("ethereum", "DAI", "0x6b175474e89094c44da98b954eedeac495271d0f"),
+    ("ethereum", "USDS", "0xdc035d45d973e3ec169d2276ddab16f1e407384f"),
+    ("ethereum", "FDUSD", "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409"),
+    ("ethereum", "FRAX", "0x853d955acef822db058eb8505911ed77f175b99e"),
+    ("ethereum", "TUSD", "0x0000000000085d4780b73119b644ae5ecd22b376"),
+    ("base", "USDE", "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34"),
+    ("base", "USDe (wrapped)".split()[0], "0x6ff492ec3bb2af03eab5a5765383c3451bf744e2"),
+    ("monad", "USDT0", "0xe7cd86e13ac4309349f30b3435a9d337750fc82d"),
+    ("arbitrum", "USDC.e", "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8"),
+])
+def test_his_genuine_stables_keep_their_dollars(chain, symbol, contract):
+    """Every stable his wallets moved by ticker alone (509 records, $1.55B on
+    2026-12-16) is vouched for by a registry row, so none loses its value."""
+    canon, par = _registry()
+    usd, basis = assets.value_usd(symbol, 1_000.0, "2026-12-16", _no_price, contract=contract,
+                                  chain=chain, canonical=canon, par_contracts=par)
+    assert (usd, basis) == (1_000.0, "stable_par")
+
+
+def test_arbitrum_usdt_has_no_row_on_purpose():
+    """0x413f1661 (882M supply, 4 KB of code) could not be judged; a row would
+    quarantine it. Unvouched, every plain-USDT token there is unpriced."""
+    canon, _par = _registry()
+    assert ("arbitrum", "USDT") not in canon

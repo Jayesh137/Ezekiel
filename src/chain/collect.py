@@ -18,7 +18,8 @@ Two rules this module exists to enforce:
 import gzip
 import json
 import os
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from src.chain import spam as spam_mod
@@ -248,16 +249,98 @@ def write_records(path: Path, records: list) -> None:
 SHARD_MAX_BYTES = 40 * 1024 * 1024
 
 
-def _day_shards(directory: Path, day: str) -> list[Path]:
-    """Today's files, in write order: `<day>.json`, `<day>.p2.json`, ..."""
-    first = directory / f"{day}.json"
-    rest = sorted(directory.glob(f"{day}.p*.json"),
-                  key=lambda p: int(p.name.split(".p")[1].split(".")[0]))
-    return ([first] if first.exists() else []) + rest
+# A day is split by WRITER as well as by size. Two workflows in different
+# concurrency groups (trace in data-commit, the close watch in watch-data) both
+# appended to `<day>.json`. When their pushes raced, the rebase's `-X theirs`
+# kept the pushing run's copy of the file whole and dropped the records the
+# other run had appended, while both runs' cursor lines merged cleanly: the
+# history read as swept and was gone. Measured 2026-12-16: the watch stored 383
+# of 0xffbd3e51's Arbitrum records on 2026-12-12 (commit 4580aea), among them
+# the $6,998,999 payment that names 0x091159a8, and the trace's next push
+# (395355e) took them all away. A writer outside data-commit names its own
+# files, `<day>.<writer>.json`, which no other workflow ever writes; the name
+# comes from `SUBSTRATE_WRITER` in the workflow's environment.
+WRITER_ENV = "SUBSTRATE_WRITER"
+_WRITER_RE = re.compile(r"[a-z][a-z0-9_]*")
+_DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SHARD_RE = re.compile(r"p(\d+)")
+# Another group rewrites (compacts, reprices, quarantines) a writer's day only
+# once no run of that writer can still be appending to it: a watch run that
+# started before midnight may push its last append to the old day after it.
+WRITER_GRACE_SECONDS = 2 * 3600
+
+
+def substrate_writer(writer: str | None = None) -> str | None:
+    """The writer name a sweep stores under: the argument, else the workflow's
+    `SUBSTRATE_WRITER`, else None (data-commit's own `<day>.json`)."""
+    name = writer if writer is not None else os.environ.get(WRITER_ENV, "")
+    name = (name or "").strip().lower()
+    if not name:
+        return None
+    if not _WRITER_RE.fullmatch(name) or _SHARD_RE.fullmatch(name):
+        raise ValueError(f"not a substrate writer name: {name!r}")
+    return name
+
+
+def parse_substrate_name(name: str) -> tuple[str, str | None, int] | None:
+    """(day, writer, shard) of a stored day file's name, None for any other file.
+
+    `2026-12-12.p5.jsonl.gz` is (2026-12-12, None, 5); `2026-12-16.watch.json`
+    is (2026-12-16, "watch", 1); `latest.json` is None.
+    """
+    for suffix in (ARCHIVE_SUFFIX, ".json"):
+        if name.endswith(suffix):
+            stem = name[: -len(suffix)]
+            break
+    else:
+        return None
+    day, *rest = stem.split(".")
+    if not _DAY_RE.fullmatch(day):
+        return None
+    shard = 1
+    if rest and _SHARD_RE.fullmatch(rest[-1]):
+        shard = int(rest.pop()[1:])
+    if len(rest) > 1 or (rest and not _WRITER_RE.fullmatch(rest[0])):
+        return None
+    return day, (rest[0] if rest else None), shard
+
+
+def rewritable(path, *, now: datetime | None = None) -> bool:
+    """May a data-commit job rewrite this stored file in place?
+
+    data-commit's own days always (no other group writes them). A named
+    writer's day only once it has ended and `WRITER_GRACE_SECONDS` have passed,
+    so no run of that writer can still push an append to it: rewriting it
+    sooner is the lost update above, in the other direction.
+    """
+    parsed = parse_substrate_name(Path(path).name)
+    if parsed is None or parsed[1] is None:
+        return True
+    end = datetime.fromisoformat(parsed[0]).replace(tzinfo=UTC) + timedelta(days=1)
+    return ((now or datetime.now(UTC)) - end).total_seconds() >= WRITER_GRACE_SECONDS
+
+
+def _day_shards(directory: Path, day: str, writer: str | None = None) -> list[Path]:
+    """One writer's files for a day, in write order: `<day>.json`,
+    `<day>.p2.json`, ... (or `<day>.<writer>.json`, `<day>.<writer>.p2.json`)."""
+    prefix = day if writer is None else f"{day}.{writer}"
+    first = directory / f"{prefix}.json"
+    rest = []
+    for path in directory.glob(f"{prefix}.p*.json"):
+        parsed = parse_substrate_name(path.name)
+        if parsed and parsed[0] == day and parsed[1] == writer and parsed[2] > 1:
+            rest.append((parsed[2], path))
+    return ([first] if first.exists() else []) + [p for _, p in sorted(rest)]
+
+
+def _day_files(directory: Path, day: str) -> list[Path]:
+    """Every writer's uncompressed files for a day (read-only use: dedupe)."""
+    return sorted(p for p in directory.glob(f"{day}*.json")
+                  if (parse_substrate_name(p.name) or ("",))[0] == day)
 
 
 def append_transfer_records(directory: str, records: list[dict],
-                            key_field: str = "id") -> int:
+                            key_field: str = "id", writer: str | None = None) -> int:
     """`append_records` for the substrate, sharded so no file nears the limit.
 
     A day is a SET of files rather than one. `substrate_files` already keys a
@@ -274,16 +357,21 @@ def append_transfer_records(directory: str, records: list[dict],
         file it writes, so splitting naively would re-store into `<day>.p2` a
         record already in `<day>.json` — the duplication `known_ids` had just
         removed, one layer down.
+
+    `writer` (default `SUBSTRATE_WRITER`) names the files written: only this
+    writer's own. Dedupe still reads every writer's files for the day, so the
+    watch and the trace store a transfer once between them.
     """
     if not records:
         return 0
+    writer = substrate_writer(writer)
     dir_path = Path(directory)
     dir_path.mkdir(parents=True, exist_ok=True)
     day = today_str()
 
-    shards = _day_shards(dir_path, day)
+    shards = _day_shards(dir_path, day, writer)
     held: set[str] = set()
-    for shard in shards:
+    for shard in _day_files(dir_path, day):
         for rec in read_records(shard):
             key = str(rec.get(key_field, "")) if isinstance(rec, dict) else ""
             if key:
@@ -310,7 +398,8 @@ def append_transfer_records(directory: str, records: list[dict],
     written = 0
     pending = list(fresh)
     while pending:
-        path = dir_path / (f"{day}.json" if index == 1 else f"{day}.p{index}.json")
+        prefix = day if writer is None else f"{day}.{writer}"
+        path = dir_path / (f"{prefix}.json" if index == 1 else f"{prefix}.p{index}.json")
         existing = read_records(path) if path.exists() else []
         room = SHARD_MAX_BYTES - (path.stat().st_size if path.exists() else 0)
         take = []
@@ -609,8 +698,12 @@ def sweep_wallet(address: str, chains: list[dict], budget, *, cluster: bool = Fa
                  max_pages: int = 50, plan_refused: dict | None = None,
                  protected: set | None = None,
                  par_contracts: set | None = None,
-                 known_ids: set | None = None) -> dict:
+                 known_ids: set | None = None,
+                 writer: str | None = None) -> dict:
     """Collect every transfer for one wallet across `chains`.
+
+    `writer` names the substrate files the records go to (default: the
+    workflow's `SUBSTRATE_WRITER`); see `append_transfer_records`.
 
     `canonical` maps (chain, SYMBOL) to the one contract that really is that
     token, so a token merely CALLED "USDC" is not priced as USDC. Injected
@@ -823,7 +916,7 @@ def sweep_wallet(address: str, chains: list[dict], budget, *, cluster: bool = Fa
 
         if clean:
             append_transfer_records(str(Path(TRANSFERS_DIR) / name), clean,
-                                    key_field="id")
+                                    key_field="id", writer=writer)
         if quarantined:
             _merge_spam_rollup(spam_mod.rollup(quarantined, addr))
 

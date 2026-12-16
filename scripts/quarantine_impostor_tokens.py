@@ -35,10 +35,13 @@ from src.chain.assets import (
     is_impostor,
     is_symbol_forgery,
     load_canonical_contracts,
+    load_par_contracts,
+    value_usd,
 )
 from src.chain.collect import (
     TRANSFERS_DIR,
     decode_records,
+    rewritable,
     substrate_files,
     write_records,
 )
@@ -80,6 +83,37 @@ def scrub_records(records: list, canonical: dict) -> tuple[int, float]:
     return marked, removed
 
 
+def devalue_unvouched(records: list, canonical: dict,
+                      par_contracts: set) -> tuple[int, float]:
+    """Take away a par value only a ticker gave. Returns (devalued, usd_removed).
+
+    A record stored as `stable_par` whose contract `value_usd` would no longer
+    price (a stablecoin ticker no registry row vouches for on its chain, from a
+    contract that is not par) is made `unpriced`: its dollars go, the record
+    stays as an edge, and it is NOT marked spam, because the registry cannot
+    say it is a forgery. The rule is asked of `value_usd` itself, never copied.
+    Measured 2026-12-16: 22,865 Arbitrum `USDT` records from 387 contracts held
+    $4.39 quadrillion this way.
+    """
+    devalued, removed = 0, 0.0
+    for rec in records:
+        if not isinstance(rec, dict) or rec.get("spam"):
+            continue
+        if rec.get("value_basis") != "stable_par":
+            continue
+        _usd, basis = value_usd(rec.get("asset") or "", rec.get("amount") or 0.0,
+                                (rec.get("timestamp") or "")[:10], lambda *a: None,
+                                contract=rec.get("token_address"), chain=rec.get("chain"),
+                                canonical=canonical, par_contracts=par_contracts)
+        if basis != "unpriced":
+            continue
+        removed += float(rec.get("amount_usd") or 0)
+        rec["amount_usd"] = None          # None, never 0.0 (rule 6)
+        rec["value_basis"] = "unpriced"
+        devalued += 1
+    return devalued, removed
+
+
 def main() -> int:
     apply = "--apply" in sys.argv
     canonical = load_canonical_contracts(
@@ -94,9 +128,13 @@ def main() -> int:
         print("[impostor] no substrate")
         return 0
 
+    par_contracts = load_par_contracts(DATA_DIR / "labels" / "token_contracts.json")
     total_marked, total_removed, files = 0, 0.0, 0
+    total_devalued, total_devalued_usd = 0, 0.0
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in substrate_files(chain_dir):
+            if not rewritable(path):
+                continue    # another group's open day (collect.rewritable)
             try:
                 records = decode_records(path)
             except (OSError, ValueError, EOFError):
@@ -105,10 +143,13 @@ def main() -> int:
             if not isinstance(records, list):
                 continue
             marked, removed = scrub_records(records, canonical)
-            if not marked:
+            devalued, devalued_usd = devalue_unvouched(records, canonical, par_contracts)
+            if not marked and not devalued:
                 continue
             total_marked += marked
             total_removed += removed
+            total_devalued += devalued
+            total_devalued_usd += devalued_usd
             files += 1
             if apply:
                 write_records(path, records)
@@ -116,6 +157,8 @@ def main() -> int:
     verb = "quarantined" if apply else "would quarantine"
     print(f"[impostor] {verb} {total_marked} record(s) in {files} file(s), "
           f"removing ${total_removed:,.2f} of counterfeit value")
+    print(f"[impostor] {'unpriced' if apply else 'would unprice'} {total_devalued} "
+          f"record(s) a stablecoin ticker alone had priced (${total_devalued_usd:,.2f})")
     if not apply:
         print("[impostor] dry run — pass --apply to write")
     return 0

@@ -189,7 +189,7 @@ def compact_transfers(dry_run: bool = True) -> dict:
     re-sweeping it costs Etherscan budget nobody has, so a deletion that
     outran its check is unrecoverable.
     """
-    from src.chain.collect import ARCHIVE_SUFFIX, decode_records, write_records
+    from src.chain.collect import ARCHIVE_SUFFIX, decode_records, rewritable, write_records
     from src.utils import today_str
 
     root = DATA_DIR / "transfers"
@@ -202,7 +202,10 @@ def compact_transfers(dry_run: bool = True) -> dict:
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in sorted(chain_dir.glob("*.json")):
             day = path.name[: -len(".json")]
-            if day >= today:
+            # `<day>.watch` sorts after `<day>`, so today's files of every
+            # writer stay; a named writer's yesterday waits out its grace
+            # (collect.rewritable), because a watch run may still push to it.
+            if day >= today or not rewritable(path):
                 continue
             try:
                 records = decode_records(path)

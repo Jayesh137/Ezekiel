@@ -103,6 +103,11 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      # This job is outside data-commit, so every transfer record it sweeps
+      # goes to `<day>.watch.json`, a file no other workflow writes. While it
+      # shared `<day>.json` with trace, a push race dropped one side's records
+      # and kept both sides' cursors (src/chain/collect.py, WRITER_ENV).
+      SUBSTRATE_WRITER: watch
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

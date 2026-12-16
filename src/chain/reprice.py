@@ -53,6 +53,7 @@ from src.chain.assets import value_usd
 from src.chain.collect import (
     TRANSFERS_DIR,
     decode_records,
+    rewritable,
     substrate_files,
     write_records,
 )
@@ -137,6 +138,8 @@ def reprice_stored_records(price_lookup, *, root=None) -> dict:
         # identical whether the cache has caught up or a daily file has been
         # permanently unreadable for a week.
         "files_unreadable": [],
+        # Another group's open day (collect.rewritable): repriced once it seals.
+        "files_deferred": 0,
     }
     if not root.exists():
         return health
@@ -162,6 +165,12 @@ def reprice_stored_records(price_lookup, *, root=None) -> dict:
 
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in substrate_files(chain_dir):
+            if not rewritable(path):
+                # Another group's day, still open to it: rewriting it here is
+                # the lost update collect.rewritable describes. Repriced once
+                # it seals.
+                health["files_deferred"] += 1
+                continue
             try:
                 records = decode_records(path)
             except (OSError, ValueError, EOFError):
