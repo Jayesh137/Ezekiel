@@ -174,7 +174,8 @@ standing state and the rule each incident taught.
   **Since 2026-12-12** it also holds GCR's six Hyperliquid accounts (the
   operator ruled the target GCR; see the GCR section) and two more wallets of
   P160F's circle on two vectors each, `0x2bb7d1c7…` and `0xa05800f6…` (no HL
-  account): 13 known wallets, the close watch's step cap 25 minutes.
+  account): 13 known wallets, the close watch's step cap 25 minutes. GCR's
+  `0x091159a8…`, `0x64b766b0…` and `0x5d2822d7…` followed on 2026-12-16 (16).
 - **His book is about half hedged (measured 2026-12-09, live on the dashboard's
   Connected page).** Spot in his own wallets covers 56% of his $92.1M perp
   short notional:
@@ -277,6 +278,24 @@ standing state and the rule each incident taught.
   positions through the book, then receives its cash through an exchange.
   The self-cross that was measured-no for the target (2026-09-17) is how
   GCR hands over.
+- **The same day, GCR split his BTC book into a second live account,
+  `0x5d2822d7…`** (ruled 2026-12-16; ~1,480 BTC long, $15-25M). The roster
+  had found it that evening on two money votes (one family).
+  - **Money.** On 12-05, between 14:35 and 15:04, `0x64b766b0…` withdrew
+    $4M, $6M and $4.5M by Circle to its own Arbitrum address. It paid this
+    account $300K, $9.7M and $4,499,999.80, and each was deposited within
+    minutes.
+  - **Execution: three mirrored BTC TWAPs**, each 15 minutes. `0x64b766b0`
+    sold 673.47, 467.22 and 223.80 BTC; this account bought 675.28, 467.44
+    and 223.89, typed 11-15 s apart, with the lead alternating.
+  - **Measured on the venue (two hours):** 107 BTC TWAPs by 57 accounts.
+    The six of at least 100 BTC were all these two, paired with each other.
+  - **Session.** Its `approveAgent` was signed 68 s before his first
+    withdrawal.
+
+  The position-handover detector cannot see this: TWAP slices never cross
+  each other in one trade. **Mirrored TWAPs are a second way he hands a
+  position over.**
 - **Decisions waiting on the operator are listed, not buried.** Read
   `data/decisions/latest.json` or the digest's "Needs your ruling" line; rule
   with `python scripts/casebook.py rule`. On 2026-10-14 the queue held
