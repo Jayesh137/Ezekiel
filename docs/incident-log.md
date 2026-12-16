@@ -4303,3 +4303,50 @@ into a test of where the grid fell.
 - **What changed:** the grid moved WHICH wallets scored, not how many. The
   2026-11-14 policy (page by capital: CRITICAL from $1M) stands, now on
   correct births.
+
+## 2026-12-16: GCR's BTC book moved into a second account by mirrored TWAPs
+
+**Found** by the gap correlator and the roster on the evening of the ruling
+on `0x64b766b0…`. Once that wallet's Arbitrum L1 was swept as his, its
+$4,499,999.80 payment to `0x5d2822d7…` read as an exit. It re-appeared
+0 h later as that account's $4,499,999.60 Circle deposit (confidence 0.85).
+That made the account POSSIBLE on `correlation` and `transfer`, which are
+one family.
+
+**The second vector came from the replica feed (`twapOrder`, venue-wide).**
+On 12-05, `0x64b766b0` sold and `0x5d2822d7` bought BTC by native TWAP,
+15 minutes each and never randomised:
+
+| his order | its order | gap | size (his / its, BTC) |
+|---|---|---|---|
+| 14:50:29 | 14:50:16 | 13 s, it led | 673.4708 / 675.28368 |
+| 15:06:58 | 15:07:09 | 11 s, he led | 467.22203 / 467.44262 |
+| 15:36:41 | 15:36:56 | 15 s, he led | 223.79796 / 223.88815 |
+
+- **Measured on the venue for that afternoon** (14:00-16:00, SQD
+  `hyperliquid-replica-cmds`, `twapOrder`, 0 incomplete segments):
+  - 1,895 TWAPs by 162 accounts, 107 of them BTC by 57 accounts.
+  - Only six were at least 100 BTC, and all six are this pair.
+  - No other account placed a BTC TWAP within 5% of his size, on the other
+    side, within 60 s.
+- **Session.** `0x5d2822d7`'s `approveAgent` nonce is 14:33:47.7.
+  `0x64b766b0`'s first `sendToEvmWithData` ($4M to itself) is 14:34:55.6.
+  The approval landed at 14:39:41, a minute after the first deposit.
+- **Money.** His three withdrawals ($4M, $6M, $4.5M) equal its three
+  deposits ($299,999.80, $9,699,999.40, $4,499,999.60) plus Circle's $0.20
+  each, $14.5M in all. Its ledger holds nothing else.
+- **Not independent, and not used as evidence.** Order co-timing over its
+  life is at chance: 1 of its 8 orders lands within 60 s of his, p = 0.09.
+  Hedge size doesn't match either: his set is net short 672 BTC against its
+  1,479.6.
+
+**Ruled his** under the operator's delegation, on three vectors:
+- money: the relay;
+- execution: the mirrored TWAPs, which a copier can't produce (the lead
+  alternates and the side is opposite);
+- session: the interleaved signatures.
+
+**Blind spot found.** `handover.py` names the counterparty of a large
+closing fill by trade id. TWAP slices run on each account's own 30 s clock
+and rarely meet in one trade, so a mirrored-TWAP handover is invisible to
+it. That kind of handover needs a detector of its own.
