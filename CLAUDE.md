@@ -398,7 +398,18 @@ Each one cost a real finding or a real outage. The story is in the incident log.
   containment. `unpriced` records are kept (decided on `value_basis`),
   `impostor_token` quarantined; an unpriced edge enters the graph only if its
   sender was swept; `edge_passes_dust` treats unknown as not-dust. A classifier
-  that destroys its input needs the evidence bar of an alert.
+  that destroys its input needs the evidence bar of an alert. **A stablecoin
+  ticker no registry row vouches for on its chain is `unpriced`, never par**
+  (`assets._ticker_unvouched`, 2026-12-16): `is_impostor` is silent where the
+  registry is, and ticker par there booked $4.39 quadrillion of Arbitrum
+  "USDT". A pair of his without a row loses its dollars, so register it.
+- **One writer per substrate file (2026-12-16).** `-X theirs` keeps the
+  pushing run's day file whole, so when watch and trace both appended to
+  `<day>.json`, one run's records vanished while its cursor survived. That is
+  how `0xffbd3e51…`'s payment to `0x091159a8…` was lost. A workflow outside
+  `data-commit` that sweeps sets `SUBSTRATE_WRITER` and writes
+  `<day>.<writer>.json`. Readers union every writer's file. Only the owner
+  rewrites a file still open (`collect.rewritable`).
 - **Workflow steps are independent:** detectors carry `!cancelled() &&
   steps.deps.conclusion == 'success'`, commit steps `if: always()`, never
   `continue-on-error`. Safe only because `save_latest` is atomic. Reprice stays

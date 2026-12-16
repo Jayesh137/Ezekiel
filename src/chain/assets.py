@@ -335,9 +335,10 @@ def value_usd(symbol: str, amount: float, date_str: str,
         # "unpriced" (that means we do not price this token) and never a dollar
         # figure: it is a forgery, and saying so is the point.
         return None, "impostor_token"
-    priced = _price_as(sym, amount, date_str, price_lookup)
-    if priced is not None:
-        return priced
+    if not _ticker_unvouched(sym, contract, chain, canonical):
+        priced = _price_as(sym, amount, date_str, price_lookup)
+        if priced is not None:
+            return priced
 
     # The ticker is unknown, so ask what this CONTRACT is before discarding it.
     # Only a registry-VERIFIED contract gets a second chance — an unknown token
@@ -352,6 +353,25 @@ def value_usd(symbol: str, amount: float, date_str: str,
         if priced is not None:
             return priced
     return None, "unpriced"
+
+
+def _ticker_unvouched(sym: str, contract: str | None, chain: str | None,
+                      canonical: dict | None) -> bool:
+    """A stablecoin ticker that no registry row vouches for on this chain.
+
+    `is_impostor` can refuse a forgery only where the registry names the real
+    contract for (chain, ticker); everywhere else the ticker alone used to be
+    priced at par. Arbitrum's Tether reports `USD₮0`, so no row covered plain
+    `USDT` there, and any token calling itself `USDT` was a dollar: measured
+    2026-12-16, 22,865 records from 387 contracts priced at $4.39 quadrillion,
+    among them hundreds of $5.8M poisoning copies of a GCR deposit. A judging
+    caller (one that passes the registry) now prices such a token only by its
+    contract: a registry row for the pair, `par_contracts`, or
+    `canonical_symbol`. It is `unpriced`, kept as an edge, never a dollar and
+    never called a forgery: the registry cannot say it is one.
+    """
+    return (bool(canonical) and bool(contract) and bool(chain) and sym in STABLES
+            and not canonical.get(((chain or "").lower(), sym)))
 
 
 def _price_as(sym: str, amount: float, date_str: str,

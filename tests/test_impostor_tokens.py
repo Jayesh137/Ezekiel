@@ -193,3 +193,24 @@ def test_the_live_registry_parses_and_covers_the_expected_pairs():
     assert len(canon[("optimism", "USDC")]) == 2
     # bsc could not be verified on any public RPC and must stay unmapped.
     assert ("bsc", "USDC") not in canon
+
+
+def test_a_stored_ticker_only_par_is_taken_away_but_the_record_is_kept():
+    """Stored before 2026-12-16, an unvouched `USDT` on Arbitrum is a dollar;
+    the daily pass makes it unpriced, an edge with no value, never spam."""
+    from scripts.quarantine_impostor_tokens import devalue_unvouched
+    canon = {("arbitrum", "USDT0"): {"0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"}}
+    fake = {"chain": "arbitrum", "asset": "USDT", "amount": 5827017.4, "amount_usd": 5827017.4,
+            "value_basis": "stable_par", "spam": False, "timestamp": "2025-11-23T03:06:32+00:00",
+            "token_address": "0x5135c6572cce27dec1c645a2b8d8aad887d07f7d"}
+    real = dict(fake, asset="USD₮0", token_address="0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9")
+    no_contract = dict(fake, token_address=None)
+    rows = [fake, real, no_contract]
+
+    count, usd = devalue_unvouched(rows, canon, set())
+
+    assert (count, usd) == (1, 5827017.4)
+    assert fake["amount_usd"] is None and fake["value_basis"] == "unpriced"
+    assert fake["spam"] is False
+    assert real["value_basis"] == "stable_par" and no_contract["value_basis"] == "stable_par"
+    assert devalue_unvouched(rows, canon, set()) == (0, 0.0)       # idempotent

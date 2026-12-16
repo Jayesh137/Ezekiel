@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-09-16",
+  "updated": "2026-12-16",
   "_comment": [
     "The contract(s) that really are each token on each chain. A transfer is",
     "priced from its tokenSymbol, which the SENDER chooses, so anyone can",
@@ -141,6 +141,142 @@
       "contract": "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
       "verified": "Tether's own Polygon contract - the same address this registry already files as USDT0, read on-chain via polygon.drpc.org (name/symbol USDT0 since the USDT0 migration; it reported USDT before it). Registered under USDT too so any OTHER Polygon token calling itself USDT is an impostor",
       "substrate_support": "2026-09-16: 15 other contracts on Polygon report USDT, $54.3M priced at par - 0x26c68e12... alone $53.7M (name Tether USD, supply 1,000,000,000,000: the counterfeit signature), others in identical $5,090 batches - none of them Tether"
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "DAI",
+      "contract": "0x6b175474e89094c44da98b954eedeac495271d0f",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'Dai', 807,746 holders, rate 1.0; RPC: symbol 'DAI', 'Dai Stablecoin', supply 4.21B. 38 other 'DAI' contracts in the substrate have 0-4,825 holders and no rate.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "USDE",
+      "contract": "0x4c9edd5852cd905f086c759e8383e09bff1e68b3",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'Ethena USDe', 47,276 holders, rate 0.99946; RPC supply 4.73B. Six other 'USDe' contracts: 0-228 holders, no rate (one carried $391M at par).",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "SUSDE",
+      "contract": "0x9d39a5de30e57443bff2a8307a4256c8797a3497",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'Ethena Staked USDe', 11,619 holders, rate 1.26 (par understates it ~20%; the project's long-standing approximation). RPC supply 670M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "USDS",
+      "contract": "0xdc035d45d973e3ec169d2276ddab16f1e407384f",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'USDS', 18,131 holders, rate 1.0; RPC 'USDS Stablecoin', supply 4.41B. 'United States Doge Service' also calls itself USDS and was priced at $2.72B by ticker.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "FRAX",
+      "contract": "0x853d955acef822db058eb8505911ed77f175b99e",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'Legacy Frax Dollar', 10,363 holders, rate 0.992; RPC supply 219M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "LUSD",
+      "contract": "0x5f98805a4e8be255a32880fdec7f6728c6568ba0",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'Liquity USD', 8,937 holders, rate 1.001; RPC supply 24.6M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "FDUSD",
+      "contract": "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'First Digital USD', 4,523 holders, rate 0.995; RPC supply 148M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "ethereum",
+      "symbol": "TUSD",
+      "contract": "0x0000000000085d4780b73119b644ae5ecd22b376",
+      "verified": "eth.blockscout.com/api/v2/tokens 2026-12-16: 'TrueUSD', 346,723 holders, rate 0.998; RPC supply 315M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "arbitrum",
+      "symbol": "USDE",
+      "contract": "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'USDe'/'USDe', 18 decimals, supply 1.62M; Ethena's OFT, the same address on Base (244M) and Monad (78M).",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "arbitrum",
+      "symbol": "SUSDE",
+      "contract": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'sUSDe'/'Staked USDe', supply 1.53M; the same address on Monad (10.7M).",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "arbitrum",
+      "symbol": "DAI",
+      "contract": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'DAI'/'Dai Stablecoin', supply 11.0M. The second-largest 'DAI' here (0x2e186a7e..., 1,041 records) is a 550-byte contract claiming 3B supply.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "arbitrum",
+      "symbol": "USDC.E",
+      "contract": "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): on-chain symbol 'USDC', name 'USD Coin (Arb1)', supply 41.5M; Etherscan labels it USDC.e (199,539 substrate records under that ticker). The next 'USDC.e' (0x5e3471bd...) is a 556-byte contract claiming 38B.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "base",
+      "symbol": "USDE",
+      "contracts": [
+        "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+        "0x6ff492ec3bb2af03eab5a5765383c3451bf744e2"
+      ],
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 0x5d3a1ff2 'USDe' supply 244M (Ethena OFT); 0x6ff492ec 'USDe (wrapped)' supply 993M, redeemed 1:1 for 0x5d3a1ff2 USDe inside the same transaction seven times at 0xf078969e (2026-08-09..10-01), so a genuine wrapper, not a forgery.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "monad",
+      "symbol": "USDE",
+      "contract": "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'USDe', supply 78M; Ethena's OFT address.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "monad",
+      "symbol": "SUSDE",
+      "contract": "0x211cc4dd073734da055fbf44a2b4667d5e5fe5d2",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'sUSDe'/'Staked USDe', supply 10.7M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "monad",
+      "symbol": "USDT0",
+      "contract": "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC) via rpc.monad.xyz: 'USDT0'/'USDT0', 6 decimals, supply 19.5M; the only 'USDT0' contract in the substrate on Monad.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "polygon",
+      "symbol": "USDC.E",
+      "contract": "0x2791bca1f2de4661ed88a30c99a7a9449aa84174",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): on-chain symbol 'USDC', name 'USD Coin (PoS)', supply 940M; Polygon's bridged USDC, labelled USDC.e by explorers.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "optimism",
+      "symbol": "USDT",
+      "contract": "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'USDT'/'Tether USD', 6 decimals, supply 188M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
+    },
+    {
+      "chain": "optimism",
+      "symbol": "USDT0",
+      "contract": "0x01bff41798a0bcf287b996046ca68b395dbc1071",
+      "verified": "read on-chain 2026-12-16 (symbol/name/totalSupply over public RPC): 'USD₮0'/'USD₮0', 6 decimals, supply 182M.",
+      "note": "Registered 2026-12-16 when stablecoin tickers stopped being priced by ticker alone (assets._ticker_unvouched): without a row this pair is unpriced."
     }
   ]
 }

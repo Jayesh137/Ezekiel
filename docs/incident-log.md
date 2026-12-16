@@ -4070,3 +4070,93 @@ happened after the ruling owes the past one replay, recorded and registered,
 not paged. And a ruled account that has stopped trading is a migration
 question, not a settled one: ask where its trading went.
 
+
+## 2026-12-16: two runs appended to one substrate file, and the rebase kept one
+
+**What happened.** The close watch (`watch-data`) and every `data-commit`
+workflow append to the same `data/transfers/<chain>/<day>.json`. When two
+runs push the same day file, the push step rebases with `-X theirs`, which
+takes the replayed run's file WHOLE. The other run's appended records vanish.
+The cursor lines in `data/state/transfer_cursors.json` merge cleanly, so the
+history reads as swept while it is gone.
+
+**Measured.** The watch swept `0xffbd3e51…` on 2026-12-12 at 23:53 (commit
+`4580aea4`): 383 Arbitrum records, among them the 1,000 test and the
+$6,998,999.01 payment to `0x091159a8…`. The trace's commit `395355e2`, built
+on an older base, rebased over it: 50,094 rows, 0 of `0xffbd3e51…`'s. Its
+cursor survived at block 473,945,730, so nothing would ever read them again.
+The trace engine loads cluster history only from the substrate, so the relay
+that would have named `0x091159a8…` four days early was never in front of it.
+A sample of optimism and monad, 12-13..15: 9 loss events; 18 ids still
+missing, the rest re-stored by later sweeps.
+
+**Reproduced** with two clones and a bare remote
+(`scratchpad/race.py`, kept out of the repo): shared file, 550 of 933
+records kept; one file per writer, 933 of 933.
+
+**Fixed.**
+- **One writer per substrate file.** `collect.append_transfer_records` writes
+  to `<day>.<writer>.json` when `SUBSTRATE_WRITER` names one (watch.yml sets
+  `watch`), reads every writer's file for dedupe, and the loaders read every
+  file of the day. data-commit keeps `<day>.json`.
+- **A file is rewritten only by its owner while it can still be appended
+  to.** `collect.rewritable`: compaction, repricing and quarantine leave
+  another writer's file alone until two hours after its day ends.
+- **Recovery.** `backfill_transfers.py --reset` re-reads a wallet's full
+  history and keeps only ids NOT already stored for that wallet
+  (`held_ids_touching`). Before, it took the id set of the whole substrate.
+  Run as `substrate-backfill.yml full_reset=true` once this lands.
+- `tests/test_substrate_writers.py` pins it, and a guard test refuses any
+  workflow outside `data-commit` that runs a sweeper without
+  `SUBSTRATE_WRITER`.
+
+**Rule.** **`-X theirs` settles a conflict, not a lost update.** It was
+learned for the alert health file (2026-09-12) and is true of every file two
+groups append to. Give each writer its own file. Two files are never in
+conflict, and a reader that unions them loses nothing.
+
+## 2026-12-16: a stablecoin ticker with no registry row was priced at par
+
+**What happened.** `assets.value_usd` refuses a forgery only where the
+registry names the real contract for (chain, ticker). For every other pair it
+priced any `STABLES` ticker at par. Arbitrum's Tether reports `USD₮0`, so no
+row covered plain `USDT` there. Any token calling itself `USDT` was a dollar.
+
+**Measured** on the local substrate:
+- **Arbitrum `USDT`:** 22,865 records from 387 contracts, $4.39
+  quadrillion. They include 296 records sent to `0x7502d934…051d` by
+  `0xffbd3e51…`: copies of a GCR deposit from 40 contracts, among them a
+  1,111 test and $5,827,017.40, both address poisoning.
+- **Ethereum DAI:** 67 contracts, $211B.
+- **"United States Doge Service"** (ticker USDS): $2.72B.
+- **Another Ethereum `USDe`:** $391M, from a contract with 0 holders.
+
+The figures feed his accounting, node totals, the frontier's chase priority
+and the amounts the correlator matches on.
+
+**Fixed.**
+- **A judging caller prices a stablecoin ticker only through a contract that
+  vouches for it** (`assets._ticker_unvouched`): a registry row for the pair,
+  `par_contracts`, or `canonical_symbol`. Anything else is `unpriced`. It is
+  kept as an edge and never marked spam, because the registry cannot say it
+  is a forgery.
+- **Nineteen registry rows**, each verified on-chain over public RPC (symbol,
+  name, decimals, supply) and, on Ethereum, against Blockscout's holder count
+  and exchange rate. These are the genuine contracts for every pair his
+  wallets moved by ticker alone (509 records, $1.55B): USDe, sUSDe, DAI, USDS,
+  FDUSD, FRAX, TUSD and LUSD on Ethereum, Ethena's OFT on Arbitrum, Base and
+  Monad, bridged USDC.e on Arbitrum and Polygon, and Tether on Optimism and
+  Monad.
+  - Base `0x6ff492ec…` "USDe (wrapped)" is registered beside the OFT. Seven
+    times `0xf078969e…` redeemed it 1:1 for OFT USDe inside one transaction.
+  - **Arbitrum `USDT` has no row, on purpose.** `0x413f1661…` (882M supply,
+    4 KB of code) could not be judged, and a row would quarantine it.
+- **The daily quarantine pass also takes stored ticker-only par away**
+  (`devalue_unvouched`, the rule asked of `value_usd` itself).
+- **Local dry run:** 40,650 records unpriced ($4.39 quadrillion). Against the
+  new rows, 2,408 forgeries quarantined ($3.22B).
+
+**Rule.** **A rule enforced only where the registry has a row is not
+enforced.** `is_impostor` was silent wherever the registry was silent, and
+pricing then trusted the ticker. Ask what the fallback does for the pair
+nobody catalogued: for a dollar value, it must be "unpriced".

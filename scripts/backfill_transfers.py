@@ -17,6 +17,8 @@ and the sweep could loop back to block 0 forever without ever completing.
 """
 
 import argparse
+import gzip
+import json
 import sys
 from pathlib import Path
 
@@ -87,6 +89,42 @@ def swept_wallets_by_age(cluster: list[str]) -> list[str]:
     lead = [w for w in cluster if w]
     rest = sorted((w for w in seen if w not in set(lead)), key=lambda w: seen[w])
     return lead + rest
+
+def held_ids_touching(wallets, root=None) -> set:
+    """Ids of every stored record with one of `wallets` on a side.
+
+    A re-read from block 0 can only bring back records of the wallets it
+    sweeps, so only theirs need holding back. The whole substrate's ids
+    (12M on 2026-12-16) cost gigabytes of heap; these cost a pass of
+    substring checks, and only a line naming a wallet is parsed. A record
+    between two swept wallets names both, so it is still stored once.
+    """
+    wanted = {(w or "").lower() for w in wallets if w}
+    root = Path(TRANSFERS_DIR if root is None else root)
+    out: set = set()
+    if not wanted or not root.exists():
+        return out
+
+    def take(rec):
+        if isinstance(rec, dict) and rec.get("id") and (
+                (rec.get("src") or "").lower() in wanted
+                or (rec.get("dst") or "").lower() in wanted):
+            out.add(rec["id"])
+
+    for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        for path in substrate_files(chain_dir):
+            if path.name.endswith(".jsonl.gz"):
+                with gzip.open(path, "rt", encoding="utf-8") as gz:
+                    for line in gz:
+                        if any(w in line for w in wanted):
+                            take(json.loads(line))
+                continue
+            text = path.read_text(encoding="utf-8")
+            if any(w in text for w in wanted):
+                for rec in read_records(path):
+                    take(rec)
+    return out
+
 
 def reset_cursors(wallets: list[str]) -> None:
     """Drop the resume points for these wallets so the sweep starts at block 0."""
@@ -187,16 +225,9 @@ def main(argv=None) -> int:
     # O(wallets x substrate) shape that already failed the linkage phase.
     known_ids = None
     if args.reset:
-        known_ids = set()
-        for chain_dir in sorted(p for p in Path(TRANSFERS_DIR).iterdir()
-                                if p.is_dir()) if Path(TRANSFERS_DIR).exists() else []:
-            for path in substrate_files(chain_dir):
-                for rec in read_records(path):
-                    rid = rec.get("id") if isinstance(rec, dict) else None
-                    if rid:
-                        known_ids.add(rid)
-        print(f"[backfill] already hold {len(known_ids):,} record(s) — a "
-              f"re-read will store only what is genuinely new")
+        known_ids = held_ids_touching(wallets)
+        print(f"[backfill] already hold {len(known_ids):,} record(s) of these "
+              f"wallets — a re-read will store only what is genuinely new")
 
     results = []
     plan_refused: dict = {}
