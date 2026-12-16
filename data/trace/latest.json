@@ -1,9 +1,9 @@
 {
-  "computed_at": "2026-12-16T17:45:53.824566+00:00",
+  "computed_at": "2026-12-16T19:22:37.904213+00:00",
   "units": {
     "hl": 60,
     "classify": 25,
-    "l1": 5
+    "l1": 1
   },
   "budgets": {
     "hl_reads": 60,
@@ -11,8 +11,14 @@
     "l1_sweeps": 6,
     "seconds": 180
   },
-  "elapsed_seconds": 286.0,
+  "elapsed_seconds": 221.8,
   "errors": [
+    {
+      "unit": "classify",
+      "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
+      "chain": "arbitrum",
+      "error": "unmeasured: out of time"
+    },
     {
       "unit": "classify",
       "address": "0xa8d6826765298cad9c2990bc0af82dc57d0f5620",
@@ -29,12 +35,6 @@
       "unit": "classify",
       "address": "0x7cb9857c6be1c1d9634403fa1e4f50ffc6affa9c",
       "chain": "ethereum",
-      "error": "unmeasured: out of time"
-    },
-    {
-      "unit": "classify",
-      "address": "0xf50e381631b2d1c94152dba5a21b182dc37901cd",
-      "chain": "arbitrum",
       "error": "unmeasured: out of time"
     },
     {
@@ -140,9 +140,20 @@
       "error": "unmeasured: out of time"
     }
   ],
-  "addresses_known": 2446,
-  "edges": 26711,
+  "addresses_known": 2451,
+  "edges": 26742,
   "reached_hl_accounts": [
+    {
+      "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
+      "in_usd": 14499999.4,
+      "share": 0.5,
+      "depth": 1,
+      "parents": [
+        "0x64b766b07362405a9cc19c2226490f3015929da9"
+      ],
+      "hl_rows": 3,
+      "class": "unknown"
+    },
     {
       "address": "0x0c170aa3c10b33cd419fc0c5ad0dbb2a00250bed",
       "in_usd": 2989486.86,
@@ -155,7 +166,19 @@
       "class": "quiet_eoa"
     }
   ],
-  "new_reached": [],
+  "new_reached": [
+    {
+      "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
+      "in_usd": 14499999.4,
+      "share": 0.5,
+      "depth": 1,
+      "parents": [
+        "0x64b766b07362405a9cc19c2226490f3015929da9"
+      ],
+      "hl_rows": 3,
+      "class": "unknown"
+    }
+  ],
   "funders": [
     {
       "address": "0x5c2c1aa8cebdeb2225e93481f93469ac8e1d210f",
@@ -420,7 +443,32 @@
       "hub": "0x1f6093d33db935b2ebd81d23312da5f11759973e"
     },
     {
+      "address": "0x4dddf7830bd908103a3ab05522418d7f9ac9c6a1",
+      "kind": "cex_deposit",
+      "hub": null
+    },
+    {
+      "address": "0x509d71ec1be919dd1cd06831b984ffc9e9f6aa20",
+      "kind": "cex_deposit",
+      "hub": null
+    },
+    {
       "address": "0x80f417eea515658b7625213423167b960b98c31a",
+      "kind": "cex_deposit",
+      "hub": null
+    },
+    {
+      "address": "0x8406144b98d6576c0530136cd57122a0c3837089",
+      "kind": "cex_deposit",
+      "hub": null
+    },
+    {
+      "address": "0xd6e8a24a4d1164e1582cae54b9d109006dc71e8f",
+      "kind": "cex_deposit",
+      "hub": null
+    },
+    {
+      "address": "0xe5ccc9d8311410a592aced2450e2d6444af1cd3b",
       "kind": "cex_deposit",
       "hub": null
     }
@@ -429,7 +477,7 @@
     {
       "address": "0x2df1c51e09aecf9cacb7bc98cb1742757f163df7",
       "class": "service",
-      "in_usd": 532374310.51
+      "in_usd": 535967408.9
     },
     {
       "address": "0x3a23f943181408eac424116af7b7790c94cb97a5",
@@ -467,9 +515,14 @@
       "in_usd": 173530515.51
     },
     {
+      "address": "0xa95d9c1f655341597c94393fddc30cf3c08e4fce",
+      "class": "service",
+      "in_usd": 160645968.19
+    },
+    {
       "address": "0x2000000000000000000000000000000000000000",
       "class": "service",
-      "in_usd": 132936295.56
+      "in_usd": 147436295.56
     },
     {
       "address": "0x373d7f339a01a38ee879a6692f4bacd0416c8d9a",
@@ -480,11 +533,6 @@
       "address": "0xacddac6c77318b615f7f6fb9bb67c6833e9c05f1",
       "class": "service",
       "in_usd": 122741413.58
-    },
-    {
-      "address": "0xa95d9c1f655341597c94393fddc30cf3c08e4fce",
-      "class": "service",
-      "in_usd": 108731598.62
     },
     {
       "address": "0x4f5923fc5fd4a93352581b38b7cd26943012decf",
@@ -505,11 +553,6 @@
       "address": "0xd6dea930f2979b3d721b2c9d77244dc9cea280ae",
       "class": "service",
       "in_usd": 81813492.82
-    },
-    {
-      "address": "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001",
-      "class": "service",
-      "in_usd": 71845106.68
     },
     {
       "address": "0x0f4a1d7fdf4890be35e71f3e0bbc4a0ec377eca3",
@@ -622,6 +665,11 @@
       "in_usd": 24786039.39
     },
     {
+      "address": "0x8406144b98d6576c0530136cd57122a0c3837089",
+      "class": "cex_deposit",
+      "in_usd": 24293033.0
+    },
+    {
       "address": "0xb98c948cfa24072e58935bc004a8a7b376ae746a",
       "class": "service",
       "in_usd": 23230741.76
@@ -642,14 +690,24 @@
       "in_usd": 20181386.22
     },
     {
-      "address": "0x9d271a4e9523d74572b618ec10419a0a330e1bf0",
-      "class": "service",
-      "in_usd": 19140554.49
+      "address": "0xd6e8a24a4d1164e1582cae54b9d109006dc71e8f",
+      "class": "cex_deposit",
+      "in_usd": 19999996.0
+    },
+    {
+      "address": "0xe5ccc9d8311410a592aced2450e2d6444af1cd3b",
+      "class": "cex_deposit",
+      "in_usd": 19599998.01
     },
     {
       "address": "0x80f417eea515658b7625213423167b960b98c31a",
       "class": "cex_deposit",
       "in_usd": 18499997.0
+    },
+    {
+      "address": "0x4dddf7830bd908103a3ab05522418d7f9ac9c6a1",
+      "class": "cex_deposit",
+      "in_usd": 17963614.9
     },
     {
       "address": "0x8b238f615c1f312d22a65762bcf601a37f1eeec7",
@@ -707,6 +765,11 @@
       "in_usd": 11922315.24
     },
     {
+      "address": "0x509d71ec1be919dd1cd06831b984ffc9e9f6aa20",
+      "class": "cex_deposit",
+      "in_usd": 11850435.69
+    },
+    {
       "address": "0xc4922d64a24675e16e1586e3e3aa56c06fabe907",
       "class": "service",
       "in_usd": 11804423.95
@@ -735,6 +798,11 @@
       "address": "0xb28ca7e465c452ce4252598e0bc96aeba553cf82",
       "class": "service",
       "in_usd": 9550000.0
+    },
+    {
+      "address": "0xf96d9b5ff9ddc67ffd58921398795b83a9e50001",
+      "class": "service",
+      "in_usd": 8415689.16
     },
     {
       "address": "0x3835a58ca93cdb5f912519ad366826ac9a752510",
@@ -777,6 +845,11 @@
       "in_usd": 5500670.53
     },
     {
+      "address": "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+      "class": "service",
+      "in_usd": 4979657.41
+    },
+    {
       "address": "0x6095a220c5567360d459462a25b1ad5aead45204",
       "class": "service",
       "in_usd": 4932668.24
@@ -800,11 +873,6 @@
       "address": "0x082738d007001080a00099a000004f3006152085",
       "class": "service",
       "in_usd": 4317628.32
-    },
-    {
-      "address": "0x05ff6964d21e5dae3b1010d5ae0465b3c450f381",
-      "class": "busy",
-      "in_usd": 4280337.51
     },
     {
       "address": "0xd01607c3c5ecaba394d8be377a08590149325722",
@@ -905,39 +973,19 @@
       "address": "0x3154cf16ccdb4c6d922629664174b904d80f2c35",
       "class": "service",
       "in_usd": 1700292.65
-    },
-    {
-      "address": "0xb4885bc63399bf5518b994c1d0c153334ee579d0",
-      "class": "service",
-      "in_usd": 1694531.59
-    },
-    {
-      "address": "0x13a13869b814be8f13b86e9875ab51bda882e391",
-      "class": "service",
-      "in_usd": 1677901.36
-    },
-    {
-      "address": "0x81014f44b0a345033bb2b3b21c7a1a308b35feea",
-      "class": "service",
-      "in_usd": 1605988.44
-    },
-    {
-      "address": "0x92f3f71cef740ed5784874b8c70ff87ecdf33588",
-      "class": "service",
-      "in_usd": 1600000.0
     }
   ],
   "hl_budget": {
-    "calls": 60,
-    "weight": 1200,
+    "calls": 61,
+    "weight": 1220,
     "failed_reads": 0,
     "incomplete_histories": 0,
-    "elapsed_seconds": 286.04,
+    "elapsed_seconds": 221.83,
     "stopped_reason": null,
     "phases": {},
     "status": "ok"
   },
   "substrate_scans": 2,
-  "shards_written": 107,
-  "alerts_sent": 0
+  "shards_written": 108,
+  "alerts_sent": 1
 }
