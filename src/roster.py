@@ -972,6 +972,7 @@ def build_roster(config: dict | None = None) -> dict:
             e["evidence"]["competing_deposits"] = match.get("competing_deposits")
 
     from src.candidate_registry import iter_candidates
+    from src.dormancy import BIRTH_SOURCE
 
     # The tape's newcomers born inside a silence of his (`collect_tape.judge_newcomers`,
     # the dormancy detector's own rule and alert). Registered only here, so before
@@ -986,6 +987,7 @@ def build_roster(config: dict | None = None) -> dict:
             score = _as_float(detail.get("score"))
             if (o.get("source") == "tape_handoff" and o.get("positive")
                     and o.get("status", "ok") == "ok" and score and score > 0
+                    and detail.get("birth_source") == BIRTH_SOURCE
                     and score > (_as_float((tape_handoffs.get(a) or {}).get("score")) or 0)):
                 tape_handoffs[a] = detail
         e = entry(a)
@@ -1147,10 +1149,11 @@ def build_roster(config: dict | None = None) -> dict:
             handoffs = json.load(f).get("handoffs") or {}
     except (OSError, ValueError, AttributeError):
         handoffs = {}
-    keys = ("score", "gap_length", "delay_days", "candidate_first_day")
+    keys = ("score", "gap_length", "delay_days", "candidate_first_day", "birth_source")
     for a, h in handoffs.items():
         a = (a or "").lower()
-        if not a or a == target or not (h or {}).get("score") or h.get('stale'):
+        if (not a or a == target or not (h or {}).get("score") or h.get('stale')
+                or h.get("birth_source") != BIRTH_SOURCE):
             continue
         e = entry(a)
         e["evidence"]["dormancy_handoff"] = {k: h.get(k) for k in keys}

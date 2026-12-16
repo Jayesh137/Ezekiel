@@ -278,3 +278,32 @@ def test_a_lookalike_holding_real_money_with_him_is_not_excluded():
     paid, _ = cases.new_case("0xf078170f3993bcbd76c3234724314ae8ba59f19e", T0, ["tier:POSSIBLE"], "live")
     cases.merge_items(paid, [item("direct_transfer", 25_000.0)], set(), at_ms=T0, origin="live")
     assert cases.exclude_forgery(paid, cluster, at_ms=T0, origin="live") == [] and not paid["excluded"]
+
+
+def test_a_handoff_judged_on_the_weekly_portfolio_point_is_void_until_rejudged():
+    """2026-12-16: births came from portfolio's weekly-sampled first point, up to a
+    week late, so cohorts born the week before a sampling date read as born in his
+    silences. Such an item stops counting, peak and all, until a ledger-judged
+    reading of the same wallet arrives."""
+    case = opened()
+    cases.merge_items(case, [item("dormancy_handoff", 0.8, "old", score=0.8)], set(),
+                      at_ms=T0, origin="live")
+    events = cases.void_grid_birth(case, at_ms=T0 + H, origin="live")
+    entry = case["evidence"]["dormancy_handoff"]
+    assert entry["invalid_reason"] == cases.GRID_BIRTH_REASON
+    assert entry["peak_strength"] is None and entry["peak_at"] is None
+    assert [e["kind"] for e in events] == ["evidence_invalidated", "evidence_peak_voided"]
+    assert cases.void_grid_birth(case, at_ms=T0 + 2 * H, origin="live") == []
+    cases.merge_items(case, [item("dormancy_handoff", 0.5, "new", score=0.5, birth_source="ledger")],
+                      set(), at_ms=T0 + 3 * H, origin="live")
+    events = cases.void_grid_birth(case, at_ms=T0 + 3 * H, origin="live")
+    assert "invalid_reason" not in entry and [e["kind"] for e in events] == ["evidence_revalidated"]
+    assert entry["peak_strength"] == 0.5
+
+
+def test_the_grid_birth_rule_leaves_other_kinds_and_other_reasons_alone():
+    case = opened()
+    cases.merge_items(case, [item("direct_transfer", 1000.0)], set(), at_ms=T0, origin="live")
+    case["evidence"]["direct_transfer"]["invalid_reason"] = "something else"
+    assert cases.void_grid_birth(case, at_ms=T0, origin="live") == []
+    assert case["evidence"]["direct_transfer"]["invalid_reason"] == "something else"

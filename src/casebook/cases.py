@@ -229,6 +229,44 @@ def void_pre_fix(case: dict, *, at_ms: int, origin: str) -> list:
     return events
 
 
+# Until 2026-12-16 a handoff was judged on `portfolio`'s first non-zero point, which
+# is sampled about once a week on dates every account shares and lands up to a week
+# after the real birth. With a 3-day window, cohorts born the week before a sampling
+# date read as born inside his silences, and real ones were moved out. A handoff
+# judged since carries `birth_source: "ledger"` in its facts; one without it is void.
+GRID_BIRTH_KINDS = frozenset({"dormancy_handoff"})
+GRID_BIRTH_REASON = ("judged on portfolio's weekly-sampled first point, up to a week after the real "
+                     "birth (fixed 2026-12-16): a sampling date, not a birth in his silence")
+
+
+def void_grid_birth(case: dict, *, at_ms: int, origin: str) -> list:
+    """A handoff whose facts were not judged on a ledger birth stops counting, and its
+    peak goes with it. Reversible: a later reading judged on the ledger lifts the
+    reason, and a reason this rule did not give is never touched."""
+    from src.dormancy import BIRTH_SOURCE
+    events = []
+    for key, entry in (case.get("evidence") or {}).items():
+        if not isinstance(entry, dict) or entry.get("kind") not in GRID_BIRTH_KINDS:
+            continue
+        facts = entry.get("facts") if isinstance(entry.get("facts"), dict) else {}
+        reason = entry.get("invalid_reason")
+        if facts.get("birth_source") != BIRTH_SOURCE:
+            if not reason:
+                entry["invalid_reason"] = GRID_BIRTH_REASON
+                events.append(event(at_ms, case["address"], "evidence_invalidated", origin, key=key,
+                                    reason=GRID_BIRTH_REASON))
+                if entry.get("peak_at") is not None:
+                    events.append(event(at_ms, case["address"], "evidence_peak_voided", origin, key=key,
+                                        summary=entry.get("peak_summary"),
+                                        strength=entry.get("peak_strength"),
+                                        taken_at=entry.get("peak_at"), reason=GRID_BIRTH_REASON))
+                    entry["peak_strength"] = entry["peak_summary"] = entry["peak_at"] = None
+        elif reason == GRID_BIRTH_REASON:
+            entry.pop("invalid_reason")
+            events.append(event(at_ms, case["address"], "evidence_revalidated", origin, key=key))
+    return events
+
+
 def exclude_forgery(case: dict, cluster: set, *, at_ms: int, origin: str) -> list:
     """A case whose address is made to look like one of his declared wallets is address
     poisoning, never a suspect. Run on every case each run: the roster only re-grades

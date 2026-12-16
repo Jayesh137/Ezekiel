@@ -40,6 +40,11 @@ ANOMALOUS_GAP_PERCENTILE = 90
 # How long after an anomalous gap opens a candidate may start and still count as
 # a handoff. Beyond this the two events are merely in the same month.
 HANDOFF_WINDOW_DAYS = 3
+# Every handoff is judged on a birth read from the account's ledger
+# (`hl_identity.read_birth`) and says so. A reading without this mark was judged
+# on `portfolio`'s weekly-sampled point, which put cohorts born the week before a
+# sampling date inside his silences (2026-12-16): it is not a handoff.
+BIRTH_SOURCE = "ledger"
 
 
 # A handoff alone is common. Measured 2026-11-14 over 397 random venue takers,
@@ -97,7 +102,7 @@ def operator_birth(wallet: str, birth_ms: int, fetch) -> dict:
     master raises ValueError, so the wallet is retried rather than judged on a
     birth that may not be its operator's (rule 5).
     """
-    from src.hl_identity import parse_birth
+    from src.hl_identity import parse_birth, read_birth
     answer = fetch({"type": "userRole", "user": wallet})
     role = answer.get("data") if isinstance(answer, dict) and answer.get("ok") else None
     if not isinstance(role, dict) or not isinstance(role.get("role"), str):
@@ -111,6 +116,7 @@ def operator_birth(wallet: str, birth_ms: int, fetch) -> dict:
     born = parse_birth(answer.get("data")) if isinstance(answer, dict) and answer.get("ok") else None
     if not born:
         raise ValueError("master birth unreadable")
+    born = read_birth(master, fetch, born)
     return {"birth_ms": min(int(birth_ms), int(born)), "master": master}
 
 

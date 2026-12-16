@@ -233,7 +233,7 @@ def test_dormancy_handoff_is_research_context(tmp_path, monkeypatch):
     (tmp_path / "dormancy").mkdir(parents=True)
     (tmp_path / "dormancy" / "latest.json").write_text(json.dumps({
         "handoffs": {"0xDD53": {"score": 0.4286, "gap_length": 6, "delay_days": 2,
-                                "candidate_first_day": 20685},
+                                "candidate_first_day": 20685, "birth_source": "ledger"},
                      "0xzero": {"score": 0.0, "reason": "did not start during a silence"}}}))
     (tmp_path / "correlations").mkdir(parents=True)
     (tmp_path / "correlations" / "latest.json").write_text(json.dumps({
@@ -262,7 +262,7 @@ def _tape_handoff(score, **detail):
             "detail": {"score": score, "gap_start_day": 20780, "gap_length": 8,
                        "delay_days": 4, "candidate_first_day": 20784, "open": False,
                        "birth_day": 20784, "peak_value": 2_000_000.0,
-                       "severity": "CRITICAL", **detail}}
+                       "severity": "CRITICAL", "birth_source": "ledger", **detail}}
 
 
 def test_a_tape_newcomer_born_in_his_silence_reaches_the_roster(tmp_path, monkeypatch):
@@ -289,7 +289,7 @@ def test_a_tape_newcomer_born_in_his_silence_reaches_the_roster(tmp_path, monkey
 def test_the_stronger_of_the_detector_and_the_tape_handoff_is_kept(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch,
            dormancy=("handoffs", {W: {"score": 0.6, "gap_length": 11, "delay_days": 2,
-                                      "candidate_first_day": 20607}}),
+                                      "candidate_first_day": 20607, "birth_source": "ledger"}}),
            candidates=("candidates", [{"wallet": W, "observations": [_tape_handoff(0.4762)]}]))
     row = next(r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]
                if r["wallet"] == W)
@@ -306,6 +306,23 @@ def test_a_stale_detector_reading_does_not_hide_the_tapes_permanent_record(tmp_p
     assert row["evidence"]["dormancy_handoff"]["score"] == 0.3
 
 
+def test_a_handoff_judged_on_the_weekly_portfolio_point_is_not_evidence(tmp_path, monkeypatch):
+    """Until 2026-12-16 births came from portfolio's weekly-sampled first point,
+    up to a week late, and cohorts born the week before a sampling date read as
+    born in his silences. A reading without a ledger birth is not a handoff."""
+    other = "0x" + "4e" * 20
+    unmarked = _tape_handoff(0.9)
+    unmarked["detail"].pop("birth_source")
+    _setup(tmp_path, monkeypatch,
+           dormancy=("handoffs", {W: {"score": 0.6, "gap_length": 11, "delay_days": 2}}),
+           candidates=("candidates", [{"wallet": other, "observations": [unmarked]}]),
+           correlations=("matches", [{"wallet": W, "confidence": .7},
+                                     {"wallet": other, "confidence": .7}]))
+    rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
+    assert "dormancy_handoff" not in rows[W]["evidence"]
+    assert "dormancy_handoff" not in rows[other]["evidence"]
+
+
 # --- the transfer vote is money moved WITH him, not reach ---------------------------
 
 def test_a_two_hop_reach_through_a_stranger_casts_no_transfer_vote(tmp_path, monkeypatch):
@@ -316,7 +333,7 @@ def test_a_two_hop_reach_through_a_stranger_casts_no_transfer_vote(tmp_path, mon
     _setup(tmp_path, monkeypatch,
            transfer_graph=("nodes", [_node(depth=2, path=[TARGET, hub, W],
                                            evidence={"transfer_count": 4})]),
-           dormancy=("handoffs", {W: {"score": 0.71}}))
+           dormancy=("handoffs", {W: {"score": 0.71, "birth_source": "ledger"}}))
     row = roster.build_roster({"target_wallet": TARGET})["wallets"][0]
     assert "transfer" not in row["vectors"]
     assert row["evidence"]["graph_reach_only"] is True
