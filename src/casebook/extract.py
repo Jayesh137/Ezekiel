@@ -273,6 +273,14 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             f"First active {handoff.get('delay_days')} day(s) into a {handoff.get('gap_length')}-day "
             f"silence of his (handoff score {score:.2f})", score)
 
+    takeovers = rows_of("position_handover")
+    if takeovers:
+        big = max(takeovers, key=lambda r: _num(r.get("usd")) or 0)
+        add("position_handover", {"trades": takeovers},
+            f"Opened {big.get('coin')} from flat in the trade where his {short(_addr(big.get('wallet')))} "
+            f"closed it ({big.get('his_dir')}, {usd(big.get('usd'))})"
+            + (f", and {len(takeovers) - 1} more" if len(takeovers) > 1 else ""))
+
     # Tooling.
     study = evidence.get("study") if isinstance(evidence.get("study"), dict) else None
     families = (study or {}).get("families")

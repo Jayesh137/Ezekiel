@@ -249,3 +249,23 @@ def test_a_hedge_match_is_an_item_scaled_by_its_chance():
     assert item["summary"] == ("Holds 400.4 BTC against his 400 BTC short "
                                "(spot UBTC, 0.100% off, chance 0.02)")
     assert item["summary"].isascii()
+
+
+def test_a_position_handover_is_an_item_naming_the_trade():
+    trade = {"wallet": SELF, "coin": "xyz:JPY", "usd": 8_747_121.0, "size": "54346.82",
+             "his_dir": "Close Short", "their_dir": "Open Short", "tid": 1, "hash": "0x51",
+             "at": "2026-12-05T21:47:55+00:00", "baseline": True}
+    got = kinds({"wallet": A, "tier": "WATCH", "vectors": [],
+                 "evidence": {"position_handover": [trade, {**trade, "tid": 2, "usd": 1.0}]}})
+    item = got["position_handover"]
+    assert item["summary"] == (f"Opened xyz:JPY from flat in the trade where his {SELF[:10]}... "
+                               "closed it (Close Short, $8,747,121), and 1 more")
+    assert item["summary"].isascii()
+
+
+def test_the_handover_kind_is_a_successor_reading_beside_dormancy():
+    from src.casebook import model
+    kind = model.KINDS["position_handover"]
+    assert model.FAMILY_CATEGORY[kind["family"]] == model.FAMILY_CATEGORY[
+        model.KINDS["dormancy_handoff"]["family"]] == "successor"
+    assert kind["family"] != model.KINDS["dormancy_handoff"]["family"]

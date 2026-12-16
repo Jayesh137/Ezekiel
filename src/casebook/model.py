@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-MODEL_VERSION = "casebook-model/2026-12-11.1"
+MODEL_VERSION = "casebook-model/2026-12-16.1"
 
 # 1 : 1,000 for a wallet in the casebook before its own evidence is read: the
 # casebook holds O(10^3) suspects and he plausibly has O(1) unknown wallets
@@ -34,6 +34,7 @@ FAMILY_CATEGORY = {
     "coactivity": "behaviour",
     "position": "behaviour",
     "lifecycle": "successor",
+    "handover": "successor",
     "capital": "capital",
     "ruling": "ruling",
 }
@@ -61,7 +62,7 @@ STATUSES = tuple(STATUS_WEIGHTS)
 # Protocol facts: an approval, a sub-account or a declared code happened and
 # cannot un-happen, so a lapse leaves them standing.
 STANDING_KINDS = frozenset({"subaccount_of_cluster", "agent_of_cluster", "staking_link",
-                            "shared_agent", "referral_with_cluster"})
+                            "shared_agent", "referral_with_cluster", "position_handover"})
 
 _DIRECT_WHY = ("2 of the 412 L1 counterparties (>= $50K) of his three config wallets are his "
                "(measured 2026-10-06); OTC desks, market makers and exchanges dominate the rest "
@@ -128,6 +129,14 @@ KINDS = {
     "dormancy_handoff": _k("lifecycle", "Born inside a silence of his", "score", "assumed",
                            "About 9% of accounts born during his history would land in one of his "
                            "anomalous windows by chance (7 gaps x 3 days of ~240 days)."),
+    "position_handover": _k("handover", "Took over a position of his in one trade", (0.7, 1.3, 1.8),
+                            "estimated",
+                            "A wallet of his closed and this account opened the same position from "
+                            "flat, at his size, in the same trade. Measured 2026-12-16: of 73 named "
+                            "counterparties of his fills >= $1M, 2 had this shape, one his next "
+                            "account (0x64b766b0, three vectors) and one a stranger, so about 1 "
+                            "stranger in 72 against 1 successor in 1. A successor reading, like "
+                            "dormancy: the two share a category and never sum."),
     # Capital
     "capital": _k("capital", "Capital it has held on Hyperliquid", "capital", "estimated",
                   "The most the account has ever held. Of the 310 casebook suspects on "

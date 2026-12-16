@@ -4211,3 +4211,27 @@ order book: the old account's closing order filled by the new account's
 opening one. A fill shared between a known wallet and a stranger, on the
 stranger's first trade in that market, is a protocol fact, not a style
 match.
+
+**Built the same day: the position-handover detector** (`src/handover.py`,
+`scripts/check_handover.py`, tape.yml).
+- **Measured first.** Counterparties of 90 single fills ≥$1M on the two
+  accounts were named from SQD by trade id; 73 were found.
+- **The shape is rare but not unique.** Most counterparties were a few
+  market makers, and 6 were flat before the trade. 2 had the full shape
+  (he closes, they open from flat at his size, in the same trade): the JPY
+  trade into `0x64b766b0…`, and a $1.58M EUR close into `0xe03ba8a8…` the
+  same evening. `0xe03ba8a8…` is a $300K FX trader with no other link.
+- **So it pages HIGH and registers a candidate,** and another vector must
+  agree.
+- **Live dry run:** all 16 wallets of his read, 2,245 fills, 2 large closes
+  named.
+- **Positive control, live:** with `0x091159a8…`'s cursor at 12-05 21:00,
+  the run found the EUR handover (registered, baseline, since it predates
+  the ruling). The JPY trade read `internal`, as `0x64b766b0…` is now his.
+- **The casebook reads it.** The roster copies `data/handover/latest.json`
+  findings into `evidence.position_handover`, and the casebook model gains
+  the kind `position_handover`: family `handover`, category `successor`
+  (beside dormancy, so the two never sum), band (0.7, 1.3, 1.8),
+  `estimated` from the 1-in-72 stranger rate. It is standing, because a
+  trade cannot un-happen. Model `casebook-model/2026-12-16.1`; no other
+  band moved.

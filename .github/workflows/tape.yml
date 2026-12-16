@@ -65,7 +65,7 @@ jobs:
     concurrency:
       group: tape-data
       cancel-in-progress: false
-    timeout-minutes: 47  # caps sum to 41, + checkout/pip/push (2026-12-11). tape ~2 min, co-firing ~2.5, treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, Base history ≤7 (budget 300s), commit
+    timeout-minutes: 51  # caps sum to 45, + checkout/pip/push (2026-12-16). tape ~2 min, co-firing ~2.5, handover ≤4 (budget 150s), treasury ≤9 (hard deadline 400s), venue ≤3, clients ≤5, screen ≤8, Base history ≤7 (budget 300s), commit
     env:
       PYTHONUNBUFFERED: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -91,6 +91,17 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         timeout-minutes: 4
         run: exec python scripts/census_cofire_history.py --max-sessions 4 --time-budget 150
+      # A wallet of his closing a position that a stranger opens from flat, at
+      # his size, in the same trade (src/handover.py): how GCR moved his book
+      # from 0x091159a8 to 0x64b766b0 on 2026-12-05. His fills since each
+      # wallet's cursor (Hyperliquid), the other side named from SQD by trade
+      # id, its startPosition read back from Hyperliquid. One writer:
+      # data/handover/. Live 2026-12-16: 16 wallets, ~2,200 fills, 2 large
+      # closes named in about a minute.
+      - name: Watch his wallets hand positions to strangers
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        timeout-minutes: 4
+        run: exec python scripts/check_handover.py --time-budget 150
       # Who does TREASURY work when he does (src/treasury_sessions.py): his
       # non-trading sessions read venue-wide from SQD's replica-command feed, each
       # account's chance measured on ±7-day control windows; his known wallets are

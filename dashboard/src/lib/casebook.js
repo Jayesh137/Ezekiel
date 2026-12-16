@@ -9,6 +9,8 @@ export const FAMILY_LABEL = {
 	infrastructure: 'Shared private infrastructure',
 	gap: 'Amount match across a custody gap',
 	lifecycle: 'Born in his silence',
+	handover: 'Took over a position of his',
+	position: 'Holds his size against his book',
 	capital: 'Capital held',
 	tooling: 'Makes orders like him',
 	behaviour: 'Trading style',
