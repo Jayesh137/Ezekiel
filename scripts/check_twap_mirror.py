@@ -189,12 +189,14 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
                  "page_usd": args.page_usd},
         "blind": blind,
         "run": {**run, "blocks_read": blocks_read, "seconds": round(time.monotonic() - started, 1)},
-        "status": "ok" if read_to == end and not blind else "partial",
+        # Nothing new on the dataset (its head has not moved) is up to date.
+        "status": "ok" if (end < start or read_to == end) and not blind else "partial",
     }
     if first and read_to is None:
         report.pop("cursor_block")          # nothing read: the next run is still a first reading
     save_latest(str(out_dir), report)
-    print(f"[twap-mirror] blocks {start}-{read_to} of {end} (head {top}): {run['twaps']} TWAP(s), "
+    span = f"blocks {start}-{read_to} of {end}" if end >= start else "nothing new on the replica"
+    print(f"[twap-mirror] {span} (head {top}): {run['twaps']} TWAP(s), "
           f"{run['his_twaps']} of his; mirrors {run['mirrors']} (internal {run['internal']}, "
           f"strangers {run['strangers']}, small {run['small']}), paged {run['paged']}; "
           f"BTC/ETH pairs: his {run['his_pairs']}, strangers {run['stranger_pairs']}"
