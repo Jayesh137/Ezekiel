@@ -227,3 +227,12 @@ def test_a_strangers_pair_is_a_candidate_never_a_page_and_his_is_the_control(tmp
     again = Priced([], head=6_000)
     run(again, tmp_path, {"target_wallet": G})      # still in the tail: never registered twice
     assert again.observed == [] and len(doc(tmp_path)["pairs"]) == 2
+
+
+def test_a_replica_head_that_has_not_moved_is_up_to_date_not_partial(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 5_000}), encoding="utf-8")
+    fake = Fake([], head=5_000)
+    run(fake, tmp_path, {"target_wallet": G})
+    state = doc(tmp_path)
+    assert fake.calls == [] and state["status"] == "ok" and state["cursor_block"] == 5_000
+    assert state["blind"] is False and state["behind_blocks"] == 0
