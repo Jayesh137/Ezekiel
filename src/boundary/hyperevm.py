@@ -39,7 +39,8 @@ CHAIN_ID = 999
 # and last block it scanned, and a range past the portal's head answers 204.
 SQD_PORTAL = "https://portal.sqd.dev/datasets/hyperliquid-mainnet"
 SQD_TIMEOUT = (10, 60)
-SQD_FAST_RETRIES = 5        # a 529 is retried after 1 s this often before retry-after
+SQD_FAST_RETRIES = 5        # a 529 is retried after SQD_FAST_WAIT this often before retry-after
+SQD_FAST_WAIT = 0.5         # a retry half a second later succeeds about half the time (Base, 2026-12-11)
 SQD_MAX_OVERLOADS = 20        # 529s are routine (3-7 of 12 requests, 2026-12-17): the deadline decides
 # The funders of a HyperEVM address are read nearest first, and the read stops
 # at the first window holding one: the money that paid for a deposit usually
@@ -148,7 +149,7 @@ def sqd_read(query: dict, from_block: int, to_block: int, *, post=None, sleep=ti
                 raise EvmReadError(f"sqd overloaded {overloads} times at block {cur}")
             fast += 1
             if fast <= SQD_FAST_RETRIES:
-                sleep(1.0)
+                sleep(SQD_FAST_WAIT)
             else:
                 fast = 0
                 sleep(_retry_after(r))
@@ -220,31 +221,72 @@ def _anchor(ts: int, *, call) -> tuple[int, int, int]:
     return head, block, block_ts
 
 
+def _rows_of(blocks, address: str, topic: str, a: int, b: int) -> list[dict]:
+    """Value into `address` in SQD blocks stamped [a, b]."""
+    out = []
+    for blk in blocks:
+        ts = int(blk["header"].get("timestamp") or 0)
+        if not a <= ts <= b:
+            continue
+        for log in blk.get("logs") or []:
+            topics = log.get("topics") or []
+            if len(topics) != 3 or topics[2].lower() != topic:
+                continue                              # 4 topics: an NFT, not value
+            token = (log.get("address") or "").lower()
+            value = _int(log.get("data") or "0x0")
+            out.append({"from": "0x" + topics[1][-40:].lower(),
+                        "usd": value / 1e6 if token == USDC else None, "ts": ts,
+                        "chain": "hyperevm", "token": token,
+                        "symbol": "USDC" if token == USDC else None,
+                        "tx_hash": (log.get("transactionHash") or "").lower(),
+                        "from_is_contract": False, "from_is_scam": False})
+        for tx in blk.get("transactions") or []:
+            if ((tx.get("to") or "").lower() != address or tx.get("status") not in (1, "0x1")
+                    or not _int(tx.get("value") or "0x0")):
+                continue
+            out.append({"from": (tx.get("from") or "").lower(), "usd": None, "ts": ts,
+                        "chain": "hyperevm", "token": "native", "symbol": "HYPE",
+                        "tx_hash": (tx.get("hash") or "").lower(),
+                        "from_is_contract": False, "from_is_scam": False})
+    return out
+
+
+def _gaps(a: int, b: int, covered) -> list[tuple[int, int]]:
+    """The parts of [a, b] (whole seconds) no interval in `covered` holds."""
+    out, at = [], a
+    for lo, hi in sorted((lo, hi) for lo, hi, _rows in covered):
+        if hi < at or lo > b:
+            continue
+        if lo > at:
+            out.append((at, lo - 1))
+        at = max(at, hi + 1)
+        if at > b:
+            break
+    if at <= b:
+        out.append((at, b))
+    return out
+
+
 def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=None,
                       sleep=time.sleep, clock=time.monotonic, deadline: float | None = None,
-                      found=None) -> list[dict]:
+                      found=None, cache: dict | None = None) -> list[dict]:
     """Value INTO `address` on HyperEVM in [since_ts, until_ts], newest first.
 
     ERC-20 transfers and native HYPE, read from SQD nearest first in widening
     windows (`INBOUND_WINDOWS_S`). It stops after the first window where
     `found(rows)` holds (by default: any row), so the answer is the nearest
-    funding, not the whole look-back. Block bounds are estimated from the head
-    over `call` and read wider; rows are kept by their block's own time. Native
-    USDC is valued by its contract (rule 2); every other token, and HYPE, stays
-    unvalued (rule 6). Any read that fails RAISES (rule 5)."""
+    funding, not the whole look-back. Block bounds are estimated from the
+    deposit's own block over `call` and read wider; rows are kept by their
+    block's own time. `cache` (one per run) keeps every span already read in
+    full for an address, so the credits of one account, read before each of
+    them, read only what the earlier reads did not. Native USDC is valued by its
+    contract (rule 2); every other token, and HYPE, stays unvalued (rule 6). Any
+    read that fails RAISES (rule 5), and only a span read in full is cached."""
     address = (address or "").lower()
     found = found or bool
     stop = clock() + INBOUND_SECONDS
     deadline = stop if deadline is None else min(deadline, stop)
-    head, anchor, anchor_ts = _anchor(int(until_ts), call=call)
-
-    def block_for(ts: int, wider: int) -> int:
-        # Sized from the deposit's own block, so the margin grows with the
-        # window, never with the deposit's age: estimated from the head, a
-        # year-old deposit read ~600K blocks too wide on each side (2026-12-17).
-        back = (anchor_ts - ts) / SECONDS_PER_BLOCK
-        return anchor - int(back) + wider * (int(abs(back) * ESTIMATE_MARGIN) + ESTIMATE_PAD)
-
+    covered = (cache if cache is not None else {}).setdefault(address, [])
     topic = "0x" + "0" * 24 + address[2:]
     query = {"fields": {"block": {"number": True, "timestamp": True},
                         "log": {"address": True, "topics": True, "data": True,
@@ -253,39 +295,42 @@ def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=
                                         "status": True}},
              "logs": [{"topic0": [TOPIC_TRANSFER], "topic2": [topic]}],
              "transactions": [{"to": [address]}]}
-    out, hi = [], int(until_ts)
-    for span in INBOUND_WINDOWS_S:
-        lo = max(int(since_ts), int(until_ts) - span)
-        first, last = max(0, block_for(lo, -1)), min(head, block_for(hi, 1))
-        window = []
-        if first <= last:
-            for b in sqd_read(query, first, last, post=post, sleep=sleep, clock=clock,
-                              deadline=deadline):
-                ts = int(b["header"].get("timestamp") or 0)
-                if not (lo <= ts <= hi) or (out and ts == hi):
-                    continue
-                for log in b.get("logs") or []:
-                    topics = log.get("topics") or []
-                    if len(topics) != 3 or topics[2].lower() != topic:
-                        continue                      # 4 topics: an NFT, not value
-                    token = (log.get("address") or "").lower()
-                    value = _int(log.get("data") or "0x0")
-                    window.append({"from": "0x" + topics[1][-40:].lower(),
-                                   "usd": value / 1e6 if token == USDC else None, "ts": ts,
-                                   "chain": "hyperevm", "token": token,
-                                   "symbol": "USDC" if token == USDC else None,
-                                   "tx_hash": (log.get("transactionHash") or "").lower(),
-                                   "from_is_contract": False, "from_is_scam": False})
-                for tx in b.get("transactions") or []:
-                    if ((tx.get("to") or "").lower() != address or tx.get("status") not in (1, "0x1")
-                            or not _int(tx.get("value") or "0x0")):
-                        continue
-                    window.append({"from": (tx.get("from") or "").lower(), "usd": None, "ts": ts,
-                                   "chain": "hyperevm", "token": "native", "symbol": "HYPE",
-                                   "tx_hash": (tx.get("hash") or "").lower(),
-                                   "from_is_contract": False, "from_is_scam": False})
-        out += window
-        hi = lo
-        if found(out) or lo <= int(since_ts):
+    anchored = []
+
+    def block_for(ts: int, wider: int) -> int:
+        # Sized from the deposit's own block, so the margin grows with the
+        # window, never with the deposit's age: estimated from the head, a
+        # year-old deposit read ~600K blocks too wide on each side (2026-12-17).
+        if not anchored:
+            anchored.append(_anchor(int(until_ts), call=call))
+        head, anchor, anchor_ts = anchored[0]
+        back = (anchor_ts - ts) / SECONDS_PER_BLOCK
+        return min(head, max(0, anchor - int(back) + wider * (int(abs(back) * ESTIMATE_MARGIN)
+                                                              + ESTIMATE_PAD)))
+
+    def span(a: int, b: int) -> list[dict]:
+        for g1, g2 in _gaps(a, b, covered):
+            first, last = block_for(g1, -1), block_for(g2, 1)
+            blocks = (sqd_read(query, first, last, post=post, sleep=sleep, clock=clock,
+                               deadline=deadline) if first <= last else [])
+            covered.append((g1, g2, _rows_of(blocks, address, topic, g1, g2)))
+        seen, rows = set(), []
+        for lo, hi, held in covered:
+            if hi < a or lo > b:
+                continue
+            for r in held:
+                key = (r["tx_hash"], r["from"], r["token"], r["usd"], r["ts"])
+                if a <= r["ts"] <= b and key not in seen:
+                    seen.add(key)
+                    rows.append(r)
+        return rows
+
+    out, b = [], int(until_ts)
+    for width in INBOUND_WINDOWS_S:
+        a = max(int(since_ts), int(until_ts) - width)
+        if a <= b:
+            out += span(a, b)
+        b = a - 1
+        if found(out) or a <= int(since_ts):
             break
     return sorted(out, key=lambda t: -t["ts"])

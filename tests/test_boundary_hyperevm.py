@@ -188,7 +188,7 @@ def test_sqd_never_reads_a_range_read_in_part_as_empty():
 
     waits, answers = [], [Response(529)] * 5 + [Response(200, [{"header": {"number": 9}}])]
     got = hyperevm.sqd_read(query, 5, 9, post=lambda u, b: answers.pop(0), sleep=waits.append)
-    assert got and waits == [1.0] * 5
+    assert got and waits == [hyperevm.SQD_FAST_WAIT] * 5
 
     waits = []
     with pytest.raises(hyperevm.EvmReadError, match="overloaded"):
@@ -251,3 +251,37 @@ def test_a_year_old_deposit_is_read_in_a_window_sized_to_the_window_not_to_its_a
     (lo, hi), = asked
     six_hours = 6 * 3600 / hyperevm.SECONDS_PER_BLOCK
     assert hi - lo < six_hours * 1.1 + 2 * hyperevm.ESTIMATE_PAD
+
+
+def test_credits_of_one_account_read_only_what_earlier_reads_did_not():
+    # 0xad8bf903, 2026-12-17: six HyperEVM credits into one account read six
+    # overlapping windows - 12 reads, 79 of the account's 81 seconds.
+    funder = at(10 * 3600)
+    blocks = {funder: {"logs": [transfer(HIM, RECIPIENT, 300_000 * 10**6)]}}
+    asked, spans = [], {}
+    for hours in (9, 8, 7):                          # credits an hour apart
+        until = HEAD_TS - hours * 3600
+        rows = hyperevm.inbound_transfers(RECIPIENT, since_ts=until - 14 * 86400, until_ts=until,
+                                          call=rpc_chain, post=portal(blocks, asked=asked),
+                                          cache=spans)
+        assert [(r["from"], r["usd"]) for r in rows] == [(HIM, 300_000.0)]   # each still sees it
+    first, *later = asked
+    assert all(hi - lo < 3600 / hyperevm.SECONDS_PER_BLOCK * 1.1 + 2 * hyperevm.ESTIMATE_PAD
+               for lo, hi in later)                  # only the new hour is read
+    assert hyperevm._gaps(0, 100, [(10, 20, []), (15, 40, []), (60, 100, [])]) == [(0, 9), (41, 59)]
+    assert hyperevm._gaps(0, 9, [(0, 9, [])]) == []
+
+
+def test_a_cached_funder_never_reaches_a_credit_it_came_after():
+    later_funder = at(2 * 3600)
+    blocks = {later_funder: {"logs": [transfer(HIM, RECIPIENT, 300_000 * 10**6)]},
+              at(5 * 3600): {"logs": [transfer(OTHER, RECIPIENT, 400_000 * 10**6)]}}
+    spans = {}
+    late = hyperevm.inbound_transfers(RECIPIENT, since_ts=HEAD_TS - 30 * 86400, until_ts=HEAD_TS - 3600,
+                                      call=rpc_chain, post=portal(blocks), cache=spans,
+                                      found=lambda r: False)
+    assert {r["from"] for r in late} == {HIM, OTHER}
+    early = hyperevm.inbound_transfers(RECIPIENT, since_ts=HEAD_TS - 30 * 86400,
+                                       until_ts=HEAD_TS - 3 * 3600, call=rpc_chain,
+                                       post=portal(blocks), cache=spans)
+    assert [r["from"] for r in early] == [OTHER]      # HIM paid two hours after this credit
