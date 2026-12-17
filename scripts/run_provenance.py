@@ -145,69 +145,37 @@ def circle_source_reader(budget, deadline: float | None = None, *, source=None, 
 
 
 def hyperevm_call(deadline: float | None = None):
-    """EVM JSON-RPC on chain 999: Etherscan V2's proxy when a key is set (CI),
-    else the public RPC. Never starts a call past `deadline` (monotonic)."""
-    import os
-    from itertools import combinations
-
-    from scripts.check_circle_flows import HYPEREVM_CHAIN_ID, rpc
-
-    def etherscan(method, params):
-        if method == "eth_getLogs":
-            q = params[0]
-            req = {"module": "logs", "action": "getLogs", "address": q["address"],
-                   "fromBlock": int(q["fromBlock"], 16), "toBlock": int(q["toBlock"], 16)}
-            named = [i for i, t in enumerate(q.get("topics") or []) if t]
-            for i in named:
-                req[f"topic{i}"] = q["topics"][i]
-            for a, b in combinations(named, 2):
-                req[f"topic{a}_{b}_opr"] = "and"
-            doc = utils.etherscan_get(req, chain_id=HYPEREVM_CHAIN_ID)
-            if str(doc.get("status")) == "1" and isinstance(doc.get("result"), list):
-                return doc["result"]
-            if "no records" in str(doc.get("message") or "").lower():
-                return []
-            raise RuntimeError(f"etherscan getLogs: {doc.get('message')} {doc.get('result')}")
-        extra = {"eth_blockNumber": {},
-                 "eth_getBlockByNumber": {"tag": params[0] if params else None, "boolean": "false"},
-                 "eth_getTransactionReceipt": {"txhash": params[0] if params else None}}[method]
-        doc = utils.etherscan_get({"module": "proxy", "action": method, **extra},
-                                  chain_id=HYPEREVM_CHAIN_ID)
-        result = doc.get("result")
-        if not result or (isinstance(result, str) and not result.startswith("0x")):
-            raise RuntimeError(f"etherscan {method}: {str(doc)[:160]}")
-        return result
+    """EVM JSON-RPC on chain 999: logs from SQD's keyless portal, blocks and
+    receipts from the public RPC. Never starts a call past `deadline`
+    (monotonic). Etherscan is not asked: it dropped chain 999 from its free plan
+    on 2026-12-01 and refused every read until 2026-12-17 (src/boundary/hyperevm.py)."""
+    from scripts.check_circle_flows import rpc
+    from src.boundary import hyperevm
 
     def public(method, params):
-        return rpc(method, params, tries=3)
-    inner = etherscan if os.environ.get("ETHERSCAN_API_KEY") else public
-
-    def call(method, params):
         if deadline is not None and time.monotonic() >= deadline:
             raise RuntimeError("run deadline reached")
-        return inner(method, params)
-    return call
+        return rpc(method, params, tries=3)
+    return hyperevm.sqd_call(public, deadline=deadline)
 
 
-def make_inbound(budget, *, has_key=None, get=None):
+def make_inbound(budget, *, deadline: float | None = None, call=None, post=None):
     """Value into an address before a deposit: Blockscout v2 (keyless) for the
-    L1s it serves; HyperEVM through Etherscan V2 on chain 999, which needs the
-    key — without it that hop is final (NoReader), never "no funder"."""
-    import os
-
-    from src.boundary import hyperevm, readers
-    has_key = bool(os.environ.get("ETHERSCAN_API_KEY")) if has_key is None else has_key
+    L1s it serves; HyperEVM from SQD's keyless portal, nearest funding first
+    (`hyperevm.inbound_transfers`), each read stopping at the first window that
+    holds a funder provenance keeps (`aggregate`)."""
+    from src.boundary import hyperevm, provenance, readers
 
     def inbound(chain, address, since_ts, until_ts):
         if chain != "hyperevm":
             return readers.inbound_transfers(chain, address, since_ts=since_ts,
                                              until_ts=until_ts, budget=budget)
-        if not has_key:
-            raise readers.NoReader("HyperEVM transfers are read with the Etherscan key")
         budget.spend()
         try:
-            return hyperevm.inbound_transfers(address, since_ts=since_ts, until_ts=until_ts,
-                                              get=get or utils.etherscan_get)
+            return hyperevm.inbound_transfers(
+                address, since_ts=since_ts, until_ts=until_ts,
+                call=call or hyperevm_call(deadline), post=post, deadline=deadline,
+                found=lambda rows: bool(provenance.aggregate(rows)))
         except hyperevm.EvmReadError as exc:
             raise readers.ReadError(str(exc)) from exc
     return inbound
@@ -233,7 +201,7 @@ def default_readers(config: dict, data: Path, hl_budget, deadline: float) -> dic
                                                   deadline=deadline),
         "ledger": ledger,
         "unit": lambda a: unit.read_operations(a),
-        "inbound": make_inbound(budget),
+        "inbound": make_inbound(budget, deadline=deadline),
         "first_gas": lambda chain, a: readers.first_gas(chain, a, budget=budget),
         "circle_source": circle_source_reader(budget, deadline),
         "label_of": make_label_of(config, data),

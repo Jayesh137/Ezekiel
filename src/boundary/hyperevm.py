@@ -9,12 +9,19 @@ source domain and sender — or from whichever HyperEVM address paid it in.
 Measured 2026-10-06: the dry run's "unresolved" $15.3M account had deposited
 its own HyperEVM USDC; the Arbitrum-only reader could never have said so.
 
-`call(method, params)` is an EVM JSON-RPC call (the public RPC, or Etherscan's
-proxy for chain 999). Anything it raises is an EvmReadError here: a read that
+`call(method, params)` is an EVM JSON-RPC call. In production it is
+`sqd_call`: logs from SQD's keyless portal, blocks and receipts from the public
+RPC. Etherscan dropped chain 999 from its free plan on 2026-12-01, and until
+2026-12-17 provenance still asked it for every HyperEVM read. Each refusal was
+retried as transient, so 31 of the 32 accounts resolved in a six-hour window
+were cut short. Anything `call` raises is an EvmReadError here: a read that
 failed is never "no deposit" (rule 5).
 """
 
 from __future__ import annotations
+
+import json
+import time
 
 USDC = "0xb88339cb7199b77e23db6e890353e22632ba630f"
 DEPOSIT_WALLET = "0x6b9e773128f453f5c2c60935ee2de2cbc5390a24"
@@ -25,6 +32,24 @@ SOLANA_DOMAIN = 5
 BEFORE, AFTER = 5, 2                # blocks around the credit's own
 SEARCH_READS = 4
 CHAIN_ID = 999
+# SQD's public portal serves HyperEVM keyless (dataset `hyperliquid-mainnet`).
+# Measured 2026-12-17: a credit's log window reads in 0.4 s; a Transfer-to
+# filter scans ~75,000 blocks a request (~0.6 s), ~55,000 with native transfers
+# too, so 30 days (~2.6M blocks) is ~45 requests. Every page carries the first
+# and last block it scanned, and a range past the portal's head answers 204.
+SQD_PORTAL = "https://portal.sqd.dev/datasets/hyperliquid-mainnet"
+SQD_TIMEOUT = (10, 60)
+SQD_FAST_RETRIES = 5        # a 529 is retried after 1 s this often before retry-after
+SQD_MAX_OVERLOADS = 20        # 529s are routine (3-7 of 12 requests, 2026-12-17): the deadline decides
+# The funders of a HyperEVM address are read nearest first, and the read stops
+# at the first window holding one: the money that paid for a deposit usually
+# arrives shortly before it. The widest window is 14 days, not provenance's 30:
+# 30 days is ~48 requests (~40 s), over INBOUND_SECONDS, so it could never
+# finish and would be retried every run for ever; 14 days is ~24 (~20 s).
+INBOUND_WINDOWS_S = (6 * 3600, 3 * 86400, 14 * 86400)
+INBOUND_SECONDS = 30.0
+ESTIMATE_MARGIN = 0.02      # block-from-time estimates drift; read this much wider
+ESTIMATE_PAD = 600
 
 
 class EvmReadError(RuntimeError):
@@ -88,41 +113,159 @@ def deposit_source(account: str, usd: float, ts: int, *, call) -> dict | None:
             "tx_hash": m["tx_hash"]}
 
 
-def _rows(doc: dict, what: str) -> list[dict]:
-    if str((doc or {}).get("status")) == "1" and isinstance(doc.get("result"), list):
-        return doc["result"]
-    if "no transactions found" in str((doc or {}).get("message") or "").lower():
-        return []
-    raise EvmReadError(f"{what}: {(doc or {}).get('message')} {str((doc or {}).get('result'))[:120]}")
+def _sqd_post(url: str, body: dict):
+    import requests
+    return requests.post(url, json=body, timeout=SQD_TIMEOUT)
 
 
-def inbound_transfers(address: str, *, since_ts: int, until_ts: int, get) -> list[dict]:
+def _retry_after(response) -> float:
+    try:
+        return max(1.0, min(30.0, float((getattr(response, "headers", {}) or {}).get("retry-after", 10))))
+    except (TypeError, ValueError):
+        return 10.0
+
+
+def sqd_read(query: dict, from_block: int, to_block: int, *, post=None, sleep=time.sleep,
+             clock=time.monotonic, deadline: float | None = None) -> list[dict]:
+    """Every block SQD returns for `query` over [from_block, to_block], read in
+    full or not at all. A page that cannot be read, a portal still short of
+    `to_block` (204), an overload that outlasts its retries or the deadline
+    RAISES: a range read in part is never a range with nothing in it."""
+    post = post or _sqd_post
+    blocks, cur, fast, overloads = [], int(from_block), 0, 0
+    while cur <= int(to_block):
+        if deadline is not None and clock() >= deadline:
+            raise EvmReadError(f"sqd read stopped at block {cur} of {to_block}: time budget spent")
+        try:
+            r = post(f"{SQD_PORTAL}/stream",
+                     {"type": "evm", **query, "fromBlock": cur, "toBlock": int(to_block)})
+        except Exception as exc:  # noqa: BLE001 - transport: unreadable
+            raise EvmReadError(f"sqd: {type(exc).__name__}: {exc}") from exc
+        status = getattr(r, "status_code", None)
+        if status == 529:
+            overloads += 1
+            if overloads > SQD_MAX_OVERLOADS:
+                raise EvmReadError(f"sqd overloaded {overloads} times at block {cur}")
+            fast += 1
+            if fast <= SQD_FAST_RETRIES:
+                sleep(1.0)
+            else:
+                fast = 0
+                sleep(_retry_after(r))
+            continue
+        fast = 0
+        if status == 204:
+            raise EvmReadError(f"sqd has not reached block {cur} yet")
+        if status != 200:
+            raise EvmReadError(f"sqd answered {status}: {str(getattr(r, 'text', ''))[:120]}")
+        try:
+            page = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+            last = max(int(b["header"]["number"]) for b in page) if page else None
+        except (ValueError, TypeError, KeyError) as exc:
+            raise EvmReadError(f"sqd page unreadable: {type(exc).__name__}: {exc}") from exc
+        if last is None or last < cur:
+            raise EvmReadError(f"sqd made no progress at block {cur}")
+        blocks.extend(page)
+        cur = last + 1
+    return blocks
+
+
+def _rpc_log(block: dict, log: dict) -> dict:
+    """An SQD log in the JSON-RPC shape `deposit_source` reads."""
+    index = log.get("logIndex")
+    return {**log, "blockNumber": hex(int(block["header"]["number"])),
+            "logIndex": hex(index) if isinstance(index, int) else index}
+
+
+def sqd_call(rpc_call, *, post=None, sleep=time.sleep, clock=time.monotonic,
+             deadline: float | None = None):
+    """`call(method, params)` for chain 999: `eth_getLogs` from SQD's portal,
+    every other method (blocks, receipts) from `rpc_call`, the public RPC. The
+    public RPC answers about one getLogs a minute; SQD has no such limit."""
+    def call(method, params):
+        if method != "eth_getLogs":
+            return rpc_call(method, params)
+        q = params[0]
+        selector = {}
+        if q.get("address"):
+            selector["address"] = [str(q["address"]).lower()]
+        for i, topic in enumerate(q.get("topics") or []):
+            if topic:
+                selector[f"topic{i}"] = [str(topic).lower()]
+        query = {"fields": {"block": {"number": True, "timestamp": True},
+                            "log": {"address": True, "topics": True, "data": True,
+                                    "transactionHash": True, "logIndex": True}},
+                 "logs": [selector]}
+        blocks = sqd_read(query, _int(q["fromBlock"]), _int(q["toBlock"]), post=post,
+                          sleep=sleep, clock=clock, deadline=deadline)
+        return [_rpc_log(b, log) for b in blocks for log in b.get("logs") or []]
+    return call
+
+
+def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=None,
+                      sleep=time.sleep, clock=time.monotonic, deadline: float | None = None,
+                      found=None) -> list[dict]:
     """Value INTO `address` on HyperEVM in [since_ts, until_ts], newest first.
 
-    Etherscan V2 on chain 999 (`get` is `utils.etherscan_get`; a key is
-    required): ERC-20 transfers and native HYPE. Native USDC is valued by its
-    contract (rule 2); every other token, and HYPE, stays unvalued (rule 6).
-    """
+    ERC-20 transfers and native HYPE, read from SQD nearest first in widening
+    windows (`INBOUND_WINDOWS_S`). It stops after the first window where
+    `found(rows)` holds (by default: any row), so the answer is the nearest
+    funding, not the whole look-back. Block bounds are estimated from the head
+    over `call` and read wider; rows are kept by their block's own time. Native
+    USDC is valued by its contract (rule 2); every other token, and HYPE, stays
+    unvalued (rule 6). Any read that fails RAISES (rule 5)."""
     address = (address or "").lower()
-    out = []
-    for action in ("tokentx", "txlist"):
-        rows = _rows(get({"module": "account", "action": action, "address": address,
-                          "startblock": 0, "endblock": 99_999_999_999, "page": 1,
-                          "offset": 1_000, "sort": "desc"}, chain_id=CHAIN_ID), action)
-        for r in rows:
-            ts = _int(r.get("timeStamp") or 0)
-            if (r.get("to") or "").lower() != address or not since_ts <= ts <= until_ts:
-                continue
-            if action == "txlist":
-                if str(r.get("isError")) == "1" or not _int(r.get("value") or 0):
+    found = found or bool
+    stop = clock() + INBOUND_SECONDS
+    deadline = stop if deadline is None else min(deadline, stop)
+    head = _int(_call(call, "eth_blockNumber", []))
+    head_ts = _int((_call(call, "eth_getBlockByNumber", [hex(head), False]) or {})["timestamp"])
+
+    def block_for(ts: int, wider: int) -> int:
+        back = max(0.0, (head_ts - ts) / SECONDS_PER_BLOCK)
+        return int(back * ESTIMATE_MARGIN) * wider + ESTIMATE_PAD * wider + head - int(back)
+
+    topic = "0x" + "0" * 24 + address[2:]
+    query = {"fields": {"block": {"number": True, "timestamp": True},
+                        "log": {"address": True, "topics": True, "data": True,
+                                "transactionHash": True},
+                        "transaction": {"from": True, "to": True, "value": True, "hash": True,
+                                        "status": True}},
+             "logs": [{"topic0": [TOPIC_TRANSFER], "topic2": [topic]}],
+             "transactions": [{"to": [address]}]}
+    out, hi = [], int(until_ts)
+    for span in INBOUND_WINDOWS_S:
+        lo = max(int(since_ts), int(until_ts) - span)
+        first, last = max(0, block_for(lo, -1)), min(head, block_for(hi, 1))
+        window = []
+        if first <= last:
+            for b in sqd_read(query, first, last, post=post, sleep=sleep, clock=clock,
+                              deadline=deadline):
+                ts = int(b["header"].get("timestamp") or 0)
+                if not (lo <= ts <= hi) or (out and ts == hi):
                     continue
-                token, symbol, usd = "native", "HYPE", None
-            else:
-                token, symbol = (r.get("contractAddress") or "").lower(), r.get("tokenSymbol")
-                usd = (_int(r["value"]) / 10 ** _int(r.get("tokenDecimal") or 6)
-                       if token == USDC else None)
-            out.append({"from": (r.get("from") or "").lower(), "usd": usd, "ts": ts,
-                        "chain": "hyperevm", "token": token, "symbol": symbol,
-                        "tx_hash": (r.get("hash") or "").lower(), "from_is_contract": False,
-                        "from_is_scam": False})
+                for log in b.get("logs") or []:
+                    topics = log.get("topics") or []
+                    if len(topics) != 3 or topics[2].lower() != topic:
+                        continue                      # 4 topics: an NFT, not value
+                    token = (log.get("address") or "").lower()
+                    value = _int(log.get("data") or "0x0")
+                    window.append({"from": "0x" + topics[1][-40:].lower(),
+                                   "usd": value / 1e6 if token == USDC else None, "ts": ts,
+                                   "chain": "hyperevm", "token": token,
+                                   "symbol": "USDC" if token == USDC else None,
+                                   "tx_hash": (log.get("transactionHash") or "").lower(),
+                                   "from_is_contract": False, "from_is_scam": False})
+                for tx in b.get("transactions") or []:
+                    if ((tx.get("to") or "").lower() != address or tx.get("status") not in (1, "0x1")
+                            or not _int(tx.get("value") or "0x0")):
+                        continue
+                    window.append({"from": (tx.get("from") or "").lower(), "usd": None, "ts": ts,
+                                   "chain": "hyperevm", "token": "native", "symbol": "HYPE",
+                                   "tx_hash": (tx.get("hash") or "").lower(),
+                                   "from_is_contract": False, "from_is_scam": False})
+        out += window
+        hi = lo
+        if found(out) or lo <= int(since_ts):
+            break
     return sorted(out, key=lambda t: -t["ts"])

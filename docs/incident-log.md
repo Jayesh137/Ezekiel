@@ -4403,3 +4403,51 @@ it. That kind of handover needs a detector of its own.
   - **Live control:** with the cursor rewound to 11-27 02:20, 25 minutes
     found `0x091159a8`'s pair (17.5 s) and no stranger pair. The round
     100-BTC buyer 28 s from it was correctly not a mirror.
+
+## 2026-12-17: funding provenance asked Etherscan for HyperEVM for sixteen days
+
+**What.** Etherscan dropped HyperEVM (chain 999) from its free plan on
+2026-12-01, and Circle flows moved to SQD on 12-08. Provenance kept asking
+Etherscan for its two HyperEVM reads, because CI has a key and the code chose
+the source by whether a key existed:
+- the Circle-route payer: `hyperevm_call`, through Etherscan's RPC proxy;
+- a HyperEVM address's funders: `inbound_transfers`, through `tokentx`/`txlist`.
+
+**Every refusal was recorded as transient**, so each account was retried every
+run and never resolved. In the newest six hours of records (2026-12-17 00:43),
+31 of the 32 accounts resolved were cut short:
+- 43 `tokentx: Free API access is not supported for this chain`;
+- 28 `eth_blockNumber` refusals;
+- 36 `HyperEVM lookup budget spent`.
+
+Over two weeks, 85 of 179 records were affected. The feed was never quite
+blind, because 26 of 27 is not "all", so it read as degraded rather than dead.
+Feed health caught it on 12-16 18:53.
+
+**Fix.** Both reads are keyless:
+- **Logs from SQD's portal** (`hyperevm.sqd_call`, `sqd_read`). A range read in
+  part raises: a 204 means the portal is not there yet, and no progress or a
+  spent budget is an error.
+- **Blocks and receipts from the public RPC.** The public RPC's limit is on
+  `getLogs` (~1 a minute), which SQD now serves.
+- **A HyperEVM address's funders, nearest first** (6 h, 3 days, 14 days,
+  stopping at the first window that holds a funder `aggregate` keeps). Thirty
+  days would be ~48 requests (~40 s), over the 30 s per-read cap, so it could
+  never finish and would retry for ever; 14 days is ~24.
+
+**Measured 2026-12-17:**
+- A credit's log window: 0.4 s.
+- A block lookup: 4 RPC calls, 1.4 s.
+- A filtered scan: 55,000-137,000 blocks per request; 3-7 of every 12
+  requests answer 529.
+
+**Live replay** of the 12 accounts that had failed on HyperEVM:
+- No Etherscan refusal and no "budget spent" remain.
+- 4 resolved to `unrelated` through their HyperEVM and Circle sources.
+- 3 reads were cut by 529 storms and retry next run.
+- The rest stop at Arbitrum, read locally without the key, which production
+  has.
+
+Rule (already in CLAUDE.md, broken again): **a plan refusal is not a rate
+limit.** And when one detector moves off a refused source, ask which other
+detectors read that source.

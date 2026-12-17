@@ -92,39 +92,145 @@ HIM = "0x45d26f28196d226497130c4bac709d808fed4029"
 HYPE_TOKEN = "0x5555555555555555555555555555555555555555"
 
 
-def _tokentx(frm, to, value, decimals, contract, ts, symbol="USDC"):
-    """One Etherscan V2 `account/tokentx` row, in its documented shape."""
-    return {"blockNumber": "100", "timeStamp": str(ts), "hash": "0x" + "1" * 64, "from": frm,
-            "contractAddress": contract, "to": to, "value": str(value), "tokenName": symbol,
-            "tokenSymbol": symbol, "tokenDecimal": str(decimals)}
+RECIPIENT = "0x" + "c3" * 20        # never 0x5555...5555: that is WHYPE
+OTHER = "0x" + "d4" * 20
+HEAD, HEAD_TS = 10_000_000, 2_000_000_000
 
 
-def test_hyperevm_inbound_values_only_native_usdc_and_keeps_the_window():
-    def get(params, chain_id=None):
-        assert chain_id == 999
-        if params["action"] == "tokentx":
-            return {"status": "1", "message": "OK", "result": [
-                _tokentx(HIM, ACCT, 2_000_000 * 10**6, 6, hyperevm.USDC, 1_000),
-                _tokentx(HIM, ACCT, 5 * 10**18, 18, HYPE_TOKEN, 1_100, "WHYPE"),
-                _tokentx(ACCT, HIM, 7 * 10**6, 6, hyperevm.USDC, 1_200),        # outbound
-                _tokentx(HIM, ACCT, 9 * 10**6, 6, hyperevm.USDC, 99)]}           # before the window
-        return {"status": "1", "message": "OK", "result": [
-            {"timeStamp": "1050", "hash": "0x" + "2" * 64, "from": HIM, "to": ACCT,
-             "value": str(3 * 10**18), "isError": "0"}]}
-    rows = hyperevm.inbound_transfers(ACCT, since_ts=500, until_ts=2_000, get=get)
+class Response:
+    def __init__(self, status, blocks=(), headers=None):
+        self.status_code, self.headers = status, headers or {}
+        self.text = "\n".join(json.dumps(b) for b in blocks)
+
+
+def block_ts(n):
+    return HEAD_TS - round((HEAD - n) * hyperevm.SECONDS_PER_BLOCK)
+
+
+def rpc_chain(method, params):
+    if method == "eth_blockNumber":
+        return hex(HEAD)
+    if method == "eth_getBlockByNumber":
+        return {"timestamp": hex(block_ts(int(params[0], 16)))}
+    raise AssertionError(method)
+
+
+def portal(blocks, *, head=HEAD, asked=None):
+    """A fake SQD stream: every stored block in range, plus the first and last
+    block scanned (the portal always sends both), 204 past its head."""
+    def post(url, body):
+        assert url.endswith("/stream") and body["type"] == "evm"
+        lo, hi = body["fromBlock"], body["toBlock"]
+        if asked is not None:
+            asked.append((lo, hi))
+        if lo > head:
+            return Response(204)
+        hi = min(hi, head)
+        held = {n: b for n, b in blocks.items() if lo <= n <= hi}
+        for n in (lo, hi):
+            held.setdefault(n, {})
+        return Response(200, [{"header": {"number": n, "timestamp": block_ts(n)}, **held[n]}
+                              for n in sorted(held)])
+    return post
+
+
+def transfer(frm, to, raw, token=hyperevm.USDC, *, nft=False):
+    topics = [hyperevm.TOPIC_TRANSFER, "0x" + "0" * 24 + frm[2:], "0x" + "0" * 24 + to[2:]]
+    return {"address": token, "topics": topics + (["0x" + "0" * 63 + "1"] if nft else []),
+            "data": "0x" if nft else hex(raw), "transactionHash": "0x" + "1" * 64}
+
+
+def at(seconds_before_head):
+    return HEAD - round(seconds_before_head / hyperevm.SECONDS_PER_BLOCK)
+
+
+def test_hyperevm_inbound_reads_nearest_first_and_stops_at_the_first_window_with_a_funder():
+    until = HEAD_TS - 1_000
+    near, far = at(1_000 + 2 * 3600), at(1_000 + 2 * 86400)
+    blocks = {
+        near: {"logs": [transfer(HIM, RECIPIENT, 2_000_000 * 10**6),
+                        transfer(HIM, RECIPIENT, 5 * 10**18, HYPE_TOKEN),
+                        transfer(RECIPIENT, HIM, 7 * 10**6),                    # outbound
+                        transfer(HIM, RECIPIENT, 0, HYPE_TOKEN, nft=True)],     # an NFT
+               "transactions": [{"from": HIM, "to": RECIPIENT, "value": hex(3 * 10**18),
+                                 "hash": "0x" + "2" * 64, "status": 1},
+                                {"from": OTHER, "to": RECIPIENT, "value": hex(10**18),
+                                 "hash": "0x" + "3" * 64, "status": 0}]},       # failed
+        far: {"logs": [transfer(OTHER, RECIPIENT, 9 * 10**6)]}}
+    asked = []
+    rows = hyperevm.inbound_transfers(RECIPIENT, since_ts=until - 30 * 86400, until_ts=until,
+                                      call=rpc_chain, post=portal(blocks, asked=asked))
     assert {(r["from"], r["usd"], r["symbol"]) for r in rows} == {
-        (HIM, 2_000_000.0, "USDC"), (HIM, None, "WHYPE"), (HIM, None, "HYPE")}
+        (HIM, 2_000_000.0, "USDC"), (HIM, None, None), (HIM, None, "HYPE")}
+    assert len(asked) == 1 and asked[0][0] <= near <= asked[0][1] < far + 10**6
+    assert asked[0][0] > far                         # the 3-day window was never read
+
+    rows = hyperevm.inbound_transfers(RECIPIENT, since_ts=until - 30 * 86400, until_ts=until,
+                                      call=rpc_chain, post=portal(blocks), found=lambda r: False)
+    assert (OTHER, 9.0) in {(r["from"], r["usd"]) for r in rows}
+    assert [r["ts"] for r in rows] == sorted((r["ts"] for r in rows), reverse=True)
+    assert len(rows) == 4                            # each row once across the windows
 
 
-def test_hyperevm_inbound_tells_an_empty_answer_from_a_failed_one():
-    def empty(params, chain_id=None):
-        return {"status": "0", "message": "No transactions found", "result": []}
-    assert hyperevm.inbound_transfers(ACCT, since_ts=0, until_ts=1, get=empty) == []
+def test_hyperevm_inbound_keeps_rows_by_their_block_time_and_stops_at_since():
+    until = HEAD_TS - 1_000
+    early = at(1_000 + 3 * 3600)                     # older than since: outside
+    rows = hyperevm.inbound_transfers(
+        RECIPIENT, since_ts=until - 3600, until_ts=until, call=rpc_chain,
+        post=portal({early: {"logs": [transfer(HIM, RECIPIENT, 5 * 10**6)]}}))
+    assert rows == []
 
-    def failed(params, chain_id=None):
-        return {"status": "0", "message": "NOTOK", "result": "Max rate limit reached"}
+
+def test_sqd_never_reads_a_range_read_in_part_as_empty():
+    query = {"fields": {"block": {"number": True}}, "logs": [{}]}
+    with pytest.raises(hyperevm.EvmReadError, match="not reached"):
+        hyperevm.sqd_read(query, HEAD - 10, HEAD + 10, post=portal({}, head=HEAD - 20))
+
+    waits, answers = [], [Response(529)] * 5 + [Response(200, [{"header": {"number": 9}}])]
+    got = hyperevm.sqd_read(query, 5, 9, post=lambda u, b: answers.pop(0), sleep=waits.append)
+    assert got and waits == [1.0] * 5
+
+    waits = []
+    with pytest.raises(hyperevm.EvmReadError, match="overloaded"):
+        hyperevm.sqd_read(query, 5, 9, post=lambda u, b: Response(529, headers={"retry-after": "3"}),
+                          sleep=waits.append)
+    assert 3.0 in waits and len(waits) == hyperevm.SQD_MAX_OVERLOADS
+
+    with pytest.raises(hyperevm.EvmReadError, match="no progress"):
+        hyperevm.sqd_read(query, 5, 9, post=lambda u, b: Response(200, [{"header": {"number": 4}}]))
+    with pytest.raises(hyperevm.EvmReadError, match="budget"):
+        hyperevm.sqd_read(query, 5, 9, post=portal({}), clock=lambda: 10.0, deadline=5.0)
+
+    def down(url, body):
+        raise ConnectionError("reset")
     with pytest.raises(hyperevm.EvmReadError):
-        hyperevm.inbound_transfers(ACCT, since_ts=0, until_ts=1, get=failed)
+        hyperevm.sqd_read(query, 5, 9, post=down)
+
+
+def _as_sqd(case):
+    """The fixture's RPC-shaped logs as SQD blocks (logIndex an int, as SQD sends it)."""
+    blocks = {}
+    for x in FX[case]["transfers"]:
+        n = int(x["blockNumber"], 16)
+        log = {k: x[k] for k in ("address", "topics", "data", "transactionHash")}
+        log["logIndex"] = int(x.get("logIndex") or "0x0", 16)
+        blocks.setdefault(n, {"logs": []})["logs"].append(log)
+    return blocks
+
+
+def test_a_deposit_is_resolved_the_same_through_sqd_as_through_the_rpc():
+    for case, account, usd in (("holder", HOLDER, 10_000_000.0), ("cctp", CCTP_ACCOUNT, 29_942.04)):
+        call, _ = chain(case)
+        direct = hyperevm.deposit_source(account, usd, FX[case]["block_ts"], call=call)
+        rest = []
+
+        def rpc_part(method, params, call=call, rest=rest):
+            rest.append(method)
+            return call(method, params)
+        via = hyperevm.deposit_source(account, usd, FX[case]["block_ts"], call=hyperevm.sqd_call(
+            rpc_part, post=portal(_as_sqd(case), head=FX[case]["block"] + 2_000_000)))
+        assert via == direct and via is not None
+        assert "eth_getLogs" not in rest
 
 
 def test_a_bare_0x_from_etherscan_reads_as_zero():
