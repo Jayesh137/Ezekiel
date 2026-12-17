@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-MODEL_VERSION = "casebook-model/2026-12-16.2"
+MODEL_VERSION = "casebook-model/2026-12-16.3"
 
 # 1 : 1,000 for a wallet in the casebook before its own evidence is read: the
 # casebook holds O(10^3) suspects and he plausibly has O(1) unknown wallets
@@ -158,6 +158,12 @@ KINDS = {
     "study_tooling": _k("tooling", "Makes orders the way he does (candidate study)", "study", "measured",
                         "The candidate study's calibrated likelihood ratio (Clopper-Pearson bound, "
                         "spec 2026-10-06 section 8.3)."),
+    "twap_pair": _k("tooling", "Trades his BTC/ETH TWAP pairs", (0.5, 1.2, 1.8), "estimated",
+                    "A BTC and an ETH TWAP on opposite sides, dollar legs within 20% and >= $100K, "
+                    "typed within a minute on one account. Measured 2026-12-16 over 27 days of venue "
+                    "BTC/ETH TWAPs: his two trading accounts did it on 5 and 3 days, 8 of 1,395 "
+                    "strangers once (0.57%) and 2 on two days. A habit, so it shares the tooling "
+                    "family with the execution program and never sums with it."),
     "execution_program": _k("tooling", "Reproduces his per-coin clip table", (0.7, 1.3, 2.0), "assumed",
                             "Census-gated match of his SDK slicer; superseded by the study's verdict "
                             "where it exists (same mechanism)."),

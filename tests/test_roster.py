@@ -450,3 +450,14 @@ def test_a_mirrored_twap_is_evidence_never_a_vote_and_internal_pairs_are_skipped
     assert [h["key"] for h in rows[W]["evidence"]["twap_mirror"]] == ["k1"]
     assert rows[W]["vectors"] == [] and rows[W]["tier"] == roster.TIER_WATCH
     assert "0x" + "7" * 40 not in rows
+
+
+def test_a_twap_pair_of_his_shape_is_evidence_and_his_own_pairs_are_skipped(tmp_path, monkeypatch):
+    p = {"key": "p1", "wallet": W, "his": False, "time": 1, "gap_s": 9.0,
+         "legs": [{"asset": 0, "side": "BUY", "size": 100, "minutes": 10, "usd": 4.3e6},
+                  {"asset": 1, "side": "SELL", "size": 3440, "minutes": 10, "usd": 4.3e6}]}
+    own = {**p, "key": "p2", "wallet": "0x" + "7" * 40, "his": True}
+    _setup(tmp_path, monkeypatch, twap_mirror=("pairs", [p, dict(p), own]))
+    rows = {r["wallet"]: r for r in roster.build_roster({"target_wallet": TARGET})["wallets"]}
+    assert [h["key"] for h in rows[W]["evidence"]["twap_pair"]] == ["p1"]
+    assert rows[W]["vectors"] == [] and "0x" + "7" * 40 not in rows

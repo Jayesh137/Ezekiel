@@ -112,6 +112,7 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
     end = min(top, start + rc.blocks_for_minutes(args.max_minutes) - 1)
     run = {"from_block": start, "to_block": end, "head": top, "twaps": 0, "his_twaps": 0,
            "mirrors": 0, "internal": 0, "strangers": 0, "small": 0, "paged": 0,
+           "his_pairs": 0, "stranger_pairs": 0,
            "incomplete_segments": 0, "requests": 0, "overloads": 0, "first_reading": first}
     read_to, rows_new = None, []
     if end >= start:
@@ -155,6 +156,24 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
               f"({row['minutes']} min); {row['counterparty']} mirrored it {row['gap_s']:+.1f}s "
               f"({row['its_size']})" + (" (baseline)" if baseline else ""))
 
+    # His TWAP-pair habit on any account (src/twap_mirror.py `pairs`): his own
+    # pairs are the positive control, a stranger's a candidate. Never paged.
+    known_pairs = {p.get("key") for p in previous.get("pairs") or []}
+    new_pairs = []
+    for pair in tm.pairs(rows, lambda asset: prices.lookup(asset)[1]):
+        if pair["key"] in known_pairs:
+            continue
+        pair["his"] = pair["wallet"] in his
+        new_pairs.append(pair)
+        if pair["his"]:
+            run["his_pairs"] = run.get("his_pairs", 0) + 1
+            continue
+        run["stranger_pairs"] = run.get("stranger_pairs", 0) + 1
+        observe(pair["wallet"], {"source": "twap_pair", "positive": True,
+                                 "event_id": f"twappair:{pair['key']}", "detail": pair})
+        print(f"[twap-pair] {pair['wallet']} placed a BTC/ETH TWAP pair {pair['gap_s']:.1f}s apart "
+              f"(${pair['legs'][0]['usd']:,.0f} / ${pair['legs'][1]['usd']:,.0f})")
+
     new_ts = [r["time"] for r in rows_new]
     blocks_read = (read_to - start + 1) if read_to is not None else 0
     blind = blocks_read >= rc.blocks_for_minutes(BLIND_MINUTES) and not rows_new
@@ -165,6 +184,7 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
         "behind_blocks": top - (read_to if read_to is not None else start - 1),
         "tail": tm.tail(rows, max(new_ts) if new_ts else None) or list(previous.get("tail") or []),
         "findings": tm.merge_findings(previous.get("findings"), found),
+        "pairs": tm.merge_findings(previous.get("pairs"), new_pairs),
         "rule": {"window_ms": tm.WINDOW_MS, "size_tol": tm.SIZE_TOL, "min_usd": args.min_usd,
                  "page_usd": args.page_usd},
         "blind": blind,
@@ -176,7 +196,8 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
     save_latest(str(out_dir), report)
     print(f"[twap-mirror] blocks {start}-{read_to} of {end} (head {top}): {run['twaps']} TWAP(s), "
           f"{run['his_twaps']} of his; mirrors {run['mirrors']} (internal {run['internal']}, "
-          f"strangers {run['strangers']}, small {run['small']}), paged {run['paged']}"
+          f"strangers {run['strangers']}, small {run['small']}), paged {run['paged']}; "
+          f"BTC/ETH pairs: his {run['his_pairs']}, strangers {run['stranger_pairs']}"
           + (", BLIND" if blind else "") + (", first reading" if first else ""))
     return 0
 

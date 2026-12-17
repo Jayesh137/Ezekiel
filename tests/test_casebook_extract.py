@@ -283,3 +283,14 @@ def test_a_mirrored_twap_is_an_item_in_the_handover_family():
     assert item["summary"].isascii()
     assert model.KINDS["twap_mirror"]["family"] == model.KINDS["position_handover"]["family"]
     assert "twap_mirror" in model.STANDING_KINDS
+
+
+def test_a_twap_pair_is_a_tooling_item_beside_the_execution_program():
+    from src.casebook import model
+    pair = {"key": "p", "time": 86_400_000 * 3, "gap_s": 9.0,
+            "legs": [{"usd": 4_300_000.0}, {"usd": 4_299_000.0}]}
+    got = kinds({"wallet": A, "tier": "WATCH", "vectors": [],
+                 "evidence": {"twap_pair": [pair, {**pair, "key": "q", "time": 86_400_000 * 5}]}})
+    assert got["twap_pair"]["summary"] == ("Placed his dollar-neutral BTC/ETH TWAP pair 2 time(s) on 2 day(s), "
+                                           "legs up to $4,300,000")
+    assert model.KINDS["twap_pair"]["family"] == model.KINDS["execution_program"]["family"] == "tooling"

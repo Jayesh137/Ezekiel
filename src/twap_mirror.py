@@ -21,7 +21,23 @@ they rarely meet in one trade. The replica feed names the user behind every
   `0x091159a8`'s own BTC/ETH pair, with a different duration (5 vs 10 min).
   So a mirror here must have sizes within 2% and the same duration.
 
-A copier can't make this. It takes the OPPOSITE side, and its lead
+**Over 27 days** (2026-11-18..12-14, 13,523 venue BTC/ETH TWAPs by 1,398
+accounts), every mirror touching his set was between two of his accounts.
+`0x091159a8`/`0x64b766b0` mirrored on 11-21 and 11-24, and `0x64b766b0`/
+`0x5d2822d7` three times on 12-05. No stranger mirrored him.
+
+**His TWAP-pair habit is screened here too** (`pairs`). One account places a
+BTC and an ETH TWAP on opposite sides, dollar legs within 20% and each at
+least $100K, within a minute: a dollar-neutral pair typed seconds apart.
+- **His accounts:** `0x64b766b0` did it on 5 days of the 27 and `0x091159a8`
+  on 3.
+- **Strangers:** 8 of 1,395 did it once, and 2 on two days, one of them with
+  390-minute legs.
+A new account of his keeps his habits whatever funds it, so a stranger's pair
+is a registry candidate and casebook evidence (family `tooling`). It is never
+paged and never a vote.
+
+A copier can't make a mirror. It takes the OPPOSITE side, and its lead
 alternates. Evidence for the casebook, and a page: HIGH, never CRITICAL,
 because one reading names a lead and another vector must agree.
 Pure: the reads are in `scripts/check_twap_mirror.py`.
@@ -35,6 +51,9 @@ MIN_USD = 100_000
 PAGE_USD = 1_000_000
 KEEP_FINDINGS = 200
 TAIL_MS = 2 * WINDOW_MS
+PAIR_ASSETS = (0, 1)          # BTC, ETH on the main dex
+PAIR_NOTIONAL_TOL = 0.20
+PAIR_MIN_USD = 100_000
 
 
 def twap_rows(actions) -> list[dict]:
@@ -127,7 +146,7 @@ def merge_findings(previous, new) -> list[dict]:
     for f in list(previous or []) + list(new or []):
         if isinstance(f, dict) and f.get("key"):
             by[f["key"]] = f
-    return sorted(by.values(), key=lambda f: int(f.get("his_time") or 0))[-KEEP_FINDINGS:]
+    return sorted(by.values(), key=lambda f: int(f.get("his_time") or f.get("time") or 0))[-KEEP_FINDINGS:]
 
 
 def tail(rows, read_to_ms: int | None) -> list[dict]:
@@ -149,3 +168,34 @@ def contiguous_end(start: int, done, incomplete) -> int | None:
             break
         end, expected = b, b + 1
     return end
+
+
+def pairs(rows, px_of) -> list[dict]:
+    """Each account's BTC/ETH TWAP pairs: opposite sides, within WINDOW_MS, dollar
+    legs within PAIR_NOTIONAL_TOL and each at least PAIR_MIN_USD. `px_of(asset)`
+    gives a price or None; an unpriced leg cannot be sized, so it pairs nothing."""
+    by_user: dict = {}
+    for r in dedupe(rows):
+        if r["asset"] in PAIR_ASSETS:
+            by_user.setdefault(r["user"], []).append(r)
+    out = []
+    for user, legs in by_user.items():
+        legs.sort(key=lambda r: r["time"])
+        for i, a in enumerate(legs):
+            for b in legs[i + 1:]:
+                if b["time"] - a["time"] > WINDOW_MS:
+                    break
+                if b["asset"] == a["asset"] or b["buy"] == a["buy"]:
+                    continue
+                pa, pb = px_of(a["asset"]), px_of(b["asset"])
+                if not pa or not pb:
+                    continue
+                na, nb = a["size"] * pa, b["size"] * pb
+                if min(na, nb) < PAIR_MIN_USD or abs(na - nb) / max(na, nb) > PAIR_NOTIONAL_TOL:
+                    continue
+                out.append({"key": f"{user}:{a['time']}:{b['time']}", "wallet": user,
+                            "time": a["time"], "gap_s": round((b["time"] - a["time"]) / 1000, 3),
+                            "legs": [{"asset": x["asset"], "side": "BUY" if x["buy"] else "SELL",
+                                      "size": x["size"], "minutes": x["minutes"], "usd": round(n, 2)}
+                                     for x, n in ((a, na), (b, nb))]})
+    return out
