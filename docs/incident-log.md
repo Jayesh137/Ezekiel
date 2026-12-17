@@ -4473,3 +4473,22 @@ every one failing with `UnitReadError: 403 Forbidden` from
     wallet, which would have made the bridge look like a funder.
   - Attribution already skipped a member whose Unit read failed and kept
     it due.
+
+**Then throughput.** With both fixes in, the 07:46 run resolved 3 of 3
+accounts and none failed, but 3 accounts filled the 200 s budget.
+- **Where the time went:** `0xad8bf903` (6 HyperEVM credits, 45 sources) took
+  81 s, 79 of them in 12 HyperEVM reads:
+  - SQD: 88 requests, 33 of them 529s, each followed by a 1 s wait;
+  - the public RPC: 48 block lookups, since a new caller was built for every
+    read, so nothing was reused;
+  - the six credits into one address read six overlapping windows.
+- **Now:**
+  - The 529 retry waits 0.5 s (measured: a half-second retry succeeds about
+    half the time).
+  - One HyperEVM caller per run caches block times and the head (30 s).
+  - Each address keeps the spans read in full this run, so a later credit
+    reads only what earlier reads did not. Only a span read in full is kept,
+    and rows are filtered to each request's own window.
+- **Measured live:** `0xad8bf903` 81 → 48 s (RPC calls 48 → 22).
+  `0xaeae3319` 45 s. Half the SQD requests still answer 529: that is the
+  portal's load shedding, not ours.

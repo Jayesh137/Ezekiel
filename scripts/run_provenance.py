@@ -44,6 +44,7 @@ KEEP_ACCOUNTS, KEEP_FINDINGS = 2000, 500
 # USDC transfer from the depositor's own address into this contract.
 EXTENSION = "0xa95d9c1f655341597c94393fddc30cf3c08e4fce"
 EVM_LOOKUPS = 25           # Circle-route payers read on HyperEVM per run (~4 calls each)
+HEAD_TTL_S = 30.0          # the HyperEVM head is re-read at most this often
 
 
 def _read(path: Path) -> dict:
@@ -106,7 +107,7 @@ def extension_payer(entry: dict, usd: float, budget, deadline: float | None = No
 
 
 def circle_source_reader(budget, deadline: float | None = None, *, source=None, extension=None,
-                         lookups: int = EVM_LOOKUPS):
+                         lookups: int = EVM_LOOKUPS, call=None):
     """The payer behind a credit from Circle's deposit wallet (spec §7.2).
 
     Read on HyperEVM (`src/boundary/hyperevm.py`): a Circle message names its
@@ -118,7 +119,7 @@ def circle_source_reader(budget, deadline: float | None = None, *, source=None, 
     from src.boundary import hyperevm
     from src.boundary.readers import ReadError
     if source is None:
-        call = hyperevm_call(deadline)
+        call = call or hyperevm_call(deadline)
 
         def source(account, usd, ts):
             return hyperevm.deposit_source(account, usd, ts, call=call)
@@ -151,11 +152,22 @@ def hyperevm_call(deadline: float | None = None):
     on 2026-12-01 and refused every read until 2026-12-17 (src/boundary/hyperevm.py)."""
     from scripts.check_circle_flows import rpc
     from src.boundary import hyperevm
+    stamps: dict = {}           # a block's time never changes
+    head: list = []             # (read at, block); the head is re-read after HEAD_TTL_S
 
     def public(method, params):
         if deadline is not None and time.monotonic() >= deadline:
             raise RuntimeError("run deadline reached")
-        return rpc(method, params, tries=3)
+        if method == "eth_getBlockByNumber" and params and params[0] in stamps:
+            return stamps[params[0]]
+        if method == "eth_blockNumber" and head and time.monotonic() - head[0][0] < HEAD_TTL_S:
+            return head[0][1]
+        got = rpc(method, params, tries=3)
+        if method == "eth_getBlockByNumber" and isinstance(got, dict) and got.get("timestamp"):
+            stamps[params[0]] = {"timestamp": got["timestamp"]}
+        elif method == "eth_blockNumber":
+            head[:] = [(time.monotonic(), got)]
+        return got
     return hyperevm.sqd_call(public, deadline=deadline)
 
 
@@ -165,6 +177,8 @@ def make_inbound(budget, *, deadline: float | None = None, call=None, post=None)
     (`hyperevm.inbound_transfers`), each read stopping at the first window that
     holds a funder provenance keeps (`aggregate`)."""
     from src.boundary import hyperevm, provenance, readers
+    call = call or hyperevm_call(deadline)       # one per run: its block times are cached
+    spans: dict = {}                             # every HyperEVM span read in full, per address
 
     def inbound(chain, address, since_ts, until_ts):
         if chain != "hyperevm":
@@ -173,9 +187,9 @@ def make_inbound(budget, *, deadline: float | None = None, call=None, post=None)
         budget.spend()
         try:
             return hyperevm.inbound_transfers(
-                address, since_ts=since_ts, until_ts=until_ts,
-                call=call or hyperevm_call(deadline), post=post, deadline=deadline,
-                found=lambda rows: bool(provenance.aggregate(rows)))
+                address, since_ts=since_ts, until_ts=until_ts, call=call, post=post,
+                deadline=deadline, found=lambda rows: bool(provenance.aggregate(rows)),
+                cache=spans)
         except hyperevm.EvmReadError as exc:
             raise readers.ReadError(str(exc)) from exc
     return inbound
@@ -188,6 +202,7 @@ def default_readers(config: dict, data: Path, hl_budget, deadline: float) -> dic
     from src.trace import hl_ledger
     budget = readers.Budget(120, seconds=max(0.0, deadline - time.monotonic()))
     post = paced_post(hl_budget)
+    evm = hyperevm_call(deadline)    # one HyperEVM caller a run, so block times are read once
 
     def ledger(account):
         rows, error, _complete = hl_ledger.read(account, post, start_ms=0, max_pages=2)
@@ -201,9 +216,9 @@ def default_readers(config: dict, data: Path, hl_budget, deadline: float) -> dic
                                                   deadline=deadline),
         "ledger": ledger,
         "unit": lambda a: unit.read_operations(a),
-        "inbound": make_inbound(budget, deadline=deadline),
+        "inbound": make_inbound(budget, deadline=deadline, call=evm),
         "first_gas": lambda chain, a: readers.first_gas(chain, a, budget=budget),
-        "circle_source": circle_source_reader(budget, deadline),
+        "circle_source": circle_source_reader(budget, deadline, call=evm),
         "label_of": make_label_of(config, data),
     }
 
