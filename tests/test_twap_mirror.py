@@ -184,3 +184,46 @@ def test_feed_health_calls_a_mirror_read_with_no_twaps_or_far_behind_blind():
     assert "behind" in check({"blind": False, "behind_blocks": fh.TWAP_MIRROR_MAX_BEHIND_BLOCKS + 1})
     assert check({"blind": False, "behind_blocks": 1_000}) is None
     assert fh.OTHER_FEEDS["TWAP mirror"][0] == "twap_mirror/latest.json"
+
+
+PX = {0: 43_000.0, 1: 1_250.0}
+
+
+def test_his_btc_eth_pair_is_found_and_unlike_shapes_are_not():
+    """0x091159a8 on 11-27: ETH BUY 3,452.64 then BTC SELL 97.24, 18 s later."""
+    his = [act(G, T0, buy=True, size="3452.6412", minutes=10, asset=1),
+           act(G, T0 + 18_000, buy=False, size="97.24315", minutes=10, asset=0)]
+    found = tm.pairs(tm.twap_rows(his), PX.get)
+    assert len(found) == 1 and found[0]["wallet"] == G and found[0]["gap_s"] == 18.0
+    assert [leg["side"] for leg in found[0]["legs"]] == ["BUY", "SELL"]
+    unlike = [[act(S, T0, buy=True, size=100, asset=0), act(S, T0 + 5_000, buy=False, size=3440, asset=1)],
+              [act(S, T0, buy=True, size=100, asset=0), act(S, T0 + 5_000, buy=True, size=3440, asset=1)],
+              [act(S, T0, buy=True, size=100, asset=0), act(S, T0 + 61_000, buy=False, size=3440, asset=1)],
+              [act(S, T0, buy=True, size=100, asset=0), act(S, T0 + 5_000, buy=False, size=2000, asset=1)],
+              [act(S, T0, buy=True, size=2, asset=0), act(S, T0 + 5_000, buy=False, size=69, asset=1)],
+              [act(S, T0, buy=True, size=100, asset=0), act(N, T0 + 5_000, buy=False, size=3440, asset=1)]]
+    assert len(tm.pairs(tm.twap_rows(unlike[0]), PX.get)) == 1
+    for rows in unlike[1:]:
+        assert tm.pairs(tm.twap_rows(rows), PX.get) == [], rows
+    assert tm.pairs(tm.twap_rows(unlike[0]), {0: None, 1: 1_250.0}.get) == []
+
+
+def test_a_strangers_pair_is_a_candidate_never_a_page_and_his_is_the_control(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 0}), encoding="utf-8")
+    # The stranger's legs run 10 minutes against his 15, so they mirror nothing.
+    rows = [act(S, T0, buy=True, size=100, asset=0, minutes=10, block=1),
+            act(S, T0 + 9_000, buy=False, size=3440, asset=1, minutes=10, block=2),
+            act(G, T0, buy=True, size=3452.6412, asset=1, block=3), act(G, T0 + 18_000, buy=False, size=97.24315, block=4)]
+
+    class Priced(Fake):
+        def lookup(self, asset):
+            return ("BTC" if asset == 0 else "ETH", PX[asset])
+
+    fake = Priced(rows, head=5_000)
+    run(fake, tmp_path, {"target_wallet": G})
+    state = doc(tmp_path)
+    assert [w for w, o in fake.observed if o["source"] == "twap_pair"] == [S] and fake.alerts == []
+    assert (state["run"]["his_pairs"], state["run"]["stranger_pairs"]) == (1, 1)
+    again = Priced([], head=6_000)
+    run(again, tmp_path, {"target_wallet": G})      # still in the tail: never registered twice
+    assert again.observed == [] and len(doc(tmp_path)["pairs"]) == 2

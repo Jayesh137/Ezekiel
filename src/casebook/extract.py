@@ -291,6 +291,14 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             + (f", and {len(mirrored) - 1} more" if len(mirrored) > 1 else ""))
 
     # Tooling.
+    paired = rows_of("twap_pair")
+    if paired:
+        days = sorted({int(_num(r.get("time")) or 0) // 86_400_000 for r in paired})
+        legs = [leg for r in paired for leg in (r.get("legs") or []) if isinstance(leg, dict)]
+        add("twap_pair", {"pairs": paired},
+            f"Placed his dollar-neutral BTC/ETH TWAP pair {len(paired)} time(s) on {len(days)} day(s), "
+            f"legs up to {usd(largest(legs, 'usd'))}")
+
     study = evidence.get("study") if isinstance(evidence.get("study"), dict) else None
     families = (study or {}).get("families")
     tooling = families.get("tooling") if isinstance(families, dict) else None

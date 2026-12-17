@@ -4378,3 +4378,28 @@ it. That kind of handover needs a detector of its own.
   - Feed `TWAP mirror`: blind on 30 minutes of chain with no TWAP, or 6 h
     behind the replica head.
   - tape.yml's job ceiling 51 → 55; step caps now sum to 49.
+
+**And over 27 days of the venue** (2026-11-18..12-14, the replica's
+`twapOrder`: 13,523 BTC/ETH TWAPs by 1,398 accounts):
+- **Every mirror touching his set was between his own accounts.**
+  `0x091159a8` → `0x64b766b0` on 11-21 (SELL 78.98717 / 78.95667, 14 s) and
+  11-24 (BUY 259.03272 / 258.99376, 22 s), then `0x64b766b0` →
+  `0x5d2822d7` three times on 12-05. Mirroring is a routine way he moves size
+  between accounts, and a fourth line on the `0x64b766b0` ruling. No stranger
+  mirrored him: the detector has five positive controls and no false
+  positive.
+- **The TWAP-pair habit is rare enough to screen for.** A pair is one account
+  placing opposite BTC and ETH TWAPs, dollar legs within 20% and each at
+  least $100K, within 60 s.
+  - 10 accounts did it at all: his two trading accounts on 5 and 3 days, and
+    8 strangers once (0.57%).
+  - Only 2 strangers did it on two days: `0x0c684f33`, already read (style
+    only), and one with 390-minute legs.
+  - `check_twap_mirror.py` already reads every venue TWAP, so it now screens
+    for the habit too (`twap_mirror.pairs`). A stranger's pair is a
+    `twap_pair` registry candidate and casebook evidence (family `tooling`,
+    band (0.5, 1.2, 1.8), model `2026-12-16.3`). It is never paged and never
+    a vote.
+  - **Live control:** with the cursor rewound to 11-27 02:20, 25 minutes
+    found `0x091159a8`'s pair (17.5 s) and no stranger pair. The round
+    100-BTC buyer 28 s from it was correctly not a mirror.

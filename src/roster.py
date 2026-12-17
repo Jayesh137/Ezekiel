@@ -1222,6 +1222,16 @@ def build_roster(config: dict | None = None) -> dict:
                                                "his_side", "minutes", "gap_s", "leader",
                                                "his_time", "baseline")})
 
+    # His BTC/ETH TWAP-pair habit on another account (same file, `pairs`).
+    # Behaviour: evidence for the casebook, never a vote.
+    for f in _read(DATA_DIR / "twap_mirror" / "latest.json", "pairs"):
+        a = (f.get("wallet") or "").lower()
+        if not a or a == target or f.get("his"):
+            continue
+        held = entry(a)["evidence"].setdefault("twap_pair", [])
+        if len(held) < 10 and all(h.get("key") != f.get("key") for h in held):
+            held.append({k: f.get(k) for k in ("key", "time", "gap_s", "legs")})
+
     for acct in _read(DATA_DIR / "hyperevm" / "latest.json", "wallets"):
         a = (acct.get("address") or "").lower()
         if not a or a == target:
