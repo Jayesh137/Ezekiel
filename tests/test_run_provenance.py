@@ -187,16 +187,39 @@ def test_the_circle_reader_follows_an_extension_message_to_the_depositor():
         read({"usd": 5e5, "ts": 1_790_000_000}, NEW)
 
 
-def test_hyperevm_inbound_is_read_with_a_key_and_final_without_one():
-    from src.boundary.readers import Budget, NoReader
-    read = rp.make_inbound(Budget(10), has_key=False)
-    with pytest.raises(NoReader):
-        read("hyperevm", NEW, since_ts=0, until_ts=10)
+def test_hyperevm_inbound_is_read_keyless_from_sqd_and_a_failed_read_is_retried():
+    # Etherscan refused chain 999 from 2026-12-01; provenance asked it anyway
+    # and every HyperEVM read failed. The read is now SQD's, with no key.
+    from src.boundary import hyperevm
+    from src.boundary.readers import Budget, NoReader, ReadError
+    recipient, funder = "0x" + "c3" * 20, "0x" + "d4" * 20
+    head, head_ts = 1_000_000, 2_000_000_000
 
-    def get(params, chain_id=None):
-        return {"status": "0", "message": "No transactions found", "result": []}
-    assert rp.make_inbound(Budget(10), has_key=True, get=get)("hyperevm", NEW, since_ts=0,
-                                                              until_ts=10) == []
+    def call(method, params):
+        if method == "eth_blockNumber":
+            return hex(head)
+        n = int(params[0], 16)
+        return {"timestamp": hex(head_ts - round((head - n) * hyperevm.SECONDS_PER_BLOCK))}
+
+    def post(url, body):
+        class R:
+            status_code = 200
+            n = body["toBlock"]
+            text = json.dumps({"header": {"number": n, "timestamp": head_ts - 60}, "logs": [{
+                "address": hyperevm.USDC, "data": hex(250_000 * 10**6), "transactionHash": "0x" + "1" * 64,
+                "topics": [hyperevm.TOPIC_TRANSFER, "0x" + "0" * 24 + funder[2:],
+                           "0x" + "0" * 24 + recipient[2:]]}]})
+        return R()
+    read = rp.make_inbound(Budget(10), call=call, post=post)
+    rows = read("hyperevm", recipient, since_ts=head_ts - 86400, until_ts=head_ts)
+    assert [(r["from"], r["usd"]) for r in rows] == [(funder, 250_000.0)]
+
+    def overloaded(url, body):
+        raise ConnectionError("reset")
+    read = rp.make_inbound(Budget(10), call=call, post=overloaded)
+    with pytest.raises(ReadError) as caught:
+        read("hyperevm", recipient, since_ts=head_ts - 86400, until_ts=head_ts)
+    assert not isinstance(caught.value, NoReader)    # this run's problem: retried
 
 
 def test_work_not_reached_this_run_stays_queued_for_the_next(sandbox):
