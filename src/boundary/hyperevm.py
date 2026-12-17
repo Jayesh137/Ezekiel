@@ -202,6 +202,24 @@ def sqd_call(rpc_call, *, post=None, sleep=time.sleep, clock=time.monotonic,
     return call
 
 
+def _anchor(ts: int, *, call) -> tuple[int, int, int]:
+    """(head, block, its time) for the block nearest `ts`: estimated from the
+    head, then refined like `block_at`. Unlike `block_at` it keeps the nearest
+    block it found when the search does not settle within a second; the caller
+    reads with a margin, so near is enough."""
+    def ts_of(block):
+        return _int((_call(call, "eth_getBlockByNumber", [hex(block), False]) or {})["timestamp"])
+    head = _int(_call(call, "eth_blockNumber", []))
+    block, block_ts = head, ts_of(head)
+    for _ in range(SEARCH_READS + 1):
+        gap = ts - block_ts
+        if abs(gap) <= 1:
+            break
+        block = min(head, max(0, block + round(gap / SECONDS_PER_BLOCK)))
+        block_ts = ts_of(block)
+    return head, block, block_ts
+
+
 def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=None,
                       sleep=time.sleep, clock=time.monotonic, deadline: float | None = None,
                       found=None) -> list[dict]:
@@ -218,12 +236,14 @@ def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=
     found = found or bool
     stop = clock() + INBOUND_SECONDS
     deadline = stop if deadline is None else min(deadline, stop)
-    head = _int(_call(call, "eth_blockNumber", []))
-    head_ts = _int((_call(call, "eth_getBlockByNumber", [hex(head), False]) or {})["timestamp"])
+    head, anchor, anchor_ts = _anchor(int(until_ts), call=call)
 
     def block_for(ts: int, wider: int) -> int:
-        back = max(0.0, (head_ts - ts) / SECONDS_PER_BLOCK)
-        return int(back * ESTIMATE_MARGIN) * wider + ESTIMATE_PAD * wider + head - int(back)
+        # Sized from the deposit's own block, so the margin grows with the
+        # window, never with the deposit's age: estimated from the head, a
+        # year-old deposit read ~600K blocks too wide on each side (2026-12-17).
+        back = (anchor_ts - ts) / SECONDS_PER_BLOCK
+        return anchor - int(back) + wider * (int(abs(back) * ESTIMATE_MARGIN) + ESTIMATE_PAD)
 
     topic = "0x" + "0" * 24 + address[2:]
     query = {"fields": {"block": {"number": True, "timestamp": True},

@@ -235,3 +235,19 @@ def test_a_deposit_is_resolved_the_same_through_sqd_as_through_the_rpc():
 
 def test_a_bare_0x_from_etherscan_reads_as_zero():
     assert hyperevm._int("0x") == 0
+
+
+def test_a_year_old_deposit_is_read_in_a_window_sized_to_the_window_not_to_its_age():
+    # 0x0ddf9bae ($99.8M), 2026-12-17: its year-old deposits were read with a 2%
+    # margin of their distance from the head, ~600K blocks too wide each side, and
+    # every read ran out of time.
+    until = HEAD_TS - 100 * 86400                    # ~8.8M blocks back: the old margin was ~176K a side
+    funder_block = at(100 * 86400 + 3600)
+    asked = []
+    rows = hyperevm.inbound_transfers(
+        RECIPIENT, since_ts=until - 30 * 86400, until_ts=until, call=rpc_chain,
+        post=portal({funder_block: {"logs": [transfer(HIM, RECIPIENT, 500_000 * 10**6)]}}, asked=asked))
+    assert [(r["from"], r["usd"]) for r in rows] == [(HIM, 500_000.0)]
+    (lo, hi), = asked
+    six_hours = 6 * 3600 / hyperevm.SECONDS_PER_BLOCK
+    assert hi - lo < six_hours * 1.1 + 2 * hyperevm.ESTIMATE_PAD
