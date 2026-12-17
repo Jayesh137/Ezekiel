@@ -263,3 +263,20 @@ def test_an_account_paying_in_from_its_own_address_on_any_chain_is_traced_to_its
     assert asked == [("arbitrum", NEW)]
     [f] = provenance.findings(rec)
     assert (f["severity"], f["hop"]) == ("CRITICAL", 1)
+
+
+def test_a_unit_token_is_one_unit_bridges_never_a_usd_stable():
+    assert [provenance.unit_token(t) for t in ("UBTC", "ueth", "USOL", "UZEC", "USDC", "USDT0", "USDE",
+                                               "USDH", "U", "", None, "HYPE")] == \
+        [True, True, True, True, False, False, False, False, False, False, False, False]
+    assert provenance.needs_unit([{"delta": {"token": "UBTC"}}])
+    assert not provenance.needs_unit([{"delta": {"token": "USDC"}}, {"delta": {"type": "deposit"}}])
+
+
+def test_an_unread_unit_credit_is_unknown_never_an_hl_send_from_units_hot_wallet():
+    acct = "0x458d583dbfe5b0a143bf09f45acf29f0022aab3b"
+    ledger = _fx("hl_ledger_unit_btc.json")
+    assert {e["route"] for e in provenance.route_entries(ledger, acct)} == {provenance.ROUTE_HL_SEND}
+    unread = provenance.route_entries(ledger, acct, unit_unread=True)
+    assert unread and all(e["route"] == provenance.ROUTE_UNIT and e.get("unread") and e["source"] is None
+                          for e in unread)

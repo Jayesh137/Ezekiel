@@ -343,15 +343,20 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
             attempted += 1
             try:
                 ledger = readers["ledger"](account)
-                unit_events = []
-                if any(str(((r or {}).get("delta") or {}).get("token") or "").upper().startswith("U")
-                       for r in ledger):
-                    unit_events = unit.events(readers["unit"](account))
+                unit_events, unit_error = [], None
+                if provenance.needs_unit(ledger):
+                    # A Unit read that fails costs only the account's Unit credits:
+                    # on 2026-12-17 Unit's API answered 403 to every client and,
+                    # read for every USDC send, it failed all 30 accounts of a run.
+                    try:
+                        unit_events = unit.events(readers["unit"](account))
+                    except unit.UnitReadError as exc:
+                        unit_error = str(exc)
                 record = provenance.resolve(
                     account, ledger=ledger, unit_events=unit_events, index=index,
                     label_of=readers["label_of"], read_inbound=readers["inbound"],
                     read_first_gas=readers["first_gas"], read_ledger=readers["ledger"],
-                    circle_source=readers["circle_source"], now_ts=now_ts)
+                    circle_source=readers["circle_source"], now_ts=now_ts, unit_error=unit_error)
             except Exception as exc:  # noqa: BLE001
                 unreadable.append({"account": account, "error": f"{type(exc).__name__}: {exc}"[:200]})
                 continue
