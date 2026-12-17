@@ -4451,3 +4451,25 @@ Feed health caught it on 12-16 18:53.
 Rule (already in CLAUDE.md, broken again): **a plan refusal is not a rate
 limit.** And when one detector moves off a refused source, ask which other
 detectors read that source.
+
+**And the same morning, Unit (05:00 UTC).** The first run on the window fix
+(#489) no longer retried `0x0ddf9bae…`. But it resolved 0 of 30 accounts,
+every one failing with `UnitReadError: 403 Forbidden` from
+`api.hyperunit.xyz`.
+- **The 403 is Unit's, not ours.** Its API answers Cloudflare's "Attention
+  Required" page to every client, a home connection included, and on every
+  endpoint. Attribution's last good Unit read was 04:54.
+- **Two faults made one refusal cost the whole run:**
+  - Provenance asked Unit about any account whose ledger held a token
+    starting with "U". That includes USDC, so it asked about nearly every
+    account, although only "U" + an asset (UBTC, UETH, USOL, UZEC) can
+    ever match a Unit operation.
+  - A failed Unit read threw the whole account away.
+- **Now:**
+  - Unit is read only for a real Unit token (`provenance.unit_token`; never
+    a USD stable).
+  - A refusal costs only that account's Unit credits. They are recorded as
+    unknown (transient, retried), never as an HL send from Unit's hot
+    wallet, which would have made the bridge look like a funder.
+  - Attribution already skipped a member whose Unit read failed and kept
+    it due.

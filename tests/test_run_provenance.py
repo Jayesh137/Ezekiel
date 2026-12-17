@@ -281,3 +281,43 @@ def test_a_record_resolved_by_an_older_resolver_is_resolved_again(sandbox):
     assert calls == [OTHER]
     cached = store.load(tmp / "provenance" / "accounts")[OTHER]
     assert cached["resolver"] == rp.RESOLVER_VERSION
+
+
+def _send(token, usd, ts_ms, src):
+    return {"time": ts_ms, "hash": f"0x{token.lower()}", "delta": {
+        "type": "spotTransfer", "token": token, "usdcValue": str(usd), "user": src,
+        "destination": NEW, "amount": "1"}}
+
+
+def test_a_unit_outage_costs_an_account_only_its_unit_credits(sandbox):
+    # 2026-12-17: Unit's API answered 403 (Cloudflare) to every client. It was read
+    # for every USDC send, and its failure threw the whole account away: 0 of 30
+    # accounts resolved in one run.
+    from src.boundary import unit
+    tmp, sent = sandbox
+    hot = "0x" + "e7" * 20
+    r = readers(deposits=[dep(NEW, 2e6, 900, "0xd1")], inbound={NEW: [(T, 2e6)]},
+                ledgers={NEW: _deposit_row(2e6, 1_790_000_900_000)
+                         + [_send("UBTC", 900_000, 1_790_000_950_000, hot)]})
+    asked = []
+
+    def refused(a):
+        asked.append(a)
+        raise unit.UnitReadError("HTTPError: 403 Client Error: Forbidden")
+    r["unit"] = refused
+    assert rp.main([], readers=r, now="2026-10-06T00:00:00+00:00") == 0
+    st = json.loads((tmp / "provenance" / "latest.json").read_text())
+    assert asked == [NEW] and st["resolved"] == 1 and st["unreadable_accounts"] == []
+    assert st["findings"][0]["severity"] == "CRITICAL"          # the Bridge2 side still resolved
+    rec = next(v for v in json.loads(next((tmp / "provenance" / "accounts").glob("*.json")).read_text()).values())
+    assert rec["retry"] is True and [u["transient"] for u in rec["unreadable"]] == [True]
+    assert hot not in {s["address"] for s in rec["sources"]}    # Unit's hot wallet is no funder
+
+
+def test_unit_is_never_asked_about_an_account_that_only_holds_usd_stables(sandbox):
+    tmp, sent = sandbox
+    r = readers(deposits=[dep(NEW, 2e6, 900, "0xd1")], inbound={NEW: [(T, 2e6)]},
+                ledgers={NEW: _deposit_row(2e6, 1_790_000_900_000)
+                         + [_send(t, 50_000, 1_790_000_950_000, OTHER) for t in ("USDC", "USDT0", "USDE")]})
+    r["unit"] = lambda a: pytest.fail("Unit read for USD stables")
+    assert rp.main([], readers=r, now="2026-10-06T00:00:00+00:00") == 0

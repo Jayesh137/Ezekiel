@@ -59,9 +59,22 @@ def _entry(route, usd, ts, ref, source, chain, **extra) -> dict:
             "source_chain": chain, **extra}
 
 
+def unit_token(token) -> bool:
+    """A Unit-bridged asset on HyperCore: "U" + its asset (UBTC, UETH, USOL,
+    UZEC...). Never a USD stable: USDC, USDT0, USDE and USDH start with U too, and
+    reading Unit for every USDC send asked its API about nearly every account."""
+    t = str(token or "").upper()
+    return len(t) >= 2 and t.startswith("U") and not t.startswith("USD")
+
+
+def needs_unit(ledger) -> bool:
+    """Whether an account's ledger holds anything Unit could have bridged."""
+    return any(unit_token(((r or {}).get("delta") or {}).get("token")) for r in ledger or [])
+
+
 def _unit_match(token: str, ts: int, unit_in: list) -> dict | None:
     t = (token or "").upper()
-    if len(t) < 2 or not t.startswith("U"):
+    if not unit_token(t):
         return None
     best = None
     for e in unit_in:
@@ -73,8 +86,12 @@ def _unit_match(token: str, ts: int, unit_in: list) -> dict | None:
     return best[1] if best else None
 
 
-def route_entries(ledger, account, *, unit_events=()) -> list[dict]:
-    """Every value-bearing inbound ledger row, with the route it arrived by."""
+def route_entries(ledger, account, *, unit_events=(), unit_unread: bool = False) -> list[dict]:
+    """Every value-bearing inbound ledger row, with the route it arrived by.
+
+    `unit_unread`: Unit's operations could not be read, so a Unit-token credit
+    with no matching operation is a Unit credit whose source is unknown
+    (`unread`), never an HL send from Unit's own hot wallet."""
     account = low(account)
     unit_in = [e for e in unit_events or [] if e.get("direction") == "in"
                and low(e.get("hl_account")) == account]
@@ -106,6 +123,8 @@ def route_entries(ledger, account, *, unit_events=()) -> list[dict]:
             if op:
                 out.append(_entry(ROUTE_UNIT, usd, ts, ref, op["counterparty"], op["chain"],
                                   unit_ref=op.get("ref"), via=src))
+            elif unit_unread and unit_token(token):
+                out.append(_entry(ROUTE_UNIT, usd, ts, ref, None, None, via=src, unread=True))
             else:
                 out.append(_entry(ROUTE_HL_SEND, usd, ts, ref, src, "hyperliquid"))
     return sorted(out, key=lambda e: e["ts"])
@@ -210,12 +229,21 @@ def _hop2(source, read_inbound, read_ledger) -> list[dict]:
 
 
 def resolve(account, *, ledger, unit_events, index, label_of, read_inbound, read_first_gas,
-            read_ledger, circle_source, now_ts) -> dict:
+            read_ledger, circle_source, now_ts, unit_error: str | None = None) -> dict:
     account = low(account)
     record = {"account": account, "resolved_at": now_ts, "entries": [], "sources": [],
               "unreadable": [], "complete": True}
-    record["entries"] = significant(route_entries(ledger, account, unit_events=unit_events))
+    record["entries"] = significant(route_entries(ledger, account, unit_events=unit_events,
+                                                  unit_unread=unit_error is not None))
     for entry in record["entries"]:
+        if entry.get("unread"):
+            # Unit's API refused (Cloudflare, 2026-12-17): this credit's source is
+            # unknown for now, and only this credit's - the rest still resolve.
+            record["unreadable"].append({"hop": 1, "entry": entry["ref"],
+                                         "error": f"unit operations unreadable: {unit_error}"[:160],
+                                         "transient": True})
+            record["complete"] = False
+            continue
         try:
             hop1 = _hop1(entry, account, read_inbound, read_first_gas, circle_source)
         except ReadError as exc:
