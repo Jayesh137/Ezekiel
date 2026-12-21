@@ -1,14 +1,14 @@
 {
-  "day": "2026-12-20",
-  "computed_at": "2026-12-20T07:07:58.731879+00:00",
+  "day": "2026-12-21",
+  "computed_at": "2026-12-21T07:16:30.935826+00:00",
   "target": {
-    "last_fill": "15.3d ago",
-    "silent_days": 16,
+    "last_fill": "16.3d ago",
+    "silent_days": 17,
     "p90": 8,
     "max_gap": 21,
     "unusual": true,
     "unprecedented": false,
-    "value": 53804511.88
+    "value": 61811039.99
   },
   "hunt": {
     "tiers": {
@@ -28,28 +28,34 @@
         "address": "0x92ae4209e3a5760903aff0c423312392eb3f86a8",
         "p_now": 0.00396529,
         "on_hl": true,
-        "value": 4744137.735128,
+        "value": 4869041.331914,
         "headline": "Placed his dollar-neutral BTC/ETH TWAP pair 1 time(s) on 1 day(s), leg"
       },
       {
-        "address": "0xda0932d2a880bafa82bc2ac41ab0caafc5544f52",
-        "p_now": 0.00199129,
+        "address": "0xce75bb6f341975d377e7b68c7638a6f9d52f6885",
+        "p_now": 0.00396529,
         "on_hl": true,
-        "value": 6.0,
-        "headline": "Paid his private deposit address 0x8570c2ae... $249,994 (2024-07-31) -"
+        "value": 129101.391569,
+        "headline": "Placed his dollar-neutral BTC/ETH TWAP pair 1 time(s) on 1 day(s), leg"
       }
     ],
     "watched": 17,
     "his_wallets": [
       {
+        "address": "0x64b766b07362405a9cc19c2226490f3015929da9",
+        "value": 42025575.56,
+        "last_fill_ms": 1797776421599,
+        "how": "known"
+      },
+      {
         "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
-        "value": 28322349.87,
+        "value": 26790170.28,
         "last_fill_ms": 1797634563834,
         "how": "known"
       },
       {
         "address": "0x091159a8106b077c13e89bc09701117e8b5f129a",
-        "value": 7901.77,
+        "value": 7507.97,
         "last_fill_ms": 1796730780081,
         "how": "known"
       },
@@ -120,12 +126,6 @@
         "how": "known"
       },
       {
-        "address": "0x64b766b07362405a9cc19c2226490f3015929da9",
-        "value": null,
-        "last_fill_ms": null,
-        "how": "known"
-      },
-      {
         "address": "0x793a3e8a1f0e19719bfa39288436958bcd475dc4",
         "value": 0.0,
         "last_fill_ms": null,
@@ -138,28 +138,48 @@
         "how": "known"
       }
     ],
-    "handoffs": 4
+    "handoffs": 3
   },
   "decisions": {
-    "computed_at": "2026-12-20T07:07:58.731879+00:00",
+    "computed_at": "2026-12-21T07:16:30.935826+00:00",
     "pending": [
       {
         "address": "0x92ae4209e3a5760903aff0c423312392eb3f86a8",
         "kind": "suspect",
         "p_now": 0.00397,
         "on_hl": true,
-        "value": 4744137.735128,
-        "why": "Placed his dollar-neutral BTC/ETH TWAP pair 1 time(s) on 1 day(s), legs up to $309,569 - $4.7M on Hyperliquid, $41.9M traded in 30 days",
+        "value": 4869041.331914,
+        "why": "Placed his dollar-neutral BTC/ETH TWAP pair 1 time(s) on 1 day(s), legs up to $309,569 - $4.9M on Hyperliquid, $42.1M traded in 30 days",
         "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
         "command": "python scripts/casebook.py rule 0x92ae4209e3a5760903aff0c423312392eb3f86a8 him|not_him|unsure --note \"...\""
+      },
+      {
+        "address": "0xce75bb6f341975d377e7b68c7638a6f9d52f6885",
+        "kind": "suspect",
+        "p_now": 0.00397,
+        "on_hl": true,
+        "value": 129101.391569,
+        "why": "Placed his dollar-neutral BTC/ETH TWAP pair 1 time(s) on 1 day(s), legs up to $104,041 - $129K on Hyperliquid, $49.1M traded in 30 days",
+        "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
+        "command": "python scripts/casebook.py rule 0xce75bb6f341975d377e7b68c7638a6f9d52f6885 him|not_him|unsure --note \"...\""
+      },
+      {
+        "address": "0x74bd1e06309026e7f9cae8e8b737d6e1e4a23a65",
+        "kind": "suspect",
+        "p_now": 0.00352,
+        "on_hl": true,
+        "value": 0.007078,
+        "why": "First active 1 day(s) into a 17-day silence of his (handoff score 0.90) - $0 on Hyperliquid, $113.7M traded in 30 days",
+        "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
+        "command": "python scripts/casebook.py rule 0x74bd1e06309026e7f9cae8e8b737d6e1e4a23a65 him|not_him|unsure --note \"...\""
       },
       {
         "address": "0x53969485d7422b35c7fe5a4025498f9b69268b79",
         "kind": "suspect",
         "p_now": 0.00317,
         "on_hl": true,
-        "value": 60683.334795,
-        "why": "First active 1 day(s) into a 11-day silence of his (handoff score 0.76) - $61K on Hyperliquid, $7.7M traded in 30 days",
+        "value": 39879.808726,
+        "why": "First active 1 day(s) into a 11-day silence of his (handoff score 0.76) - $40K on Hyperliquid, $7.7M traded in 30 days",
         "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
         "command": "python scripts/casebook.py rule 0x53969485d7422b35c7fe5a4025498f9b69268b79 him|not_him|unsure --note \"...\""
       },
@@ -168,24 +188,14 @@
         "kind": "suspect",
         "p_now": 0.00317,
         "on_hl": true,
-        "value": 3607638.261146,
+        "value": 3608628.085968,
         "why": "First active 1 day(s) into a 11-day silence of his (handoff score 0.76) - $3.6M on Hyperliquid, $62.7M traded in 30 days",
         "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
         "command": "python scripts/casebook.py rule 0x970ca5d7a03bc0ba304997ea709464bbfb662a93 him|not_him|unsure --note \"...\""
-      },
-      {
-        "address": "0xbf5a73e783866d34db7d76f07fda07daf22488ba",
-        "kind": "suspect",
-        "p_now": 0.00311,
-        "on_hl": true,
-        "value": 1987732.734577,
-        "why": "First active 1 day(s) into a 10-day silence of his (handoff score 0.74) - $2.0M on Hyperliquid, $27.1M traded in 30 days",
-        "ask": "On Hyperliquid: rule it, or leave it to the detectors.",
-        "command": "python scripts/casebook.py rule 0xbf5a73e783866d34db7d76f07fda07daf22488ba him|not_him|unsure --note \"...\""
       }
     ],
     "counts": {
-      "suspects": 4,
+      "suspects": 6,
       "gcr_questions": 0,
       "watch_questions": 0
     },
@@ -193,33 +203,33 @@
   },
   "execution": {
     "gate_open": true,
-    "ceiling": 0.7703,
-    "attempted": 523,
-    "comparable": 29,
+    "ceiling": 0.7834,
+    "attempted": 524,
+    "comparable": 30,
     "discriminating": 0,
-    "read": 33,
+    "read": 31,
     "candidates": 60,
-    "sketch_wallets": 3880,
-    "tape_ceiling": 0.7703,
+    "sketch_wallets": 4523,
+    "tape_ceiling": 0.7834,
     "cadence_matches": 0,
     "p99": 0.5,
-    "p99_population": 384,
+    "p99_population": 392,
     "p99_source": "tape",
-    "tape_hits": 9,
-    "newcomer_handoffs": 1,
+    "tape_hits": 10,
+    "newcomer_handoffs": 0,
     "tape_source": "sqd",
-    "tape_seconds": 1197.1,
+    "tape_seconds": 1227.7,
     "cofire_hits": 0,
-    "cofire_his_windows": 23
+    "cofire_his_windows": 26
   },
   "discovery": {
     "status": "budget_exhausted",
     "lookups": 5,
-    "new_wallets": 4,
-    "refreshed": 1,
-    "new_edges": 15706,
-    "pending": 320044,
-    "last_expansion_at": "2026-12-20T06:15:34.355640+00:00"
+    "new_wallets": 5,
+    "refreshed": 0,
+    "new_edges": 25055,
+    "pending": 328594,
+    "last_expansion_at": "2026-12-21T05:55:38.746048+00:00"
   },
   "cofire_history": {
     "sessions_read": 314,
@@ -233,7 +243,7 @@
   },
   "replica": {
     "wallets": 67,
-    "agents": 403,
+    "agents": 406,
     "outside": 21,
     "reused": 0,
     "behind_blocks": 0,
@@ -252,16 +262,16 @@
   },
   "venue": {
     "takers": 20000,
-    "outcome_traders": 295,
-    "program_takers": 97,
+    "outcome_traders": 324,
+    "program_takers": 100,
     "outcome_in_sessions": 7,
-    "clients_measured": 18374,
-    "his_class": 161,
-    "his_class_upper": 0.0102
+    "clients_measured": 18404,
+    "his_class": 165,
+    "his_class_upper": 0.0104
   },
   "screen": {
-    "days_read": 287,
-    "silent_days_read": 207,
+    "days_read": 288,
+    "silent_days_read": 208,
     "pending_days": 0,
     "hit_wallets": 0,
     "silent_hit_wallets": [],
@@ -279,45 +289,61 @@
       "found": 3
     },
     "counts": {
-      "matches": 0,
-      "hl": 0,
+      "matches": 3,
+      "hl": 3,
       "hl_rare": 0,
       "tracked": 0
     },
-    "rarest": []
+    "rarest": [
+      {
+        "address": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00",
+        "coin": "ETH",
+        "side": "short",
+        "size": 17672.6774,
+        "chance_any": 0.11069778147477255,
+        "on_hl": true
+      },
+      {
+        "address": "0xdf954bbe619273a56e0cfa90dad8382195dc7d72",
+        "coin": "BTC",
+        "side": "short",
+        "size": 933.08721,
+        "chance_any": 0.7532817742860196,
+        "on_hl": true
+      }
+    ]
   },
   "base": {
     "read_ok": true,
     "error": null,
     "wallets": 63,
-    "lag_seconds": 2,
+    "lag_seconds": 1,
     "history_read_ok": true,
     "history_error": null,
     "history_complete": false,
-    "through_day": "2026-10-18",
+    "through_day": "2026-12-13",
     "findings": 0
   },
   "health": {
     "alerts_healthy": true,
     "undelivered": 0,
     "paged_24h": [
-      "HIGH: Watched Wallet Changed (went_quiet)",
-      "CRITICAL: Dormancy Handoff - Wallet Born During Target Silen",
       "HIGH: New Agent Approved by a Cluster Wallet",
-      "HIGH: Watched Wallet Changed (new_agent)",
+      "HIGH: Target Wallet Silent for 15.4 Days",
+      "HIGH: Detector Feed Stale (transfer graph)",
+      "HIGH: New Agent Approved by a Cluster Wallet",
       "HIGH: Dormancy Handoff - Wallet Born During Target Silence",
-      "CRITICAL: Dormancy Handoff - Wallet Born During Target Silen",
-      "HIGH: Watched Wallet Changed (went_quiet)"
+      "CRITICAL: Target Silent 17 Days (unusual)"
     ],
     "blind_feeds": [
       "transfer graph"
     ],
     "stale_feeds": [],
-    "data_age": "25m ago",
+    "data_age": "48m ago",
     "risk": "GUARDED",
-    "risk_score": 30.0,
+    "risk_score": 28.6,
     "scan_policy": "OBSERVING"
   },
-  "title": "Ezekiel daily 2026-12-20",
-  "body": "Target: last fill 15.3d ago; UNUSUAL silence 16d (his p90 8d); value $53.8M.\nHis other wallets: 0x5d2822d7\u2026 traded 32h ago, $28.3M; 0x091159a8\u2026 traded 11.8d ago, $8K; 0xf078969e\u2026 traded 108.7d ago, $444; 0xffbd3e51\u2026 traded 315.6d ago, $0; 0x317fc9cc\u2026 traded 392.2d ago, $0; 0x1419e753\u2026 traded 454.2d ago, $0; 0x54d796f9\u2026 traded 457.5d ago, $0; 0x37cbd9eb\u2026 traded 573.3d ago, $0; 0x51396d7f\u2026 traded 574.3d ago, $0; 0x3216c586\u2026 traded 879.3d ago, $0; 0x160f6ef9\u2026 no fill seen, $0; 0x2bb7d1c7\u2026 no fill seen, $0; 0x41ba52ee\u2026 no fill seen, $0; 0x64b766b0\u2026 no fill seen, n/a; 0x793a3e8a\u2026 no fill seen, $0; 0xa05800f6\u2026 no fill seen, $0.\nHunt: 0 confirmed / 0 probable / 28 possible beyond his known wallets; 17 watched; 4 dormancy handoff(s).\nTop suspects: 0xb0055fb5\u2026 0.50% (not on HL); 0x92ae4209\u2026 0.40% (HL $4.7M); 0xda0932d2\u2026 0.20% (HL $6).\nNeeds your ruling: 0x92ae4209\u2026 0.40% (HL); 0x53969485\u2026 0.32% (HL); 0x970ca5d7\u2026 0.32% (HL); +1 more \u2014 `python scripts/casebook.py rule <address> him|not_him|unsure`.\nExecution vote gate OPEN: false-match ceiling 77.0% (523 read, 29 comparable); strangers' p99 match 50% of shared clips over 384 controls (tape); 0 rare match(es) among 33 candidates read; 0 paced like his script.\nTape (20 min continuous): 3880 wallets sketched, ceiling 77.0%, 9 program hit(s), 0 co-firing hit(s), 1 newcomer handoff(s).\nHistory co-firing: 314/314 of his sessions read, 0 hit(s), base rate 0.00% of 1144; his known wallets: 0/16 on his tape, 0 co-firing.\nAction history: 67 wallets, 403 agents ever approved, 21 outside destinations, 0 agent(s) reused by another account; feed 0h behind, history complete.\nTreasury sessions: 97/83 read, 20000 accounts seen, 0 hit(s); known wallets present in 2/16, 1 hit.\nVenue: 20000 takers sampled, 97 program-shaped, 295 outcome traders (7 in his sessions); clients: 161/18374 in his class (ceiling 1.0%).\nScript screen: 207 silent + 80 active day(s) read (0 to go); 0 other wallet(s) with his sizes and cadence; found him on 1/9 of his own days.\nHedge match: 39/39 pools read, his own hedge wallets found 3/3; 0 match(es), 0 on Hyperliquid, 0 rare there.\nBase: 63 wallet(s) at the tip (0 min behind); history read through 2026-10-18, catching up; 0 relay finding(s).\nDiscovery: 5 lookup(s) last run, 4 new wallet(s) walked, 1 re-read, 15706 new edge(s), 320044 pending.\nSystem: alerts healthy (0 undelivered); BLIND: transfer graph; data 25m ago; risk GUARDED 30.0; behaviour policy OBSERVING.\nPaged last 24h: HIGH: Watched Wallet Changed (went_quiet) | CRITICAL: Dormancy Handoff - Wallet Born During Target Silen | HIGH: New Agent Approved by a Cluster Wallet | HIGH: Watched Wallet Changed (new_agent)."
+  "title": "Ezekiel daily 2026-12-21",
+  "body": "Target: last fill 16.3d ago; UNUSUAL silence 17d (his p90 8d); value $61.8M.\nHis other wallets: 0x64b766b0\u2026 traded 17h ago, $42.0M; 0x5d2822d7\u2026 traded 2.3d ago, $26.8M; 0x091159a8\u2026 traded 12.8d ago, $8K; 0xf078969e\u2026 traded 109.7d ago, $444; 0xffbd3e51\u2026 traded 316.7d ago, $0; 0x317fc9cc\u2026 traded 393.2d ago, $0; 0x1419e753\u2026 traded 455.2d ago, $0; 0x54d796f9\u2026 traded 458.5d ago, $0; 0x37cbd9eb\u2026 traded 574.3d ago, $0; 0x51396d7f\u2026 traded 575.3d ago, $0; 0x3216c586\u2026 traded 880.3d ago, $0; 0x160f6ef9\u2026 no fill seen, $0; 0x2bb7d1c7\u2026 no fill seen, $0; 0x41ba52ee\u2026 no fill seen, $0; 0x793a3e8a\u2026 no fill seen, $0; 0xa05800f6\u2026 no fill seen, $0.\nHunt: 0 confirmed / 0 probable / 28 possible beyond his known wallets; 17 watched; 3 dormancy handoff(s).\nTop suspects: 0xb0055fb5\u2026 0.50% (not on HL); 0x92ae4209\u2026 0.40% (HL $4.9M); 0xce75bb6f\u2026 0.40% (HL $129K).\nNeeds your ruling: 0x92ae4209\u2026 0.40% (HL); 0xce75bb6f\u2026 0.40% (HL); 0x74bd1e06\u2026 0.35% (HL); +3 more \u2014 `python scripts/casebook.py rule <address> him|not_him|unsure`.\nExecution vote gate OPEN: false-match ceiling 78.3% (524 read, 30 comparable); strangers' p99 match 50% of shared clips over 392 controls (tape); 0 rare match(es) among 31 candidates read; 0 paced like his script.\nTape (20 min continuous): 4523 wallets sketched, ceiling 78.3%, 10 program hit(s), 0 co-firing hit(s), 0 newcomer handoff(s).\nHistory co-firing: 314/314 of his sessions read, 0 hit(s), base rate 0.00% of 1144; his known wallets: 0/16 on his tape, 0 co-firing.\nAction history: 67 wallets, 406 agents ever approved, 21 outside destinations, 0 agent(s) reused by another account; feed 0h behind, history complete.\nTreasury sessions: 97/83 read, 20000 accounts seen, 0 hit(s); known wallets present in 2/16, 1 hit.\nVenue: 20000 takers sampled, 100 program-shaped, 324 outcome traders (7 in his sessions); clients: 165/18404 in his class (ceiling 1.0%).\nScript screen: 208 silent + 80 active day(s) read (0 to go); 0 other wallet(s) with his sizes and cadence; found him on 1/9 of his own days.\nHedge match: 39/39 pools read, his own hedge wallets found 3/3; 3 match(es), 3 on Hyperliquid, 0 rare there: 0xecb63caa\u2026 short 17,673 ETH (HL, chance 0.11); 0xdf954bbe\u2026 short 933 BTC (HL, chance 0.75).\nBase: 63 wallet(s) at the tip (0 min behind); history read through 2026-12-13, catching up; 0 relay finding(s).\nDiscovery: 5 lookup(s) last run, 5 new wallet(s) walked, 0 re-read, 25055 new edge(s), 328594 pending.\nSystem: alerts healthy (0 undelivered); BLIND: transfer graph; data 48m ago; risk GUARDED 28.6; behaviour policy OBSERVING.\nPaged last 24h: HIGH: New Agent Approved by a Cluster Wallet | HIGH: Target Wallet Silent for 15.4 Days | HIGH: Detector Feed Stale (transfer graph) | HIGH: New Agent Approved by a Cluster Wallet."
 }
