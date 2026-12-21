@@ -1,9 +1,9 @@
 {
   "wallet": "0x152e41f0b83e6cad4b5dc730c1d6279b7d67c9dc",
   "first_seen": "2026-07-27T20:14:09.400221+00:00",
-  "last_seen": "2026-12-18T23:46:13.544304+00:00",
+  "last_seen": "2026-12-21T15:08:39.748010+00:00",
   "best_score": 0.5241,
-  "latest_score": 0.2827,
+  "latest_score": 0.3208,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
@@ -13,6 +13,7 @@
     ],
     "warnings": [
       "Weak asset overlap",
+      "Very different account-size bracket",
       "Too few position episodes to compare holding style"
     ],
     "vetoes": [],
@@ -42,7 +43,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.2827,
+      "score_without_bonus": 0.3208,
       "explanations": [],
       "frequencies": {}
     },
@@ -51,10 +52,10 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.9688,
+        "relative_size_dispersion": 0.9677,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 1.0,
-        "round_100_fraction": 0.3085,
+        "round_100_fraction": 0.2871,
         "maker_share": 0.0
       },
       "independent_sessions": 1,
@@ -1918,12 +1919,33 @@
         "loss_handling": 0.3817
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-21T15:08:39.748010+00:00",
+      "score": 0.3208,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.125,
+        "timing_profile": null,
+        "leverage_profile": 0.746,
+        "entry_exit_style": 0.2568,
+        "hold_duration": null,
+        "account_size": 0.1469,
+        "trade_sequencing": 0.594,
+        "position_sizing": 0.5,
+        "order_profile": null,
+        "activity": 0.8118,
+        "direction_bias": null,
+        "position_management": 0.6659,
+        "loss_handling": 0.1208
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.2937,
-  "last_checked": "2026-12-21T13:01:54.662505+00:00",
-  "last_read_status": "partial",
+  "recent_avg_score": 0.3058,
+  "last_checked": "2026-12-21T15:08:39.748010+00:00",
+  "last_read_status": "ok",
   "discovery_sources": [
     "leaderboard"
   ],
@@ -2111,6 +2133,29 @@
       "source": "leaderboard",
       "positive": true,
       "observed_at": "2026-12-18T23:46:06.423742+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1797675807348,
+      "coverage": {
+        "start_ms": 1796051262666,
+        "end_ms": 1797865662666,
+        "pages": 4,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796594380256,
+        "requested_start_ms": 1796051262666,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1797865662666,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-21T15:08:30.309511+00:00"
     },
     {
       "status": "partial",
@@ -2674,19 +2719,19 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1796043642827,
-    "end_ms": 1797858042827,
-    "pages": 6,
-    "complete_available_window": false,
+    "start_ms": 1796051262666,
+    "end_ms": 1797865662666,
+    "pages": 4,
+    "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796326474945,
-    "requested_start_ms": 1796043642827,
+    "fetched_start_ms": 1796594380256,
+    "requested_start_ms": 1796051262666,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1797742817736,
-  "last_successful_read": "2026-12-18T23:46:13.544304+00:00",
-  "last_positive_evidence": "2026-12-18T23:46:06.423742+00:00",
-  "last_scored": "2026-12-18T23:46:13.544304+00:00"
+  "last_successful_read": "2026-12-21T15:08:39.748010+00:00",
+  "last_positive_evidence": "2026-12-21T15:08:30.309511+00:00",
+  "last_scored": "2026-12-21T15:08:39.748010+00:00"
 }
