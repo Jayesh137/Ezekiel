@@ -1,20 +1,21 @@
 {
-  "computed_at": "2026-12-22T09:19:43.587603+00:00",
+  "computed_at": "2026-12-22T10:35:35.177071+00:00",
   "wallets": 1,
-  "records": 4,
+  "records": 3,
   "spam_suppressed": 5,
   "unpriced": 2,
   "spam_by_reason": {
     "lookalike": 3,
     "zero_value": 2
   },
-  "calls": 32,
+  "calls": 27,
   "possible_gaps": 0,
   "incomplete": {},
   "degraded_sources": [],
   "unsupported_sources": [
     "base",
-    "bsc"
+    "bsc",
+    "optimism"
   ],
   "per_wallet": [
     {
@@ -89,22 +90,20 @@
           "reader": "blockscout"
         },
         "optimism": {
-          "records": 1,
+          "records": 0,
           "spam": 0,
-          "calls": 6,
-          "cursor": 156416887,
+          "calls": 1,
+          "cursor": 0,
           "gaps": [],
-          "truncated": false,
-          "error": null,
+          "truncated": true,
+          "error": "blockscout:ReaderRefused:public reader refused access (http 403)",
           "probed_inactive": false,
           "unpriced": 0,
           "spam_by_reason": {},
-          "errors_by_kind": {},
-          "cursor_by_kind": {
-            "erc20": 156416887,
-            "native": 0,
-            "internal": 0
+          "errors_by_kind": {
+            "erc20": "blockscout:ReaderRefused:public reader refused access (http 403)"
           },
+          "cursor_by_kind": {},
           "incomplete_kinds": {},
           "unverified_kinds": {},
           "reader": "blockscout"
@@ -176,6 +175,7 @@
       "degraded_sources": [],
       "unsupported_sources": [
         "base",
+        "optimism",
         "bsc"
       ]
     },
