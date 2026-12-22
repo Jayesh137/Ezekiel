@@ -1,12 +1,12 @@
 {
   "version": "1.0",
   "scoring_schema": "2026-09-26.2",
-  "computed_at": "2026-12-20T19:02:47.337306+00:00",
+  "computed_at": "2026-12-22T13:54:53.801116+00:00",
   "data_range": {
     "first_fill": "2026-02-05T09:57:36.371000+00:00",
-    "last_fill": "2026-12-04T23:19:37.794000+00:00",
-    "total_fills": 175240,
-    "total_days_active": 302
+    "last_fill": "2026-12-22T10:11:56.102000+00:00",
+    "total_fills": 175241,
+    "total_days_active": 320
   },
   "asset_preferences": {
     "weight": 0.15,
@@ -15,6 +15,7 @@
       "@107",
       "AAVE",
       "ADA",
+      "APEX",
       "ASTER",
       "BLAST",
       "BNB",
@@ -134,7 +135,8 @@
       "S": 0.0001,
       "TIA": 0.0,
       "LDO": 0.0,
-      "ZK": 0.0
+      "ZK": 0.0,
+      "APEX": 0.0
     },
     "top_5_by_volume": [
       "ETH",
@@ -143,7 +145,7 @@
       "@107",
       "xyz:CL"
     ],
-    "total_unique_coins": 61
+    "total_unique_coins": 62
   },
   "leverage_profile": {
     "weight": 0.15,
@@ -316,10 +318,6 @@
         "value": 3.0,
         "type": "cross"
       },
-      "APEX": {
-        "value": 3.0,
-        "type": "cross"
-      },
       "2Z": {
         "value": 3.0,
         "type": "cross"
@@ -342,7 +340,7 @@
       }
     },
     "overall": {
-      "mean": 7.46,
+      "mean": 7.55,
       "median": 5.0,
       "max": 20.0
     }
@@ -654,14 +652,19 @@
         "typical_min_usd": 32.42,
         "typical_max_usd": 19999.1,
         "mean_usd": 7063.91
+      },
+      "APEX": {
+        "typical_min_usd": 32982.4,
+        "typical_max_usd": 32982.4,
+        "mean_usd": 32982.4
       }
     },
     "size_to_account_ratio": {
-      "mean": 7.40631e-05,
-      "median": 3.45954e-05,
-      "std": 0.000252577
+      "mean": 8.3893e-05,
+      "median": 3.918e-05,
+      "std": 0.000286117
     },
-    "account_value_usd": 13741994.7
+    "account_value_usd": 12133999.92
   },
   "timing_profile": {
     "weight": 0.15,
@@ -717,16 +720,16 @@
       9
     ],
     "inferred_timezone_offset": 2,
-    "distinct_days": 93,
+    "distinct_days": 94,
     "sufficient_data": true
   },
   "hold_duration": {
     "weight": 0.1,
     "overall_minutes": {
-      "mean": 56752.3,
-      "median": 580.9,
-      "p25": 5.7,
-      "p75": 97098.4
+      "mean": 56005.5,
+      "median": 521.9,
+      "p25": 5.3,
+      "p75": 96036.6
     },
     "per_coin": {
       "XRP": {
@@ -968,16 +971,20 @@
       "xyz:ANT": {
         "mean_minutes": 1398.1,
         "median_minutes": 1398.1
+      },
+      "APEX": {
+        "mean_minutes": 0.0,
+        "median_minutes": 0.0
       }
     },
     "distribution_buckets": {
-      "under_1h": 0.3733,
-      "1h_to_4h": 0.08,
-      "4h_to_24h": 0.08,
-      "1d_to_7d": 0.04,
-      "over_7d": 0.4267
+      "under_1h": 0.3816,
+      "1h_to_4h": 0.0789,
+      "4h_to_24h": 0.0789,
+      "1d_to_7d": 0.0395,
+      "over_7d": 0.4211
     },
-    "episode_count": 75,
+    "episode_count": 76,
     "sufficient_data": true
   },
   "entry_exit_style": {
@@ -987,7 +994,7 @@
       "limit": 0.0005
     },
     "take_profit_pnl": {
-      "mean": 679.23,
+      "mean": 701.67,
       "median": 48.11
     },
     "stop_loss_pnl": {
@@ -998,45 +1005,45 @@
       "total": 41320.59,
       "mean": 0.2358
     },
-    "total_closed_trades": 175240,
+    "total_closed_trades": 175241,
     "win_rate": 0.1571
   },
   "risk_management": {
     "weight": 0.08,
-    "margin_utilization": 0.7359,
-    "account_value_usd": 13741994.7,
-    "total_margin_used": 10113072.79,
-    "current_positions_count": 48,
-    "max_simultaneous_positions": 48,
+    "margin_utilization": 0.7985,
+    "account_value_usd": 12133999.92,
+    "total_margin_used": 9689117.09,
+    "current_positions_count": 47,
+    "max_simultaneous_positions": 47,
     "holds_through_funding": true,
-    "total_funding_events": 143321
+    "total_funding_events": 145554
   },
   "trade_sequencing": {
     "weight": 0.08,
     "inter_fill_timing": {
-      "mean_minutes": 4.6,
+      "mean_minutes": 4.9,
       "median_minutes": 0.0
     },
     "buy_sell_ratio": {
       "buy_pct": 0.2911,
       "sell_pct": 0.7089
     },
-    "total_fills": 175240
+    "total_fills": 175241
   },
   "account_characteristics": {
     "weight": 0.07,
-    "account_value_usd": 13741994.7,
-    "total_volume_usd": 178354948.01,
-    "weekly_volume_usd": 4126444.93
+    "account_value_usd": 12133999.92,
+    "total_volume_usd": 178387930.4,
+    "weekly_volume_usd": 3902114.64
   },
   "style_profile": {
     "sufficient_data": true,
     "activity": {
-      "episodes_per_active_day": 0.806,
-      "fills_per_active_day": 1884.3,
-      "active_days_ratio": 0.3069,
-      "active_days": 93,
-      "span_days": 302.6
+      "episodes_per_active_day": 0.809,
+      "fills_per_active_day": 1864.27,
+      "active_days_ratio": 0.2928,
+      "active_days": 94,
+      "span_days": 320.0
     },
     "direction": {
       "long_open_pct": 0.0272,
@@ -1044,24 +1051,24 @@
       "total_opens": 110550
     },
     "position_management": {
-      "episodes": 75,
-      "mean_fills_per_episode": 2148.65,
-      "median_fills_per_episode": 469.0
+      "episodes": 76,
+      "mean_fills_per_episode": 2120.39,
+      "median_fills_per_episode": 455.0
     },
     "loss_handling": {
-      "closed_wins": 23290,
+      "closed_wins": 23291,
       "closed_losses": 27313,
       "median_winner_hold_min": 1559.3,
       "median_loser_hold_min": 48141.6,
       "loser_to_winner_hold_ratio": 30.874,
-      "win_loss_magnitude_ratio": 4.581
+      "win_loss_magnitude_ratio": 4.736
     },
     "execution": {
       "twap_ratio": 0.0,
       "spot_fill_ratio": 0.0804
     },
     "clip_sizes": {
-      "notional_cv": 3.4103,
+      "notional_cv": 3.4105,
       "round_size_pref": 0.3432
     }
   },
@@ -1088,20 +1095,20 @@
     "programmatic_rate": 0.0
   },
   "episode_profile": {
-    "episode_count": 95654,
-    "session_count": 111,
-    "order_count": 151236,
+    "episode_count": 95655,
+    "session_count": 112,
+    "order_count": 151237,
     "capital_normalised_size": null,
     "capital_measure": "gross_episode_turnover / observed_start_equity; not leverage or risk",
-    "relative_size_dispersion": 0.672657691562881,
-    "partial_fills_per_order": 1.0,
+    "relative_size_dispersion": 0.6726446448506709,
+    "partial_fills_per_order": 1,
     "pacing_seconds": 0.0,
     "complete_duration_minutes": 226.86026666666666,
-    "round_100_fraction": 0.0003173847496627787,
-    "maker_share": 0.0004679296964163433,
+    "round_100_fraction": 0.00031738265107083587,
+    "maker_share": 0.0004679270262096199,
     "pause_restarts": 63,
     "entry_steps": 95396,
-    "exit_steps": 55840,
+    "exit_steps": 55841,
     "basket_transitions": {
       "XRP->xyz:SILVER": 47,
       "xyz:SILVER->XRP": 46,
@@ -1285,6 +1292,7 @@
       "@107",
       "AAVE",
       "ADA",
+      "APEX",
       "ASTER",
       "BLAST",
       "BNB",
@@ -1602,250 +1610,13 @@
       "fill::@107:1773256967467:969775189788114"
     ],
     "coverage": {
-      "censored_episodes": 95653,
+      "censored_episodes": 95654,
       "position_gaps": 95557,
       "equity_observed_episodes": 0
     },
-    "parent_event_count": 175240
+    "parent_event_count": 175241
   },
   "episode_regimes": [
-    {
-      "start_ms": 1788393600000,
-      "profile": {
-        "episode_count": 128,
-        "session_count": 2,
-        "order_count": 147,
-        "capital_normalised_size": null,
-        "capital_measure": "gross_episode_turnover / observed_start_equity; not leverage or risk",
-        "relative_size_dispersion": 0.37833130978834795,
-        "partial_fills_per_order": 1,
-        "pacing_seconds": 0.0,
-        "complete_duration_minutes": null,
-        "round_100_fraction": 0.0,
-        "maker_share": 0.0,
-        "pause_restarts": 1,
-        "entry_steps": 147,
-        "exit_steps": 0,
-        "basket_transitions": {},
-        "markets": [
-          "FARTCOIN"
-        ],
-        "parent_event_ids": [
-          "fill::FARTCOIN:1788446180144:1014263006986121",
-          "fill::FARTCOIN:1788446180144:1065544267707292",
-          "fill::FARTCOIN:1788446180144:368711643892866",
-          "fill::FARTCOIN:1788446180144:509713050448228",
-          "fill::FARTCOIN:1788446180144:614041019244023",
-          "fill::FARTCOIN:1788446181338:1112585890382029",
-          "fill::FARTCOIN:1788446181338:704513111211779",
-          "fill::FARTCOIN:1788446503984:222256466639261",
-          "fill::FARTCOIN:1788446503984:603149143643695",
-          "fill::FARTCOIN:1788446503984:710291496632582",
-          "fill::FARTCOIN:1788446505142:1021843285190471",
-          "fill::FARTCOIN:1788446505142:103978970730713",
-          "fill::FARTCOIN:1788446505142:447076874602065",
-          "fill::FARTCOIN:1788446583010:357736896795273",
-          "fill::FARTCOIN:1788446583010:374495125350516",
-          "fill::FARTCOIN:1788446583010:3771395988006",
-          "fill::FARTCOIN:1788446583010:438330592496978",
-          "fill::FARTCOIN:1788446584350:356975702426327",
-          "fill::FARTCOIN:1788446584350:720897971161272",
-          "fill::FARTCOIN:1788446584350:8283924481535",
-          "fill::FARTCOIN:1788724066854:83469725337769",
-          "fill::FARTCOIN:1788724066854:90185883676404",
-          "fill::FARTCOIN:1788724083331:156787116260128",
-          "fill::FARTCOIN:1788724083331:674616982259599",
-          "fill::FARTCOIN:1788724084475:132640120163697",
-          "fill::FARTCOIN:1788724084475:325622019761668",
-          "fill::FARTCOIN:1788724084475:992654291646487",
-          "fill::FARTCOIN:1788724088923:239685687062302",
-          "fill::FARTCOIN:1788724088923:404297288680638",
-          "fill::FARTCOIN:1788724089942:464248193064442",
-          "fill::FARTCOIN:1788724089942:556501787204734",
-          "fill::FARTCOIN:1788724094272:415538175635581",
-          "fill::FARTCOIN:1788724094272:78345200935640",
-          "fill::FARTCOIN:1788724094272:802504907717697",
-          "fill::FARTCOIN:1788724095478:48562150304301",
-          "fill::FARTCOIN:1788724095478:553985395837615",
-          "fill::FARTCOIN:1788724110852:1039372985681138",
-          "fill::FARTCOIN:1788724110852:67350323329558",
-          "fill::FARTCOIN:1788724111855:4073348779342",
-          "fill::FARTCOIN:1788724111855:604605881619166",
-          "fill::FARTCOIN:1788724111855:645187902661600",
-          "fill::FARTCOIN:1788724111855:698136412406869",
-          "fill::FARTCOIN:1788724119687:1089876072672589",
-          "fill::FARTCOIN:1788724119687:203681927307861",
-          "fill::FARTCOIN:1788724119687:538548474855602",
-          "fill::FARTCOIN:1788724120651:692596079989814",
-          "fill::FARTCOIN:1788724120651:783538232029857",
-          "fill::FARTCOIN:1788724134739:10757001000717",
-          "fill::FARTCOIN:1788724134739:116565731342514",
-          "fill::FARTCOIN:1788724134739:631674464321591",
-          "fill::FARTCOIN:1788724134739:735606006765243",
-          "fill::FARTCOIN:1788724146202:203792977272000",
-          "fill::FARTCOIN:1788724146202:35123975173949",
-          "fill::FARTCOIN:1788724146202:483987479766236",
-          "fill::FARTCOIN:1788724146202:623587952531081",
-          "fill::FARTCOIN:1788724147409:477867599310614",
-          "fill::FARTCOIN:1788724147409:891050333039456",
-          "fill::FARTCOIN:1788724195518:250443024483399",
-          "fill::FARTCOIN:1788724195518:504765500732992",
-          "fill::FARTCOIN:1788724195518:611412011447922",
-          "fill::FARTCOIN:1788724196723:350930960775164",
-          "fill::FARTCOIN:1788724196723:50183127248948",
-          "fill::FARTCOIN:1788724196723:706258128085587",
-          "fill::FARTCOIN:1788724196723:743479898471125",
-          "fill::FARTCOIN:1788724212880:667942924931231",
-          "fill::FARTCOIN:1788724212880:826814845318996",
-          "fill::FARTCOIN:1788724213953:1046305483699698",
-          "fill::FARTCOIN:1788724213953:948086403787128",
-          "fill::FARTCOIN:1788724244080:111942506160641",
-          "fill::FARTCOIN:1788724244080:754843306428270",
-          "fill::FARTCOIN:1788724244080:964870260364558",
-          "fill::FARTCOIN:1788724245167:1107388795832467",
-          "fill::FARTCOIN:1788724245167:279327343491336",
-          "fill::FARTCOIN:1788724245167:615368731925761",
-          "fill::FARTCOIN:1788724283384:110251276552607",
-          "fill::FARTCOIN:1788724283384:185483607595484",
-          "fill::FARTCOIN:1788724283384:230749237845344",
-          "fill::FARTCOIN:1788724284616:528254332927674",
-          "fill::FARTCOIN:1788724284616:734912292581768",
-          "fill::FARTCOIN:1788724284616:808939332439071",
-          "fill::FARTCOIN:1788724329704:626464535800308",
-          "fill::FARTCOIN:1788724329704:762388752304542",
-          "fill::FARTCOIN:1788724330920:380571084406456",
-          "fill::FARTCOIN:1788724330920:548036298810753",
-          "fill::FARTCOIN:1788724330920:587177580255897",
-          "fill::FARTCOIN:1788724330920:693937346397440",
-          "fill::FARTCOIN:1788724570882:1072027926102862",
-          "fill::FARTCOIN:1788724570882:353945191985000",
-          "fill::FARTCOIN:1788724570882:448757961619843",
-          "fill::FARTCOIN:1788724570882:52398381671705",
-          "fill::FARTCOIN:1788724570882:626159711371208",
-          "fill::FARTCOIN:1788724681773:1083867240264722",
-          "fill::FARTCOIN:1788724681773:975001551547325",
-          "fill::FARTCOIN:1788724682993:1077800685869997",
-          "fill::FARTCOIN:1788724682993:132360256752310",
-          "fill::FARTCOIN:1788724682993:661216188131995",
-          "fill::FARTCOIN:1788724682993:741070449924489",
-          "fill::FARTCOIN:1788724707493:380811409387122",
-          "fill::FARTCOIN:1788724707493:588844170372762",
-          "fill::FARTCOIN:1788724707493:699901172574304",
-          "fill::FARTCOIN:1788724707493:948854837433324",
-          "fill::FARTCOIN:1788724708505:324335433502018",
-          "fill::FARTCOIN:1788724708505:381470752007853",
-          "fill::FARTCOIN:1788724708505:552184599424642",
-          "fill::FARTCOIN:1788724708505:59747397467541",
-          "fill::FARTCOIN:1788724724057:297200811291752",
-          "fill::FARTCOIN:1788724724057:651977666572856",
-          "fill::FARTCOIN:1788724724057:818069519508726",
-          "fill::FARTCOIN:1788724724057:820057060337907",
-          "fill::FARTCOIN:1788724725067:397569374775084",
-          "fill::FARTCOIN:1788724725067:509610816117426",
-          "fill::FARTCOIN:1788724757137:109782971721659",
-          "fill::FARTCOIN:1788724757137:1101679893118351",
-          "fill::FARTCOIN:1788724757137:210180513856749",
-          "fill::FARTCOIN:1788724757137:925622161387664",
-          "fill::FARTCOIN:1788724758337:1042103114938004",
-          "fill::FARTCOIN:1788724758337:717283400709376",
-          "fill::FARTCOIN:1788724769479:232212524194474",
-          "fill::FARTCOIN:1788724769479:393413105306299",
-          "fill::FARTCOIN:1788724769479:508629102024616",
-          "fill::FARTCOIN:1788724769479:531021083073684",
-          "fill::FARTCOIN:1788724770686:486585584048792",
-          "fill::FARTCOIN:1788724770686:843267176616333",
-          "fill::FARTCOIN:1788724770686:872008557644047",
-          "fill::FARTCOIN:1788724891359:267782150157517",
-          "fill::FARTCOIN:1788724891359:344586541960296",
-          "fill::FARTCOIN:1788724891359:453124853231301",
-          "fill::FARTCOIN:1788724891359:578365924242995",
-          "fill::FARTCOIN:1788724892378:173178003893175",
-          "fill::FARTCOIN:1788724892378:303070195967886",
-          "fill::FARTCOIN:1788725091707:1088024997584257",
-          "fill::FARTCOIN:1788725091707:904997149461484",
-          "fill::FARTCOIN:1788725235064:27303866735023",
-          "fill::FARTCOIN:1788725235064:300289352934880",
-          "fill::FARTCOIN:1788725235064:321918562236678",
-          "fill::FARTCOIN:1788725235064:402385533196027",
-          "fill::FARTCOIN:1788725235064:616346581054255",
-          "fill::FARTCOIN:1788725236078:1113344256921527",
-          "fill::FARTCOIN:1788725236078:505285487956235",
-          "fill::FARTCOIN:1788725236078:802335657372779",
-          "fill::FARTCOIN:1788725236078:803547635293861",
-          "fill::FARTCOIN:1788725331585:1036078880046070",
-          "fill::FARTCOIN:1788725331585:139742640675223",
-          "fill::FARTCOIN:1788725331585:171980188733700",
-          "fill::FARTCOIN:1788725331585:714036110470343",
-          "fill::FARTCOIN:1788725332692:35690851321890",
-          "fill::FARTCOIN:1788725332692:414831213663203",
-          "fill::FARTCOIN:1788725332692:452120743399103",
-          "fill::FARTCOIN:1788725332692:606534903111633",
-          "fill::FARTCOIN:1788725470197:1114990294683599",
-          "fill::FARTCOIN:1788725470197:504315849686525",
-          "fill::FARTCOIN:1788725470197:674745027779813",
-          "fill::FARTCOIN:1788725470197:811947054049219",
-          "fill::FARTCOIN:1788725470197:851027323659222",
-          "fill::FARTCOIN:1788725471411:329960441798334",
-          "fill::FARTCOIN:1788725471411:862392610585049",
-          "fill::FARTCOIN:1788725471411:875757848653387",
-          "fill::FARTCOIN:1788725471411:991105567842629",
-          "fill::FARTCOIN:1788725585489:1038402755016869",
-          "fill::FARTCOIN:1788725585489:142200612202094",
-          "fill::FARTCOIN:1788725585489:192294314598576",
-          "fill::FARTCOIN:1788725585489:314671879765303",
-          "fill::FARTCOIN:1788725585489:434822049992409",
-          "fill::FARTCOIN:1788725586699:1047535583707220",
-          "fill::FARTCOIN:1788725586699:781192621446730",
-          "fill::FARTCOIN:1788725586699:852412872390745",
-          "fill::FARTCOIN:1788725586699:933546478082465",
-          "fill::FARTCOIN:1788725607770:431564216992930",
-          "fill::FARTCOIN:1788725607770:988783964941029",
-          "fill::FARTCOIN:1788725607770:991218914438121",
-          "fill::FARTCOIN:1788725608858:190419876305447",
-          "fill::FARTCOIN:1788725608858:378432088028020",
-          "fill::FARTCOIN:1788725608858:67180960878288",
-          "fill::FARTCOIN:1788725678148:325445448024289",
-          "fill::FARTCOIN:1788725678148:386152690292128",
-          "fill::FARTCOIN:1788725678148:489175389731868",
-          "fill::FARTCOIN:1788725678148:854537304531090",
-          "fill::FARTCOIN:1788725678148:986584609112153",
-          "fill::FARTCOIN:1788725679160:384326335041325",
-          "fill::FARTCOIN:1788725679160:576465646402009",
-          "fill::FARTCOIN:1788725679160:979900941560069",
-          "fill::FARTCOIN:1788725772136:44606602704201",
-          "fill::FARTCOIN:1788725785928:514405577828553",
-          "fill::FARTCOIN:1788725785928:550094520936696",
-          "fill::FARTCOIN:1788725785928:940347329378447",
-          "fill::FARTCOIN:1788725785928:95186416957931",
-          "fill::FARTCOIN:1788725787045:340773041265900",
-          "fill::FARTCOIN:1788725787045:346604905672267",
-          "fill::FARTCOIN:1788725787045:663193116683273",
-          "fill::FARTCOIN:1788725836370:1123971003207613",
-          "fill::FARTCOIN:1788725836370:342039855194645",
-          "fill::FARTCOIN:1788725836370:372112070276516",
-          "fill::FARTCOIN:1788725836370:970194960710780",
-          "fill::FARTCOIN:1788725837788:1108354869529933",
-          "fill::FARTCOIN:1788725837788:216324911944380",
-          "fill::FARTCOIN:1788725837788:51451376166332",
-          "fill::FARTCOIN:1788725851163:191132865215372",
-          "fill::FARTCOIN:1788725851163:612344028922647",
-          "fill::FARTCOIN:1788725851163:837235057149973",
-          "fill::FARTCOIN:1788725851163:943954418940607",
-          "fill::FARTCOIN:1788725852783:753840647872386",
-          "fill::FARTCOIN:1788725852783:94331626416162",
-          "fill::FARTCOIN:1788725861601:1123616786638171",
-          "fill::FARTCOIN:1788725861601:966461102790737",
-          "fill::FARTCOIN:1788725862621:287545373310350",
-          "fill::FARTCOIN:1788725862621:675728012595765"
-        ],
-        "coverage": {
-          "censored_episodes": 128,
-          "position_gaps": 128,
-          "equity_observed_episodes": 0
-        },
-        "parent_event_count": 206
-      }
-    },
     {
       "start_ms": 1788998400000,
       "profile": {
@@ -4865,6 +4636,38 @@
           "equity_observed_episodes": 0
         },
         "parent_event_count": 610
+      }
+    },
+    {
+      "start_ms": 1797465600000,
+      "profile": {
+        "episode_count": 1,
+        "session_count": 1,
+        "order_count": 1,
+        "capital_normalised_size": null,
+        "capital_measure": "gross_episode_turnover / observed_start_equity; not leverage or risk",
+        "relative_size_dispersion": 0.0,
+        "partial_fills_per_order": 1,
+        "pacing_seconds": null,
+        "complete_duration_minutes": null,
+        "round_100_fraction": 0.0,
+        "maker_share": 0.0,
+        "pause_restarts": 0,
+        "entry_steps": 0,
+        "exit_steps": 1,
+        "basket_transitions": {},
+        "markets": [
+          "APEX"
+        ],
+        "parent_event_ids": [
+          "fill::APEX:1797934316102:361043714061273"
+        ],
+        "coverage": {
+          "censored_episodes": 1,
+          "position_gaps": 0,
+          "equity_observed_episodes": 0
+        },
+        "parent_event_count": 1
       }
     }
   ]

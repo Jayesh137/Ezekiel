@@ -1,29 +1,32 @@
 {
   "version": "1.0-recent",
   "scoring_schema": "2026-09-26.2",
-  "computed_at": "2026-12-20T19:02:49.946169+00:00",
+  "computed_at": "2026-12-22T13:54:56.902723+00:00",
   "lookback_days": 21,
   "data_range": {
-    "total_fills": 610
+    "total_fills": 611
   },
   "asset_preferences": {
     "weight": 0.15,
     "coins_traded": [
       "@107",
+      "APEX",
       "BTC",
       "LIT"
     ],
     "coin_frequency": {
-      "@107": 0.4344,
-      "LIT": 0.3885,
-      "BTC": 0.177
+      "@107": 0.4337,
+      "LIT": 0.3879,
+      "BTC": 0.1768,
+      "APEX": 0.0016
     },
     "top_5_by_volume": [
       "BTC",
       "@107",
-      "LIT"
+      "LIT",
+      "APEX"
     ],
-    "total_unique_coins": 3
+    "total_unique_coins": 4
   },
   "leverage_profile": {
     "weight": 0.15,
@@ -196,10 +199,6 @@
         "value": 3.0,
         "type": "cross"
       },
-      "APEX": {
-        "value": 3.0,
-        "type": "cross"
-      },
       "2Z": {
         "value": 3.0,
         "type": "cross"
@@ -222,7 +221,7 @@
       }
     },
     "overall": {
-      "mean": 7.46,
+      "mean": 7.55,
       "median": 5.0,
       "max": 20.0
     }
@@ -244,14 +243,19 @@
         "typical_min_usd": 119.14,
         "typical_max_usd": 28907.45,
         "mean_usd": 14825.33
+      },
+      "APEX": {
+        "typical_min_usd": 32982.4,
+        "typical_max_usd": 32982.4,
+        "mean_usd": 32982.4
       }
     },
     "size_to_account_ratio": {
-      "mean": 0.000366211,
-      "median": 5.91941e-05,
-      "std": 0.000850722
+      "mean": 0.000418511,
+      "median": 6.70419e-05,
+      "std": 0.000967163
     },
-    "account_value_usd": 13741994.7
+    "account_value_usd": 12133999.92
   },
   "timing_profile": {
     "weight": 0.15,
@@ -266,6 +270,7 @@
       0.0,
       0.0,
       0.0,
+      0.0016,
       0.0,
       0.0,
       0.0,
@@ -278,15 +283,14 @@
       0.0,
       0.0,
       0.0,
-      0.0,
-      1.0
+      0.9984
     ],
     "day_of_week_distribution": [
       0.0,
+      0.0016,
       0.0,
       0.0,
-      0.0,
-      1.0,
+      0.9984,
       0.0,
       0.0
     ],
@@ -296,7 +300,7 @@
       2,
       3,
       4,
-      5,
+      10,
       23
     ],
     "least_active_hours_utc": [
@@ -307,16 +311,16 @@
       22
     ],
     "inferred_timezone_offset": -7,
-    "distinct_days": 1,
+    "distinct_days": 2,
     "sufficient_data": false
   },
   "hold_duration": {
     "weight": 0.1,
     "overall_minutes": {
-      "mean": 2.7,
-      "median": 2.7,
-      "p25": 1.4,
-      "p75": 3.9
+      "mean": 1.8,
+      "median": 0.2,
+      "p25": 0.1,
+      "p75": 2.7
     },
     "per_coin": {
       "LIT": {
@@ -326,6 +330,10 @@
       "BTC": {
         "mean_minutes": 0.2,
         "median_minutes": 0.2
+      },
+      "APEX": {
+        "mean_minutes": 0.0,
+        "median_minutes": 0.0
       }
     },
     "distribution_buckets": {
@@ -335,7 +343,7 @@
       "1d_to_7d": 0.0,
       "over_7d": 0.0
     },
-    "episode_count": 2,
+    "episode_count": 3,
     "sufficient_data": false
   },
   "entry_exit_style": {
@@ -345,8 +353,8 @@
       "limit": 0.0
     },
     "take_profit_pnl": {
-      "mean": 10841.84,
-      "median": 5530.15
+      "mean": 16414.69,
+      "median": 5856.21
     },
     "stop_loss_pnl": {
       "mean": -66.12,
@@ -354,58 +362,58 @@
     },
     "fee_stats": {
       "total": 1172.58,
-      "mean": 1.9223
+      "mean": 1.9191
     },
-    "total_closed_trades": 610,
-    "win_rate": 0.177
+    "total_closed_trades": 611,
+    "win_rate": 0.1784
   },
   "trade_sequencing": {
     "weight": 0.08,
     "inter_fill_timing": {
-      "mean_minutes": 0.2,
+      "mean_minutes": 303.0,
       "median_minutes": 0.0
     },
     "buy_sell_ratio": {
-      "buy_pct": 0.5656,
-      "sell_pct": 0.4344
+      "buy_pct": 0.5663,
+      "sell_pct": 0.4337
     },
-    "total_fills": 610
+    "total_fills": 611
   },
   "account_characteristics": {
     "weight": 0.07,
-    "account_value_usd": 13741994.7,
-    "total_volume_usd": 3069804.04,
-    "weekly_volume_usd": 3069804.04
+    "account_value_usd": 12133999.92,
+    "total_volume_usd": 3102786.44,
+    "weekly_volume_usd": 1243810.57
   },
   "style_profile": {
     "sufficient_data": true,
     "activity": {
-      "episodes_per_active_day": 2.0,
-      "fills_per_active_day": 610.0,
-      "active_days_ratio": 0.5,
-      "active_days": 1,
-      "span_days": 1.0
+      "episodes_per_active_day": 1.5,
+      "fills_per_active_day": 305.5,
+      "active_days_ratio": 0.1111,
+      "active_days": 2,
+      "span_days": 17.5
     },
     "position_management": {
-      "episodes": 2,
-      "mean_fills_per_episode": 172.5,
-      "median_fills_per_episode": 172.5
+      "episodes": 3,
+      "mean_fills_per_episode": 115.33,
+      "median_fills_per_episode": 108.0
     },
     "loss_handling": {
-      "closed_wins": 108,
+      "closed_wins": 109,
       "closed_losses": 237,
       "median_winner_hold_min": 0.1,
       "median_loser_hold_min": 0.7,
       "loser_to_winner_hold_ratio": 6.069,
-      "win_loss_magnitude_ratio": 243.322
+      "win_loss_magnitude_ratio": 368.392
     },
     "execution": {
       "twap_ratio": 0.0,
-      "spot_fill_ratio": 0.4344
+      "spot_fill_ratio": 0.4337
     },
     "clip_sizes": {
-      "notional_cv": 2.323,
-      "round_size_pref": 0.2525
+      "notional_cv": 2.311,
+      "round_size_pref": 0.252
     }
   },
   "order_profile": {
@@ -427,20 +435,20 @@
     "programmatic_rate": 0.0
   },
   "episode_profile": {
-    "episode_count": 555,
-    "session_count": 1,
-    "order_count": 565,
+    "episode_count": 556,
+    "session_count": 2,
+    "order_count": 566,
     "capital_normalised_size": null,
     "capital_measure": "gross_episode_turnover / observed_start_equity; not leverage or risk",
-    "relative_size_dispersion": 0.9721161020136052,
-    "partial_fills_per_order": 1,
+    "relative_size_dispersion": 0.9723416548510975,
+    "partial_fills_per_order": 1.0,
     "pacing_seconds": 0.0,
     "complete_duration_minutes": null,
-    "round_100_fraction": 0.0017699115044247787,
+    "round_100_fraction": 0.0017667844522968198,
     "maker_share": 0.0,
     "pause_restarts": 0,
     "entry_steps": 0,
-    "exit_steps": 565,
+    "exit_steps": 566,
     "basket_transitions": {
       "@107->LIT": 1,
       "LIT->BTC": 1,
@@ -448,6 +456,7 @@
     },
     "markets": [
       "@107",
+      "APEX",
       "BTC",
       "LIT"
     ],
@@ -710,11 +719,11 @@
       "fill::@107:1796425672457:907382123227950"
     ],
     "coverage": {
-      "censored_episodes": 555,
+      "censored_episodes": 556,
       "position_gaps": 551,
       "equity_observed_episodes": 0
     },
-    "parent_event_count": 610
+    "parent_event_count": 611
   },
   "episode_regimes": [
     {
@@ -1008,6 +1017,38 @@
           "equity_observed_episodes": 0
         },
         "parent_event_count": 610
+      }
+    },
+    {
+      "start_ms": 1797465600000,
+      "profile": {
+        "episode_count": 1,
+        "session_count": 1,
+        "order_count": 1,
+        "capital_normalised_size": null,
+        "capital_measure": "gross_episode_turnover / observed_start_equity; not leverage or risk",
+        "relative_size_dispersion": 0.0,
+        "partial_fills_per_order": 1,
+        "pacing_seconds": null,
+        "complete_duration_minutes": null,
+        "round_100_fraction": 0.0,
+        "maker_share": 0.0,
+        "pause_restarts": 0,
+        "entry_steps": 0,
+        "exit_steps": 1,
+        "basket_transitions": {},
+        "markets": [
+          "APEX"
+        ],
+        "parent_event_ids": [
+          "fill::APEX:1797934316102:361043714061273"
+        ],
+        "coverage": {
+          "censored_episodes": 1,
+          "position_gaps": 0,
+          "equity_observed_episodes": 0
+        },
+        "parent_event_count": 1
       }
     }
   ]
