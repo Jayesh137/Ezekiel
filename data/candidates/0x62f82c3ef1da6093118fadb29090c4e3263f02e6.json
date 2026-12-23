@@ -1,15 +1,14 @@
 {
   "wallet": "0x62f82c3ef1da6093118fadb29090c4e3263f02e6",
   "first_seen": "2026-09-13T07:01:15.753195+00:00",
-  "last_seen": "2026-12-21T23:42:11.358380+00:00",
+  "last_seen": "2026-12-23T21:16:56.307103+00:00",
   "best_score": 0.4209,
-  "latest_score": 0.3214,
+  "latest_score": 0.3013,
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
-      "Similar market/limit execution style",
-      "Matching trade frequency and cadence"
+      "Similar market/limit execution style"
     ],
     "warnings": [
       "Weak asset overlap",
@@ -21,6 +20,7 @@
       "overlap": [],
       "target_only": [
         "@107",
+        "APEX",
         "BTC",
         "LIT"
       ],
@@ -43,7 +43,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.3214,
+      "score_without_bonus": 0.3013,
       "explanations": [],
       "frequencies": {}
     },
@@ -52,13 +52,13 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.9869,
+        "relative_size_dispersion": 0.9872,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 1.0,
         "round_100_fraction": 0.0,
         "maker_share": 1.0
       },
-      "independent_sessions": 1,
+      "independent_sessions": 2,
       "confounders": [
         "shared_execution_software",
         "market_conditions"
@@ -772,11 +772,32 @@
         "loss_handling": 0.2462
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-23T21:16:56.307103+00:00",
+      "score": 0.3013,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.0,
+        "timing_profile": null,
+        "leverage_profile": 0.3974,
+        "entry_exit_style": 1.0,
+        "hold_duration": null,
+        "account_size": 0.091,
+        "trade_sequencing": 0.6708,
+        "position_sizing": 0.0011,
+        "order_profile": 0.7532,
+        "activity": 0.6186,
+        "direction_bias": null,
+        "position_management": 0.7197,
+        "loss_handling": 0.2402
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.3187,
-  "last_checked": "2026-12-21T23:42:11.358380+00:00",
+  "recent_avg_score": 0.326,
+  "last_checked": "2026-12-23T21:16:56.307103+00:00",
   "last_read_status": "ok",
   "discovery_sources": [
     "bridge_depositor"
@@ -873,6 +894,29 @@
       "source": "bridge_depositor",
       "positive": true,
       "observed_at": "2026-12-21T23:41:55.967943+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1796937850314,
+      "coverage": {
+        "start_ms": 1796246152307,
+        "end_ms": 1798060552307,
+        "pages": 5,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796246152307,
+        "requested_start_ms": 1796246152307,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1798060552307,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-23T21:16:41.376292+00:00"
     },
     {
       "status": "partial",
@@ -1436,20 +1480,20 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1796082056118,
-    "end_ms": 1797896456118,
+    "start_ms": 1796246152307,
+    "end_ms": 1798060552307,
     "pages": 5,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796082056118,
-    "requested_start_ms": 1796082056118,
+    "fetched_start_ms": 1796246152307,
+    "requested_start_ms": 1796246152307,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1796053351378,
-  "last_successful_read": "2026-12-21T23:42:11.358380+00:00",
-  "last_positive_evidence": "2026-12-21T23:41:55.967943+00:00",
-  "last_scored": "2026-12-21T23:42:11.358380+00:00",
+  "last_successful_read": "2026-12-23T21:16:56.307103+00:00",
+  "last_positive_evidence": "2026-12-23T21:16:41.376292+00:00",
+  "last_scored": "2026-12-23T21:16:56.307103+00:00",
   "latest_scoring_schema": "2026-09-26.2"
 }
