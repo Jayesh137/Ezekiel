@@ -1,5 +1,5 @@
 {
-  "computed_at": "2026-12-24T17:03:43.672429+00:00",
+  "computed_at": "2026-12-24T17:25:45.606054+00:00",
   "base_rate": {
     "read": 29983,
     "measured": 18660,
@@ -7,11 +7,11 @@
     "rate": 0.0091,
     "upper": 0.0105,
     "labels": {
-      "sdk_ioc_loop": 169,
-      "cloid_bot": 6099,
-      "maker": 1627,
-      "mixed": 9289,
-      "web_ui": 1476
+      "maker": 1624,
+      "mixed": 9291,
+      "cloid_bot": 6100,
+      "web_ui": 1476,
+      "sdk_ioc_loop": 169
     }
   },
   "his_class_wallets": [
@@ -1125,18 +1125,27 @@
   },
   "run": {
     "candidates": 40,
-    "read": 40,
-    "failed": [],
+    "read": 17,
+    "failed": [
+      {
+        "wallet": "0xd47587702a91731dc1089b5db0932cf820151a91",
+        "error": "Timeout on attempt 1"
+      },
+      {
+        "wallet": "0xdb3a56575b99abf9a58e3dcbd9227d45f203cf3b",
+        "error": "time_budget"
+      }
+    ],
     "his_class_new": [],
     "budget": {
-      "calls": 41,
-      "weight": 1201,
-      "failed_reads": 0,
+      "calls": 19,
+      "weight": 1514,
+      "failed_reads": 1,
       "incomplete_histories": 0,
-      "elapsed_seconds": 110.62,
-      "stopped_reason": null,
+      "elapsed_seconds": 149.72,
+      "stopped_reason": "time_budget",
       "phases": {},
-      "status": "ok"
+      "status": "partial"
     }
   },
   "population_pending": 16041
