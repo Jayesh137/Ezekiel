@@ -1,6 +1,6 @@
 {
   "wallet": "0x10e14ba2d77263543be1bdb2851b0933ddf4f4bd",
-  "last_checked": "2026-12-25T18:03:44.388003+00:00",
+  "last_checked": "2026-12-26T14:53:18.887603+00:00",
   "last_read_status": "ok",
   "first_seen": "2026-10-19T10:27:07.048462+00:00",
   "discovery_sources": [
@@ -8,8 +8,8 @@
     "leaderboard",
     "tape_handoff"
   ],
-  "last_successful_read": "2026-12-25T18:03:44.388003+00:00",
-  "last_positive_evidence": "2026-12-25T18:03:33.939749+00:00",
+  "last_successful_read": "2026-12-26T14:53:18.887603+00:00",
+  "last_positive_evidence": "2026-12-26T14:53:11.784067+00:00",
   "observations": [
     {
       "status": "ok",
@@ -794,6 +794,29 @@
       "observed_at": "2026-12-25T18:03:33.939749+00:00"
     },
     {
+      "status": "ok",
+      "next_cursor_ms": 1796482380209,
+      "coverage": {
+        "start_ms": 1796482380209,
+        "end_ms": 1798296780209,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796482380209,
+        "requested_start_ms": 1796482380209,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1798296780209,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-26T14:53:11.784067+00:00"
+    },
+    {
       "source": "tape_handoff",
       "positive": false,
       "event_id": "tapehandoff-birth:0x10e14ba2d77263543be1bdb2851b0933ddf4f4bd",
@@ -814,34 +837,37 @@
   ],
   "last_investigated_ms": 1798238573071,
   "last_read_coverage": {
-    "start_ms": 1796407411451,
-    "end_ms": 1798221811451,
+    "start_ms": 1796482380209,
+    "end_ms": 1798296780209,
     "pages": 1,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796407411451,
-    "requested_start_ms": 1796407411451,
+    "fetched_start_ms": 1796482380209,
+    "requested_start_ms": 1796482380209,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_seen": "2026-12-25T18:03:44.388003+00:00",
-  "last_scored": "2026-12-25T18:03:44.388003+00:00",
+  "last_seen": "2026-12-26T14:53:18.887603+00:00",
+  "last_scored": "2026-12-26T14:53:18.887603+00:00",
   "best_score": 0.4672,
-  "latest_score": 0.3618,
+  "latest_score": 0.4328,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
     "reasons": [
-      "Similar account-size bracket"
+      "Similar market/limit execution style",
+      "Similar account-size bracket",
+      "Similar scaling/TWAP/clip-size habits"
     ],
     "warnings": [
       "Weak asset overlap",
+      "Very different trading frequency",
       "Too few position episodes to compare holding style"
     ],
     "vetoes": [
-      "Decision frequency 11x apart (1.50 vs 0.13 position episodes/day)",
+      "Decision frequency 21x apart (1.50 vs 0.07 position episodes/day)",
       "Incompatible hold style: 100% vs 0% of holds under 1h"
     ],
     "asset_overlap": {
@@ -853,12 +879,10 @@
         "APEX",
         "LIT"
       ],
-      "candidate_only": [
-        "HYPE"
-      ],
+      "candidate_only": [],
       "overlap_count": 1,
       "rare_overlap": [],
-      "jaccard": 0.2
+      "jaccard": 0.25
     },
     "market_rarity": {
       "shared_markets": [],
@@ -867,7 +891,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.3618,
+      "score_without_bonus": 0.4328,
       "explanations": [],
       "frequencies": {}
     },
@@ -876,10 +900,10 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.7975,
+        "relative_size_dispersion": 0.969,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 1.0,
-        "round_100_fraction": 0.3524,
+        "round_100_fraction": 0.0,
         "maker_share": 0.0
       },
       "independent_sessions": 2,
@@ -1036,115 +1060,13 @@
         "fill::BTC:1797947908736:756041400503968",
         "fill::BTC:1797947908736:909774871342349",
         "fill::BTC:1797947908736:918782208976957",
-        "fill::BTC:1797947908736:978081260221876",
-        "fill::HYPE:1796454302659:1049040351577834",
-        "fill::HYPE:1796454302659:1051549377311880",
-        "fill::HYPE:1796454302659:1073930864084800",
-        "fill::HYPE:1796454302659:1083158687922318",
-        "fill::HYPE:1796454302659:108439769827738",
-        "fill::HYPE:1796454302659:1106407360133924",
-        "fill::HYPE:1796454302659:1107652301049916",
-        "fill::HYPE:1796454302659:1114681169505459",
-        "fill::HYPE:1796454302659:124217749556773",
-        "fill::HYPE:1796454302659:128724714216402",
-        "fill::HYPE:1796454302659:13280945151061",
-        "fill::HYPE:1796454302659:134227672939126",
-        "fill::HYPE:1796454302659:158478864144763",
-        "fill::HYPE:1796454302659:158742709564164",
-        "fill::HYPE:1796454302659:162455784234586",
-        "fill::HYPE:1796454302659:170518076453257",
-        "fill::HYPE:1796454302659:181193019149594",
-        "fill::HYPE:1796454302659:185910246217648",
-        "fill::HYPE:1796454302659:198652522179162",
-        "fill::HYPE:1796454302659:201415878122774",
-        "fill::HYPE:1796454302659:212802724830337",
-        "fill::HYPE:1796454302659:225130567489202",
-        "fill::HYPE:1796454302659:232004111375931",
-        "fill::HYPE:1796454302659:242733941334979",
-        "fill::HYPE:1796454302659:260588975355527",
-        "fill::HYPE:1796454302659:285858938532846",
-        "fill::HYPE:1796454302659:301432963899056",
-        "fill::HYPE:1796454302659:326507063584713",
-        "fill::HYPE:1796454302659:340396521881034",
-        "fill::HYPE:1796454302659:345424357971573",
-        "fill::HYPE:1796454302659:353390407945221",
-        "fill::HYPE:1796454302659:365678273104077",
-        "fill::HYPE:1796454302659:380455431285781",
-        "fill::HYPE:1796454302659:399260031343483",
-        "fill::HYPE:1796454302659:401066294670273",
-        "fill::HYPE:1796454302659:402725886535765",
-        "fill::HYPE:1796454302659:407649489260399",
-        "fill::HYPE:1796454302659:484352803354874",
-        "fill::HYPE:1796454302659:491729132427952",
-        "fill::HYPE:1796454302659:512305975509826",
-        "fill::HYPE:1796454302659:515348717815516",
-        "fill::HYPE:1796454302659:515786472543460",
-        "fill::HYPE:1796454302659:528383797569330",
-        "fill::HYPE:1796454302659:531448605816573",
-        "fill::HYPE:1796454302659:542148697320329",
-        "fill::HYPE:1796454302659:542578108756461",
-        "fill::HYPE:1796454302659:546430563317449",
-        "fill::HYPE:1796454302659:551629788380502",
-        "fill::HYPE:1796454302659:570611526574404",
-        "fill::HYPE:1796454302659:58001499201367",
-        "fill::HYPE:1796454302659:58171180400741",
-        "fill::HYPE:1796454302659:58743502254833",
-        "fill::HYPE:1796454302659:592310028210967",
-        "fill::HYPE:1796454302659:599548942328184",
-        "fill::HYPE:1796454302659:602091099271155",
-        "fill::HYPE:1796454302659:610685792355158",
-        "fill::HYPE:1796454302659:613640281475801",
-        "fill::HYPE:1796454302659:622320973146731",
-        "fill::HYPE:1796454302659:622631036359873",
-        "fill::HYPE:1796454302659:631195960936238",
-        "fill::HYPE:1796454302659:648657904826102",
-        "fill::HYPE:1796454302659:649448703011940",
-        "fill::HYPE:1796454302659:662460266500102",
-        "fill::HYPE:1796454302659:662881783571077",
-        "fill::HYPE:1796454302659:672795793093448",
-        "fill::HYPE:1796454302659:684459671834269",
-        "fill::HYPE:1796454302659:688406894084788",
-        "fill::HYPE:1796454302659:721938408753253",
-        "fill::HYPE:1796454302659:732394565300610",
-        "fill::HYPE:1796454302659:742952882000425",
-        "fill::HYPE:1796454302659:745640661486188",
-        "fill::HYPE:1796454302659:752876133411940",
-        "fill::HYPE:1796454302659:756260900442847",
-        "fill::HYPE:1796454302659:757971360530963",
-        "fill::HYPE:1796454302659:758688412544404",
-        "fill::HYPE:1796454302659:759033839989984",
-        "fill::HYPE:1796454302659:778117796544596",
-        "fill::HYPE:1796454302659:784815071392356",
-        "fill::HYPE:1796454302659:796899897600381",
-        "fill::HYPE:1796454302659:802852985781161",
-        "fill::HYPE:1796454302659:815364231260420",
-        "fill::HYPE:1796454302659:824453717774947",
-        "fill::HYPE:1796454302659:84718535051675",
-        "fill::HYPE:1796454302659:867443118114262",
-        "fill::HYPE:1796454302659:87290421508899",
-        "fill::HYPE:1796454302659:878084907920179",
-        "fill::HYPE:1796454302659:887535603288955",
-        "fill::HYPE:1796454302659:936432824333770",
-        "fill::HYPE:1796454302659:941991525792982",
-        "fill::HYPE:1796454302659:951545430889486",
-        "fill::HYPE:1796454302659:96628519542924",
-        "fill::HYPE:1796454302659:974039099669272",
-        "fill::HYPE:1796454302659:990340850819616",
-        "fill::HYPE:1796454322819:103156996131710",
-        "fill::HYPE:1796454322819:1034208127420575",
-        "fill::HYPE:1796454322819:1048171059721631",
-        "fill::HYPE:1796454322819:1058033726027233",
-        "fill::HYPE:1796454322819:1077577712057840",
-        "fill::HYPE:1796454322819:1081869235731714",
-        "fill::HYPE:1796454322819:12350335790849",
-        "fill::HYPE:1796454322819:132649936510447",
-        "fill::HYPE:1796454322819:138913643457712",
-        "fill::HYPE:1796454322819:163860818871468",
-        "fill::HYPE:1796454322819:164330815630377",
-        "fill::HYPE:1796454322819:172804085075863",
-        "fill::HYPE:1796454322819:174201564144225",
-        "fill::HYPE:1796454322819:179273818999503"
+        "fill::BTC:1797947908736:978081260221876"
       ]
+    },
+    "tooling": {
+      "requests": 283.0,
+      "cum_volume_usd": 86217512.4,
+      "requests_per_1k_usd": 0.0033
     }
   },
   "score_history": [
@@ -1840,8 +1762,29 @@
         "loss_handling": null
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-26T14:53:18.887603+00:00",
+      "score": 0.4328,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.25,
+        "timing_profile": null,
+        "leverage_profile": 0.5828,
+        "entry_exit_style": 0.9984,
+        "hold_duration": null,
+        "account_size": 0.8248,
+        "trade_sequencing": 0.6523,
+        "position_sizing": 0.7574,
+        "order_profile": 0.6796,
+        "activity": 0.2273,
+        "direction_bias": null,
+        "position_management": 0.8355,
+        "loss_handling": null
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.3599
+  "recent_avg_score": 0.3685
 }
