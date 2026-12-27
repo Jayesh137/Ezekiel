@@ -1,9 +1,9 @@
 {
   "wallet": "0x9aa589355bf745db9784c8ef3c646360f11b58af",
   "first_seen": "2026-09-16T04:14:21.778607+00:00",
-  "last_seen": "2026-12-25T03:47:01.120349+00:00",
+  "last_seen": "2026-12-27T04:55:06.943890+00:00",
   "best_score": 0.3872,
-  "latest_score": 0.3872,
+  "latest_score": 0.2968,
   "latest_scoring_schema": "2026-09-26.2",
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
@@ -14,15 +14,15 @@
       "Too few position episodes to compare holding style"
     ],
     "vetoes": [
-      "Incompatible hold style: 100% vs 7% of holds under 1h"
+      "Incompatible hold style: 100% vs 9% of holds under 1h"
     ],
     "asset_overlap": {
       "overlap": [
-        "@107",
-        "BTC"
+        "@107"
       ],
       "target_only": [
         "APEX",
+        "BTC",
         "LIT"
       ],
       "candidate_only": [
@@ -31,18 +31,16 @@
         "INIT",
         "ONDO",
         "STRK",
-        "VVV",
         "ZEC",
         "xyz:AAPL",
-        "xyz:ANT",
+        "xyz:CRCL",
         "xyz:MU",
         "xyz:SNDK",
-        "xyz:SPCX",
         "xyz:TSLA"
       ],
-      "overlap_count": 2,
+      "overlap_count": 1,
       "rare_overlap": [],
-      "jaccard": 0.1176
+      "jaccard": 0.0667
     },
     "market_rarity": {
       "shared_markets": [],
@@ -51,7 +49,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.3872,
+      "score_without_bonus": 0.2968,
       "explanations": [],
       "frequencies": {}
     },
@@ -60,10 +58,10 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.6973,
+        "relative_size_dispersion": 0.6667,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
-        "round_100_fraction": 0.0903,
+        "round_100_fraction": 0.0495,
         "maker_share": 0.0
       },
       "independent_sessions": 2,
@@ -331,9 +329,9 @@
       ]
     },
     "tooling": {
-      "requests": 2118746.0,
-      "cum_volume_usd": 412373456.66,
-      "requests_per_1k_usd": 5.1379
+      "requests": 2168306.0,
+      "cum_volume_usd": 413608829.16,
+      "requests_per_1k_usd": 5.2424
     }
   },
   "score_history": [
@@ -1416,12 +1414,33 @@
         "loss_handling": 0.3652
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-27T04:55:06.943890+00:00",
+      "score": 0.2968,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.0667,
+        "timing_profile": null,
+        "leverage_profile": 0.6123,
+        "entry_exit_style": 0.1208,
+        "hold_duration": null,
+        "account_size": 0.3466,
+        "trade_sequencing": 0.5147,
+        "position_sizing": 0.9362,
+        "order_profile": 0.4788,
+        "activity": 0.6099,
+        "direction_bias": null,
+        "position_management": 0.6991,
+        "loss_handling": 0.3886
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.2875,
-  "last_checked": "2026-12-27T02:27:09.345131+00:00",
-  "last_read_status": "partial",
+  "recent_avg_score": 0.3001,
+  "last_checked": "2026-12-27T04:55:06.943890+00:00",
+  "last_read_status": "ok",
   "discovery_sources": [
     "bridge_depositor",
     "leaderboard"
@@ -1863,6 +1882,29 @@
       "source": "bridge_depositor",
       "positive": true,
       "observed_at": "2026-12-25T03:46:47.955960+00:00"
+    },
+    {
+      "status": "ok",
+      "next_cursor_ms": 1798230993979,
+      "coverage": {
+        "start_ms": 1796532877207,
+        "end_ms": 1798347277207,
+        "pages": 2,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1798193124270,
+        "requested_start_ms": 1796532877207,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1798347277207,
+      "source": "bridge_depositor",
+      "positive": true,
+      "observed_at": "2026-12-27T04:54:49.979365+00:00"
     },
     {
       "status": "partial",
@@ -2426,19 +2468,19 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1796523956871,
-    "end_ms": 1798338356871,
-    "pages": 6,
-    "complete_available_window": false,
+    "start_ms": 1796532877207,
+    "end_ms": 1798347277207,
+    "pages": 2,
+    "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796523956871,
-    "requested_start_ms": 1796523956871,
+    "fetched_start_ms": 1798193124270,
+    "requested_start_ms": 1796532877207,
     "cached": true,
     "local_retention_fills": 50000
   },
   "last_investigated_ms": 1796572261709,
-  "last_successful_read": "2026-12-25T03:47:01.120349+00:00",
-  "last_positive_evidence": "2026-12-25T03:46:47.955960+00:00",
-  "last_scored": "2026-12-25T03:47:01.120349+00:00"
+  "last_successful_read": "2026-12-27T04:55:06.943890+00:00",
+  "last_positive_evidence": "2026-12-27T04:54:49.979365+00:00",
+  "last_scored": "2026-12-27T04:55:06.943890+00:00"
 }
