@@ -117,3 +117,50 @@ def test_the_index_never_calls_the_reader_that_holds_every_record(monkeypatch, t
     index = rte.SubstrateIndex({HIM}, cap=5)
     rows = index(["0xbusy"])["0xbusy"]
     assert rows.total == 20 and list(rows) == []
+
+
+def test_incremental_lookup_skips_unrelated_files_and_reopens_rewrites_and_shards(monkeypatch, tmp_path):
+    _substrate(tmp_path, monkeypatch, [_rec(1, HIM, "0xalice")])
+    folder = collect.TRANSFERS_DIR / "arbitrum"
+    for n in range(2, 10):
+        collect.write_records(folder / f"2026-11-{n:02d}{collect.ARCHIVE_SUFFIX}",
+                              [_rec(n, f"0xb{n}", "0xignored")])
+    target = "0xUnSeen"
+    collect.write_records(folder / "2026-11-10.json",
+                          [_rec(11, "0xexternal", target), _rec(12, target, "0xc", spam=True)])
+    index = rte.SubstrateIndex({HIM}, cap=20)
+    index.load([HIM])
+    rows = index([target.lower()])[target.lower()]
+    assert [r["id"] for r in rows] == ["r11"]
+    # This is a skip-a-file hint only. Collisions may cost an extra read.
+    assert index.files.report()["skipped"] >= 8
+    collect.write_records(folder / "2026-11-01.json", [_rec(14, target, "0xd"), _rec(15, "0xe", target)])
+    collect.write_records(folder / "2026-11-10.p2.json", [_rec(16, "0xf", target)])
+    index.forget(target.lower())
+    updated = index([target.lower()])[target.lower()]
+    expected, _ = collect.records_by_wallet_capped([target], 20)[target.lower()]
+    assert updated == expected
+    assert {r["id"] for r in updated} == {"r11", "r14", "r15", "r16"}
+
+
+def test_corruption_is_visible_and_a_repair_cannot_be_hidden_by_the_index(monkeypatch, tmp_path):
+    _substrate(tmp_path, monkeypatch, [_rec(1, HIM, "0xalice")])
+    broken = collect.TRANSFERS_DIR / "arbitrum" / "2026-11-02.json"
+    broken.write_text("[")
+    index = rte.SubstrateIndex({HIM}, cap=20)
+    index.load([HIM])
+    assert index.files.report()["unreadable"] == ["arbitrum/2026-11-02.json"]
+    collect.write_records(broken, [_rec(2, "0xb", "0xalice")])
+    assert len(index(["0xalice"])["0xalice"]) == 2
+    assert not index.files.report()["unreadable"]
+
+
+def test_a_hash_collision_only_costs_a_read(monkeypatch, tmp_path):
+    from src.trace import substrate
+    monkeypatch.setattr(substrate, "_key", lambda _: 0)
+    _substrate(tmp_path, monkeypatch, [_rec(1, HIM, "0xother"), _rec(2, "0xalice", "0xbob")])
+    index = rte.SubstrateIndex({HIM}, cap=20)
+    index.load([HIM])
+    assert [r["id"] for r in index(["0xalice"])["0xalice"]] == ["r2"]
+    assert index(["0xmissing"])["0xmissing"] == []
+    assert index.files.report()["read"] == 3

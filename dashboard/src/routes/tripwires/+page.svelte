@@ -12,7 +12,7 @@
 		loading = false;
 	});
 
-	const STATUS_BADGE = { fresh: 'badge-green', stale: 'badge-red', missing: 'badge-red', blind: 'badge-red' };
+	const STATUS_BADGE = { fresh: 'badge-green', partial: 'badge-yellow', stale: 'badge-red', missing: 'badge-red', blind: 'badge-red' };
 
 	const KIND_LABEL = {
 		his_wallet_funded_outside_account: 'His wallet funded an outside account',
@@ -98,7 +98,7 @@
 		<h2>
 			Detector health
 			{#if staleCount > 0}
-				<span class="badge badge-red">{staleCount} not producing readings</span>
+				<span class="badge badge-red">{staleCount} feeds need attention</span>
 			{:else}
 				<span class="badge badge-green">all fresh</span>
 			{/if}
@@ -494,16 +494,16 @@
 	</section>
 
 	<section class="card">
-		<h2>His private exchange deposit addresses</h2>
+		<h2>Monitored exchange destinations</h2>
 		{#if !data.sentinels}
 			<p class="text-muted">No reading yet — written by <code>scripts/check_deposit_sentinels.py</code>.</p>
 		{:else}
 			<p class="text-muted">
-				A deposit address belongs to one exchange account, so a new outside sender is his
-				account funded by a wallet nobody knew. Read {when(data.sentinels.computed_at)}.
+				A payment to a shared destination can reveal a new sender. Exchange custody hides the
+				credited account, and a broker or third party could have paid. Read {when(data.sentinels.computed_at)}.
 			</p>
 			<table>
-				<thead><tr><th>Deposit address</th><th>Paid in by his cluster</th><th>Watched since</th></tr></thead>
+				<thead><tr><th>Deposit address</th><th>Paid by tracked wallets</th><th>Watched since</th></tr></thead>
 				<tbody>
 					{#each sentinels as [addr, s]}
 						<tr>

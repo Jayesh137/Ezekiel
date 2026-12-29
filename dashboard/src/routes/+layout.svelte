@@ -52,11 +52,11 @@
 	// essentially always: the one indicator for the failure mode that silently
 	// loses unrecoverable history, trained to be ignored. Warn at the observed
 	// p90, stale only where the backend would alert.
-	$: freshnessStatus = freshnessMinutes === null ? 'ok'
+	$: freshnessStatus = freshnessMinutes === null ? 'warn'
 		: freshnessMinutes > 360 ? 'stale'
 		: freshnessMinutes > 160 ? 'warn'
 		: 'ok';
-	$: freshnessLabel = freshnessMinutes === null ? null
+	$: freshnessLabel = freshnessMinutes === null ? 'age unknown'
 		: freshnessMinutes < 60 ? `${freshnessMinutes}m ago`
 		: `${Math.floor(freshnessMinutes / 60)}h ago`;
 	$: freshnessTitle = freshnessMinutes === null ? 'Collection age unknown'
@@ -70,10 +70,29 @@
 		: `Last collection ${freshnessMinutes} min ago. Gaps of an hour or two are normal: `
 			+ `GitHub honours only about 5% of the requested schedule.`;
 
-	onMount(async () => {
-		const [index, health] = await Promise.all([fetchIndex(), fetchAlertHealth()]);
-		freshnessMinutes = getDataFreshnessMinutes(index);
-		alertDelivery = getAlertDelivery(health);
+	onMount(() => {
+		let last = 0;
+		let busy = false;
+		let index = null;
+		async function tick() {
+			if (document.hidden || busy) return;
+			if (Date.now() - last >= 10 * 60_000) {
+				last = Date.now();
+				busy = true;
+				const [next, health] = await Promise.all([fetchIndex(), fetchAlertHealth()]);
+				index = next;
+				if (health) alertDelivery = getAlertDelivery(health);
+				busy = false;
+			}
+			freshnessMinutes = getDataFreshnessMinutes(index);
+		}
+		tick();
+		const timer = setInterval(tick, 60_000);
+		document.addEventListener('visibilitychange', tick);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', tick);
+		};
 	});
 </script>
 

@@ -3,17 +3,18 @@
 
 Every reader spends from a `Budget` and RAISES on failure (rule 5): a hop that
 could not be read is recorded as unreadable by the caller, never as "no
-source". Values come from Blockscout's per-CONTRACT exchange rate, so a forged
-"USDC" (a different contract) has no rate and stays unvalued (rules 2, 6).
+source". A provider quote is kept separate from verified USDC units.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from datetime import UTC, datetime
 
 from src.boundary.logs import _http_get, to_int
+from src.chain.events import failed_or_removed, position
 
 HOSTS = {
     "arbitrum": "https://arbitrum.blockscout.com",
@@ -31,6 +32,15 @@ class ReadError(RuntimeError):
 
 class NoReader(ReadError):
     """No reader exists for this chain: the same answer next run, so final."""
+
+
+class PartialRows(list):
+    """Usable observations from a history that stopped before the requested start."""
+
+    def __init__(self, rows, reason, *, transient=False):
+        super().__init__(rows)
+        self.reason = str(reason)[:160]
+        self.transient = transient
 
 
 class Budget:
@@ -73,20 +83,50 @@ def _host(chain: str) -> str:
     return host
 
 
+def _usdc_value(symbol, token, decimals, amount, chain, ts):
+    if (not token or symbol != "USDC" or decimals != 6 or not amount
+            or not math.isfinite(amount) or amount <= 0):
+        return None
+    # Use exact registered contracts, never a fallback ticker or a par
+    # wrapper. Keep sub-cent units for threshold comparisons. An ambiguous
+    # registry (e.g. native and bridged USDC) needs an explicit route.
+    if chain == "arbitrum":
+        from src.boundary.bridge2 import USDC
+        return amount if token == USDC else None
+    if not _VALUING:
+        _value(symbol, amount, ts, token, chain)
+    return amount if _VALUING["canonical"].get((chain, symbol)) == {token} else None
+
+
+def _positive(value) -> bool:
+    raw = str(value)
+    return raw.isascii() and raw.isdecimal() and len(raw) <= 78 and 0 < int(raw) < 2 ** 256
+
+
 def _transfer(item: dict, chain: str) -> dict:
     token, total, frm = item.get("token") or {}, item.get("total") or {}, item.get("from") or {}
-    usd = None
+    usd = amount = decimals = None
     try:
-        decimals = int(total.get("decimals") or token.get("decimals"))
+        decimals = int(str(total.get("decimals", token.get("decimals"))))
+        if not 0 <= decimals <= 36:
+            raise ValueError("invalid token decimals")
+        if not _positive(total.get("value")):
+            raise ValueError("invalid token quantity")
+        amount = int(total.get("value")) / 10 ** decimals
         rate = token.get("exchange_rate")
         if rate is not None:
-            usd = int(total.get("value")) / 10 ** decimals * float(rate)
-    except (TypeError, ValueError):
+            quoted = amount * float(rate)
+            usd = quoted if math.isfinite(quoted) and quoted > 0 else None
+    except (TypeError, ValueError, OverflowError):
         usd = None
+    ts = _ts(item["timestamp"])
+    contract = (token.get("address_hash") or "").lower()
+    funding = _usdc_value(token.get("symbol"), contract, decimals, amount, chain, ts)
     return {"from": (frm.get("hash") or "").lower(), "from_is_contract": bool(frm.get("is_contract")),
             "from_is_scam": bool(frm.get("is_scam")), "usd": usd,
-            "token": (token.get("address_hash") or "").lower(), "symbol": token.get("symbol"),
-            "ts": _ts(item["timestamp"]), "tx_hash": (item.get("transaction_hash") or "").lower(),
+            "token": contract, "symbol": token.get("symbol"), "funding_usd": funding,
+            "ts": ts, "tx_hash": (item.get("transaction_hash") or "").lower(),
+            "log_index": position(item.get("log_index")),
             "chain": chain}
 
 
@@ -148,22 +188,38 @@ def _etherscan_inbound(chain, address, since_ts, until_ts, budget, get) -> list[
                                        "endblock": 99_999_999_999, "page": 1, "offset": 1_000,
                                        "sort": "desc"}, chain, budget, get))
     out = []
+    reached_start = False
     for r in rows:
         try:
             ts = int(r.get("timeStamp") or 0)
-            amount = int(r.get("value") or 0) / 10 ** int(r.get("tokenDecimal") or 0)
-        except (TypeError, ValueError):
+            decimals = int(str(r.get("tokenDecimal") or 0))
+            if not 0 <= decimals <= 36 or not _positive(r.get("value")):
+                continue
+            amount = int(r.get("value") or 0) / 10 ** decimals
+        except (TypeError, ValueError, OverflowError):
             continue
-        if (r.get("to") or "").lower() != address or ts > until_ts:
+        if 0 < ts < since_ts:
+            reached_start = True
+            break
+        if not ts or (r.get("to") or "").lower() != address or ts > until_ts or failed_or_removed(r):
             continue
-        if ts < since_ts:
-            break                          # newest first: the rest is older
         token = (r.get("contractAddress") or "").lower()
+        usd = _value(r.get("tokenSymbol"), amount, ts, token, chain)
         out.append({"from": (r.get("from") or "").lower(), "from_is_contract": False,
                     "from_is_scam": False, "token": token, "symbol": r.get("tokenSymbol"),
-                    "usd": _value(r.get("tokenSymbol"), amount, ts, token, chain), "ts": ts,
+                    "usd": usd, "ts": ts, "log_index": position(r.get("logIndex")),
+                    "funding_usd": _usdc_value(r.get("tokenSymbol"), token, decimals, amount, chain, ts),
                     "tx_hash": (r.get("hash") or "").lower(), "chain": chain})
+    if len(rows) >= 1_000 and not reached_start:
+        return PartialRows(out, "Etherscan transfer page limit")
     return out
+
+
+def _eligible_inbound(item, address):
+    target = item.get("to")
+    recipient = target.get("hash") if isinstance(target, dict) else target
+    return (not recipient or str(recipient).lower() == address.lower()) and not failed_or_removed(item) and (
+        str(item.get("status")).lower() not in ("error", "failed", "0x0", "0", "false"))
 
 
 def inbound_transfers(chain: str, address: str, *, since_ts: int, until_ts: int, budget: Budget,
@@ -178,12 +234,19 @@ def inbound_transfers(chain: str, address: str, *, since_ts: int, until_ts: int,
     params = {"type": "ERC-20", "filter": "to"}
     out = []
     for _ in range(max(1, pages)):
-        doc = _call(url, params, budget, get)
-        items = doc.get("items")
-        if not isinstance(items, list):
-            raise ReadError("invalid Blockscout page")
+        try:
+            doc = _call(url, params, budget, get)
+            items = doc.get("items")
+            if not isinstance(items, list):
+                raise ReadError("invalid Blockscout page")
+        except ReadError as exc:
+            if out:
+                return PartialRows(out, exc, transient=True)
+            raise
         older = False
         for item in items:
+            if not isinstance(item, dict) or not _eligible_inbound(item, address):
+                continue
             try:
                 row = _transfer(item, chain)
             except (KeyError, TypeError, ValueError):
@@ -198,6 +261,8 @@ def inbound_transfers(chain: str, address: str, *, since_ts: int, until_ts: int,
         if older or not isinstance(nxt, dict) or not nxt:
             break
         params = {"type": "ERC-20", "filter": "to", **nxt}
+    else:
+        return PartialRows(out, "Blockscout transfer page limit")
     return out
 
 
@@ -210,8 +275,8 @@ def _etherscan_first_gas(chain, address, budget, get, fresh_max) -> dict | None:
     if len(rows) > fresh_max:
         return None                        # an established address
     for r in rows:
-        if ((r.get("to") or "").lower() == address and str(r.get("isError")) != "1"
-                and str(r.get("value") or "0") not in ("0", "")):
+        if ((r.get("to") or "").lower() == address and not failed_or_removed(r)
+                and _positive(r.get("value"))):
             return {"from": (r.get("from") or "").lower(), "ts": int(r.get("timeStamp") or 0),
                     "tx_hash": (r.get("hash") or "").lower(), "fresh": True}
     return None
@@ -235,7 +300,8 @@ def first_gas(chain: str, address: str, *, budget: Budget, get=None,
         return None
     doc = _call(f"{host}/api/v2/addresses/{address}/transactions", {"filter": "to"}, budget, get)
     rows = [i for i in doc.get("items") or [] if isinstance(i, dict)
-            and str(i.get("value") or "0") not in ("0", "")
+            and _eligible_inbound(i, address)
+            and _positive(i.get("value"))
             and (i.get("from") or {}).get("hash")]
     if not rows:
         return None
@@ -250,6 +316,9 @@ def _etherscan_tx_logs(chain, tx_hash, budget, get) -> list[dict]:
     receipt = doc.get("result")
     if not isinstance(receipt, dict) or not isinstance(receipt.get("logs"), list):
         raise ReadError(f"etherscan receipt: {str(doc)[:160]}")
+    if (receipt.get("status") in ("0x0", "0", False) or
+            (receipt.get("transactionHash") or tx_hash).lower() != tx_hash.lower()):
+        raise ReadError("failed or mismatched transaction receipt")
     return [{"address": (x.get("address") or "").lower(), "topics": x.get("topics") or [],
              "data": x.get("data") or "0x", "logIndex": x.get("logIndex") or "0x",
              "transactionHash": (x.get("transactionHash") or tx_hash).lower(),

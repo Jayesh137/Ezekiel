@@ -13,9 +13,8 @@ his whole world at the cost of one wallet. This module turns that into:
 * a report: per wallet, kinds and statuses; every agent ever approved; builders;
   referral codes; Circle recipients by chain; destinations outside his
   perimeter; failed actions (an intended destination is evidence too);
-* one check nobody else makes: a historical agent of his whose CURRENT owner
-  (`userRole`) is another account — an agent key reused by a second account is
-  his (CRITICAL through `alert_explicit_link`);
+* a check for historical agent keys currently assigned to another account.
+  Reuse can reflect delegation to a service. Ownership remains unverified.
 * candidates: every outside destination is registered for the per-wallet
   detectors. Nothing here mints a vote.
 
@@ -27,6 +26,7 @@ the shell.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import UTC, datetime
 
@@ -71,11 +71,23 @@ def cluster_of(config: dict) -> set[str]:
 
 
 def by_wallet(rows: list[dict]) -> dict[str, list[dict]]:
-    """Replica rows grouped by user, each parsed by `hl_actions.own_actions`."""
+    """Keep the execution status and scope for later authority review.
+
+    The explorer-compatible shape alone collapses absent status and success
+    into the same null error. Legacy rows lacking status remain ambiguous.
+    """
     grouped: dict[str, list[dict]] = defaultdict(list)
     for row in rows or []:
-        grouped[row["user"]].append(rc.as_explorer_row(row))
-    return {w: own_actions(ex, w) for w, ex in grouped.items()}
+        wallet = row["user"]
+        parsed = own_actions([rc.as_explorer_row(row)], wallet)
+        if parsed and parsed[0]["type"] in ("approveAgent", "convertToMultiSigUser", "multiSig"):
+            action = parsed[0]
+            action["replica_status"] = row.get("status")
+            action["vault_address"] = row.get("vault_address")
+            if not row.get("status"):
+                action["error"] = "unverified replica status"
+        grouped[wallet].extend(parsed)
+    return dict(grouped)
 
 
 def dedupe_key(action: dict) -> tuple:
@@ -210,11 +222,13 @@ def agents_to_check(reports: dict, previous: dict | None, now_ms: int,
     for wallet, rep in (reports or {}).items():
         for ag in rep.get("agents") or []:
             addr = _low(ag.get("address"))
-            if not addr:
+            if not addr or addr == "0x" + "0" * 40 or addr == wallet:
                 continue
-            last = (prev.get(addr) or {}).get("checked_ms")
-            if last is None or now_ms - int(last) >= AGENT_RECHECK_MS:
-                due.append((last or 0, addr, wallet))
+            saved = prev.get(addr) or {}
+            last = saved.get("checked_ms")
+            delay = 6 * 3_600_000 if saved.get("read_ok") is False else AGENT_RECHECK_MS
+            if type(last) is not int or last > now_ms or now_ms - last >= delay:
+                due.append((last if type(last) is int else 0, addr, wallet))
     due.sort()
     return [(a, w) for _, a, w in due[:limit]]
 
@@ -223,10 +237,8 @@ def check_agent_owners(pairs: list[tuple[str, str]], cluster: set, fetch, now_ms
                        previous: dict | None = None, *, sleep=None) -> tuple[dict, list[dict]]:
     """Ask `userRole` for each agent. `fetch(body)` is `utils.hl_read`'s shape
     ({"ok", "data", "error"}) or a fake. Returns (readings by agent, findings):
-    a finding is an agent approved by his wallet whose current owner is an
-    account outside the cluster — the strongest kind of link this project
-    knows, since only the owner can approve an agent. An unreadable answer is
-    recorded as unread, never as "owned by nobody" (rule 5)."""
+    a historical key now authorised by another account. Delegation can
+    explain reuse. An unreadable answer is recorded as unread."""
     from src.hl_identity import parse_role
     readings = dict(previous or {})
     findings = []
@@ -235,19 +247,25 @@ def check_agent_owners(pairs: list[tuple[str, str]], cluster: set, fetch, now_ms
         if sleep:
             sleep(0.3)
         ok = isinstance(got, dict) and got.get("ok") and isinstance(got.get("data"), dict)
-        if not ok:
+        role = parse_role(got["data"]) if ok else {}
+        owner = role.get("owner")
+        peer = owner or role.get("master")
+        valid = role.get("role") in ("user", "vault", "missing") or (
+            role.get("role") in ("agent", "subAccount") and peer
+            and re.fullmatch("0x[0-9a-f]{40}", peer)
+            and peer not in (agent, "0x" + "0" * 40))
+        if not valid:
+            error = got.get("error") if isinstance(got, dict) else None
             readings[agent] = {**(readings.get(agent) or {}), "approved_by": wallet,
                                "checked_ms": now_ms, "read_ok": False,
-                               "error": (got or {}).get("error") if isinstance(got, dict) else "no answer"}
+                               "error": error or "invalid or unreadable userRole"}
             continue
-        role = parse_role(got["data"])
-        owner = role.get("owner")
         readings[agent] = {"approved_by": wallet, "checked_ms": now_ms, "read_ok": True,
                            "role": role.get("role"), "owner": owner}
         if role.get("role") == "agent" and owner and owner not in cluster:
             findings.append({"agent": agent, "approved_by": wallet, "owner": owner,
-                             "why": (f"agent {agent[:10]}… was approved by {wallet[:10]}… and "
-                                     f"Hyperliquid now resolves it to {owner[:10]}…")})
+                             "why": (f"Agent {agent} appeared in an approval for {wallet[:10]}… "
+                                     f"and Hyperliquid now resolves it to {owner[:10]}…")})
     return readings, findings
 
 

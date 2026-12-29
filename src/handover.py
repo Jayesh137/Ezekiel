@@ -27,6 +27,7 @@ candidate for the casebook to weigh against the others.
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 
 MIN_USD = 1_000_000.0
@@ -47,8 +48,9 @@ SIZE_TOLERANCE = 1e-9
 
 def usd(fill: dict) -> float:
     try:
-        return float(fill["sz"]) * float(fill["px"])
-    except (KeyError, TypeError, ValueError):
+        sz, px = float(fill["sz"]), float(fill["px"])
+        return sz * px if min(sz, px) > 0 and math.isfinite(sz * px) else 0.0
+    except (KeyError, TypeError, ValueError, OverflowError):
         return 0.0
 
 
@@ -63,40 +65,59 @@ def opens(fill: dict) -> bool:
 def large_closes(fills: list, min_usd: float = MIN_USD) -> list[dict]:
     """His fills worth naming a counterparty for: one fill, one trade id."""
     return [f for f in fills or [] if isinstance(f, dict) and f.get("tid") is not None
+            and type(f.get("time")) is int and f["time"] > 0 and f.get("coin")
             and closes(f) and usd(f) >= min_usd]
 
 
-def counterparty(sqd_fills: list, tid, me: str) -> str | None:
-    """The other user in trade `tid`, from SQD fills, or None when not seen."""
+def counterparty(sqd_fills: list, tid, me: str, fill=None) -> str | None:
+    """Require both parties to one trade. The 50-bit tid alone can repeat.
+
+    Older local SQD records may lack time. The confirming venue fill must
+    always supply the exact timestamp, coin and trade ID.
+    """
     me = (me or "").lower()
+    participants = set()
     for f in sqd_fills or []:
-        if f.get("tid") == tid and (f.get("user") or "").lower() != me:
-            return (f.get("user") or "").lower() or None
-    return None
+        if not isinstance(f, dict) or f.get("tid") != tid or not f.get("user"):
+            continue
+        if fill and (f.get("coin") != fill.get("coin")
+                     or ("time" in f and f["time"] != fill.get("time"))):
+            continue
+        participants.add(f["user"].lower())
+    if len(participants) != 2 or me not in participants:
+        return None
+    return (participants - {me}).pop()
 
 
 def is_handover(his: dict, theirs: list, tid) -> dict | None:
     """The counterparty's own fill in trade `tid`, when it opened from flat at
     his size. `theirs` is the counterparty's fills around the trade, from
     Hyperliquid (which carries `startPosition` and `dir`)."""
-    for f in theirs or []:
-        if f.get("tid") != tid:
-            continue
-        try:
-            start = float(f.get("startPosition"))
-            size = float(f.get("sz"))
-            his_size = float(his.get("sz"))
-        except (TypeError, ValueError):
-            return None
-        if start == 0.0 and opens(f) and abs(size - his_size) <= SIZE_TOLERANCE * max(1.0, his_size):
-            return f
+    hits = [f for f in theirs or [] if isinstance(f, dict) and f.get("tid") == tid
+            and f.get("coin") == his.get("coin") and f.get("time") == his.get("time")]
+    if len(hits) != 1 or not usd(hits[0]) or not usd(his):
         return None
-    return None
+    f = hits[0]
+    if (f.get("hash") and his.get("hash") and f["hash"] != his["hash"]):
+        return None
+    if {f.get("side"), his.get("side")} != {"A", "B"}:
+        return None
+    if (not closes(his) or not opens(f)
+            or f["dir"].removeprefix("Open ") != his["dir"].removeprefix("Close ")):
+        return None
+    try:
+        if float(f.get("startPosition")) != 0.0:
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return f if (float(f["px"]) == float(his["px"]) and math.isclose(
+        float(f["sz"]), float(his["sz"]), rel_tol=SIZE_TOLERANCE)) else None
 
 
 def finding(wallet: str, his: dict, cp: str, their_fill: dict, *, baseline: bool) -> dict:
     return {
         "wallet": wallet, "counterparty": cp, "coin": his.get("coin"),
+        "key": pending_key(wallet, his),
         "tid": his.get("tid"), "hash": his.get("hash"),
         "time": his.get("time"),
         "at": datetime.fromtimestamp(int(his.get("time") or 0) / 1000, UTC).isoformat(),
@@ -123,7 +144,7 @@ def judge_fill(wallet: str, his: dict, *, his_set: set, sqd_window, their_fills,
     tid = his.get("tid")
     cp = None
     for blocks in (NARROW_BLOCKS, WIDE_BLOCKS):
-        cp = counterparty(sqd_window(his.get("coin"), int(his.get("time")), blocks), tid, wallet)
+        cp = counterparty(sqd_window(his.get("coin"), int(his.get("time")), blocks), tid, wallet, his)
         if cp:
             break
     if not cp:
@@ -138,7 +159,7 @@ def judge_fill(wallet: str, his: dict, *, his_set: set, sqd_window, their_fills,
 
 
 def pending_key(wallet: str, fill: dict) -> str:
-    return f"{wallet}:{fill.get('tid')}"
+    return f"{wallet}:{fill.get('time')}:{fill.get('coin')}:{fill.get('tid')}"
 
 
 def merge_pending(previous: list, new: list, *, keep: int = KEEP_PENDING) -> list:
@@ -156,8 +177,8 @@ def merge_pending(previous: list, new: list, *, keep: int = KEEP_PENDING) -> lis
 
 
 def merge_findings(previous: list, new: list, *, keep: int = KEEP_FINDINGS) -> list:
-    by_key = {(f.get("wallet"), f.get("tid")): f for f in previous or [] if isinstance(f, dict)}
+    by_key = {pending_key(f.get("wallet"), f): f for f in previous or [] if isinstance(f, dict)}
     for f in new or []:
-        by_key.setdefault((f.get("wallet"), f.get("tid")), f)
+        by_key.setdefault(pending_key(f.get("wallet"), f), f)
     rows = sorted(by_key.values(), key=lambda f: int(f.get("time") or 0))
     return rows[-keep:]

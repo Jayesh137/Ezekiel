@@ -26,11 +26,13 @@ websocket, so everything downstream (sketches, census, newcomers) is unchanged.
 from __future__ import annotations
 
 import json
+import math
 import time
 
 PORTAL = "https://portal.sqd.dev/datasets/hyperliquid-fills"
 FILL_FIELDS = {"user": True, "coin": True, "px": True, "sz": True, "time": True,
-               "tid": True, "side": True, "hash": True, "crossed": True}
+               "tid": True, "side": True, "hash": True, "crossed": True,
+               "oid": True, "twapId": True}
 BLOCK_FIELDS = {"number": True, "timestamp": True}
 # Measured: ~14 L1 blocks a second, so a window in minutes is ~840 blocks a minute.
 BLOCKS_PER_MINUTE = 840
@@ -88,13 +90,15 @@ def normalise_fill(raw: dict, block: int | None = None) -> dict | None:
     coin = raw.get("coin")
     try:
         px, sz, ts = float(raw.get("px")), float(raw.get("sz")), int(raw.get("time"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    if not user.startswith("0x") or not coin or sz <= 0 or px <= 0:
+    if (not user.startswith("0x") or not coin or sz <= 0 or px <= 0
+            or not math.isfinite(px) or not math.isfinite(sz)):
         return None
     return {"user": user, "coin": str(coin), "px": px, "sz": sz, "time": ts,
             "side": raw.get("side"), "hash": raw.get("hash"), "tid": raw.get("tid"),
-            "crossed": bool(raw.get("crossed")), "block": block}
+            "oid": raw.get("oid"), "twapId": raw.get("twapId"),
+            "crossed": raw.get("crossed") is True, "block": block}
 
 
 def parse_lines(text: str) -> tuple[list[dict], int | None, int | None]:
@@ -140,7 +144,7 @@ def stream(from_block: int, to_block: int, *, coins=None, users=None, post=None,
     fills: list[dict] = []
     cursor = int(from_block)
     last_block = last_ts = None
-    requests_made = overloads = total_bytes = 0
+    requests_made = overloads = refusals = total_bytes = 0
     complete = False
     # Measured 2026-10-14: "overloaded" (529) is answered per request SHAPE —
     # the same range refused at one width is served at a narrower one in the
@@ -151,7 +155,9 @@ def stream(from_block: int, to_block: int, *, coins=None, users=None, post=None,
     while cursor <= to_block:
         if requests_made >= max_requests or total_bytes >= max_bytes:
             break
-        stop = int(to_block) if narrow is None else min(int(to_block), cursor + narrow)
+        # SQD's upper bound is inclusive. Asking for 1,501 at a floor of
+        # 1,500 would repeat the same 529 until the request budget ran out.
+        stop = int(to_block) if narrow is None else min(int(to_block), cursor + narrow - 1)
         body = {**body_base, "fromBlock": cursor, "toBlock": stop}
         try:
             r = post(f"{PORTAL}/stream", body)
@@ -160,6 +166,7 @@ def stream(from_block: int, to_block: int, *, coins=None, users=None, post=None,
         requests_made += 1
         status = getattr(r, "status_code", None)
         if status == OVERLOAD_STATUS:
+            refusals += 1
             span = stop - cursor + 1
             if span > MIN_NARROW_BLOCKS:
                 narrow = max(MIN_NARROW_BLOCKS, span // 2)
@@ -191,7 +198,7 @@ def stream(from_block: int, to_block: int, *, coins=None, users=None, post=None,
         if narrow is not None:
             # Served: widen again, so one refusal does not price the whole walk.
             narrow = narrow * 2 if narrow * 2 < int(to_block) - cursor else None
-    return {"fills": fills, "last_block": last_block, "last_ts": last_ts,
+    return {"fills": fills, "last_block": last_block, "last_ts": last_ts, "refusals": refusals,
             "requests": requests_made, "overloads": overloads, "bytes": total_bytes,
             "complete": complete}
 
@@ -199,17 +206,33 @@ def stream(from_block: int, to_block: int, *, coins=None, users=None, post=None,
 def taker_orders(fills: list[dict]) -> list[dict]:
     """Group a user's crossing fills into taker orders, in `tape.taker_orders` shape.
 
-    `crossed` is the fill's own statement that it took liquidity; fills of one
-    taker order share its L1 hash. Maker fills are left out, exactly as the
-    websocket tape only ever saw the aggressor.
+    A batch can submit several orders with one hash. Native TWAP slices
+    even have a zero hash. Use an order ID when available and only use a
+    nonzero hash as a fallback for older records. The fill ID spans coin,
+    time and trade ID, scoped to the crossing account.
     """
     groups: dict = {}
+    seen = set()
     for fill in fills or []:
-        if not fill.get("crossed"):
+        if fill.get("crossed") is not True:
             continue
-        key = (fill.get("hash"), fill["user"], fill["coin"])
-        order = groups.setdefault(key, {"wallet": fill["user"], "coin": fill["coin"],
-                                        "side": fill.get("side"), "base_size": 0.0,
+        wallet, coin, side = fill["user"], fill["coin"], fill.get("side")
+        oid, tx, tid = fill.get("oid"), fill.get("hash"), fill.get("tid")
+        if isinstance(oid, str) and len(oid) <= 20 and oid.isdecimal():
+            oid = int(oid)
+        if not isinstance(oid, int) or isinstance(oid, bool) or oid <= 0:
+            oid = None
+        if oid is None and (not tx or tx == "0x" + "0" * 64):
+            continue
+        if tid is not None:
+            identity = (wallet, coin, fill["time"], tid)
+            if identity in seen:
+                continue
+            seen.add(identity)
+        key = (wallet, coin, side, oid if oid is not None else tx)
+        order = groups.setdefault(key, {"wallet": wallet, "coin": coin,
+                                        "oid": oid, "hash": tx, "twapId": fill.get("twapId"),
+                                        "side": side, "base_size": 0.0,
                                         "t": fill["time"], "first_px": fill["px"], "taker": True})
         order["base_size"] += fill["sz"]
         if fill["time"] < order["t"]:

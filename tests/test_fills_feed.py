@@ -174,3 +174,16 @@ def test_stream_halves_a_refused_range_and_widens_again_once_served():
     assert out["complete"] and out["last_block"] == 20_000 and waits == []
     assert asked[0] == 20_001 and min(asked) >= ff.MIN_NARROW_BLOCKS
     assert out["overloads"] == 0, "a refusal answered by narrowing is not an overload wait"
+
+
+def test_smallest_inclusive_range_backs_off_instead_of_resending_the_same_1501_blocks():
+    waits, requests = [], []
+
+    def post(url, body):
+        requests.append((body["fromBlock"], body["toBlock"]))
+        return _Resp(529, "overloaded", {"retry-after": "7"})
+
+    result = ff.stream(1, 1501, post=post, sleep=waits.append, max_overloads=1)
+    assert requests == [(1, 1501), (1, 1500), (1, 1500)]
+    assert waits == [7]
+    assert result["refusals"] == 3 and not result["complete"] and result["last_block"] is None

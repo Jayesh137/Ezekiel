@@ -19,7 +19,7 @@ import requests
 
 API = "https://api.hyperunit.xyz/operations/"
 PACE_SECONDS = 1.0
-FAILED_STATES = {"failed", "error", "cancelled", "canceled", "rejected", "refunded"}
+FAILED_STATES = {"failed", "failure", "error", "cancelled", "canceled", "rejected", "refunded"}
 
 
 class UnitReadError(RuntimeError):
@@ -77,18 +77,22 @@ def normalise(op) -> dict | None:
             "counterparty": counterparty, "counterparty_raw": None, "chain": chain,
             "asset": str(op.get("asset") or "").lower() or None,
             "amount_native": op.get("sourceAmount"), "amount_usd": None,
+            "destination_ref": str(op.get("destinationTxHash") or "").strip(),
             "ts": _ts(op.get("opCreatedAt")), "ref": ref, "state": op.get("state"),
             "event_id": f"unit:{ref}" if ref else None}
 
 
 def events(doc) -> list[dict]:
-    out, seen = [], set()
+    out, seen = [], {}
     for op in (doc or {}).get("operations") or []:
         row = normalise(op)
         if row is None:
             continue
-        key = row["event_id"] or (row["hl_account"], row["counterparty"], row["ts"])
+        key = ((row["direction"], row["chain"], row["ref"]) if row["ref"]
+               else (row["hl_account"], row["counterparty"], row["ts"]))
         if key not in seen:
-            seen.add(key)
+            seen[key] = row
             out.append(row)
+        elif seen[key] != row:
+            seen[key]["ambiguous"] = True
     return out

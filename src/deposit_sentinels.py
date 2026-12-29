@@ -1,12 +1,10 @@
 # src/deposit_sentinels.py
-"""His private exchange deposit addresses, and anyone else who pays into them.
+"""Monitor payers into exchange destinations used by configured accounts.
 
-A CEX deposit address belongs to one exchange account. `linkage.py` has used
-that since 2026-09-10 — "address reuse is the strongest single signal" — but
-only from one side: it compares the OUTBOUND destinations of wallets we have
-swept. A wallet we never swept is invisible to it however many times it paid
-his deposit address, even though the deposit address's own sweep holds every
-payment it ever received.
+The destination's history can expose new senders even when the forward
+search has never visited them. A broker, shared exchange infrastructure,
+address reassignment or a third-party payment may explain the overlap.
+Ownership and activity inside exchange custody remain unobserved.
 
 Measured 2026-09-16 on the one that is live, `0x8570c2ae…` (forwards 100% of
 $230.9M to Binance; the treasury paid it on 2026-08-15): every sender it has
@@ -27,11 +25,8 @@ So this module reads the relationship from the deposit address's side:
   own sweeper) is busy, and its senders share nothing. Unmeasured is pending,
   never a sentinel. An operator-configured `sentinel_addresses` entry is ground
   truth and needs no inference.
-- Membership is **sticky**, kept in this detector's own file. A deposit address
-  is a permanent fact; the graph that inferred it is volatile (node budgets,
-  decaying edges), and a finding reachable only through another detector's
-  output is one vector wearing two names — the lesson
-  `roster.linkage_from_first_funders` was written for.
+- Retain measured destinations between graph refreshes. Recheck for
+  infrastructure evidence and avoid counting the same relationship twice.
 - A **sharer** is a non-cluster sender that paid a sentinel at least
   `MIN_SENDER_USD` of measured value. Dust and zero-value transfers are the
   shape of address poisoning (`0xf0775c88…719e` imitating `0xf078969e…` is in
@@ -249,6 +244,7 @@ def sharers(sentinel_senders: dict, classes: dict) -> list[dict]:
     for sentinel, found in sorted((sentinel_senders or {}).items()):
         for addr, e in sorted(found.items()):
             out.append({"sentinel": sentinel, "address": addr,
+                        "relation": "shared_destination", "ownership": "unverified",
                         "class": classes.get(addr, CLASS_UNMEASURED),
                         "usd": round(e["usd"], 2), "count": e["count"],
                         "first_ts": e["first_ts"], "last_ts": e["last_ts"],

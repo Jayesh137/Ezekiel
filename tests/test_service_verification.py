@@ -188,3 +188,21 @@ def test_verify_fan_services_reports_what_it_could_not_measure(monkeypatch, tmp_
     # Which ones, so the blind reading names them (2026-12-11: twelve addresses
     # failed every run and nothing said which).
     assert stats["failed_sample"] and all(k.startswith("arbitrum:0x") for k in stats["failed_sample"])
+
+
+def test_activity_order_shares_slots_across_hosts_and_rotates_after_failures():
+    class Cache:
+        def needs_lookup(self, addr, chain):
+            return addr != "cached"
+
+    best = {**{str(i): (i, "ethereum") for i in range(44)},
+            "arb": (10, "arbitrum"), "base": (9, "base"), "cached": (9, "base")}
+    def order(slot):
+        result = list(tg._activity_order([*best, "missing"], best, Cache(), slot))
+        assert len(result) == len(set(result)) == len(best)
+        assert result[0] == "cached"
+        assert {best[a][1] for a in result[1:4]} == {"arbitrum", "base", "ethereum"}
+        return [a for a in result if best[a][1] == "ethereum"]
+
+    assert order(0)[0] != order(1)[0]
+    assert not list(tg._activity_order({}, {}, Cache(), 0))

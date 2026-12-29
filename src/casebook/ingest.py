@@ -75,6 +75,18 @@ def rejudge_all(cases: dict, activity_table: dict | None, config: dict, *, at_ms
     return events
 
 
+def rejudge_watchlist_all(cases: dict, config: dict, data_dir, *, at_ms: int, origin: str,
+                          blocked=frozenset()) -> list:
+    from src.boundary.perimeter import review_only_members
+
+    review = review_only_members(data_dir, config)
+    events = []
+    for address, case in cases.items():
+        if address not in blocked:
+            events += casefile.rejudge_watchlist(case, review, at_ms=at_ms, origin=origin)
+    return events
+
+
 def void_pre_fix_all(cases: dict, *, at_ms: int, origin: str, blocked=frozenset()) -> list:
     """`cases.void_pre_fix` and `cases.void_grid_birth` on every readable case. They
     need no measurement, so they run whether or not the activity table can be read."""

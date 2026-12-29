@@ -176,9 +176,21 @@ def capital_entry(case: dict) -> dict | None:
             "summary": f"Has held ${peak:,.0f} on Hyperliquid"}
 
 
-def scored_evidence(case: dict) -> dict:
+def scored_evidence(case: dict, cluster_wallets=None) -> dict:
     """The case's stored evidence plus its derived capital item."""
     evidence = dict(case.get("evidence") or {})
+    if cluster_wallets is not None:
+        # An old standing observation remains in the timeline. Its anchor
+        # must still be trusted for the observation to affect ranking.
+        from src.twap_mirror import scoreable
+        for key, item in list(evidence.items()):
+            kind = item.get("kind")
+            if kind not in {"position_handover", "twap_mirror"}:
+                continue
+            rows = (item.get("facts") or {}).get("twaps" if kind == "twap_mirror" else "trades")
+            if rows and not any(r.get("wallet") in cluster_wallets and
+                                (kind != "twap_mirror" or scoreable(r)) for r in rows):
+                del evidence[key]
     entry = capital_entry(case)
     if entry is not None:
         evidence["capital"] = entry
@@ -189,7 +201,7 @@ def score_all(cases: dict, cluster_wallets: set) -> dict[str, dict]:
     """Every case's score. A cluster is one operator: its members share one score over
     the union of their items (per family, the strongest member's value, never a sum)."""
     ids = clusters(cases, cluster_wallets)
-    solo = {a: score_evidence(scored_evidence(c), excluded=bool(c.get("excluded")))
+    solo = {a: score_evidence(scored_evidence(c, cluster_wallets), excluded=bool(c.get("excluded")))
             for a, c in cases.items()}
     members: dict[str, list] = {}
     for address, cid in ids.items():
@@ -200,7 +212,7 @@ def score_all(cases: dict, cluster_wallets: set) -> dict[str, dict]:
         for m in group:
             if cases[m].get("excluded"):
                 continue
-            for key, entry in scored_evidence(cases[m]).items():
+            for key, entry in scored_evidence(cases[m], cluster_wallets).items():
                 merged[f"{m}:{key}"] = entry
         shared[cid] = score_evidence(merged)
     out = {}

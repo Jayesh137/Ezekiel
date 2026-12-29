@@ -69,6 +69,34 @@ def test_two_deposits_of_the_same_size_are_not_guessed():
                                    call=call) is None
 
 
+def test_single_message_for_somebody_else_cannot_resolve_a_credit():
+    call, _ = chain("cctp")
+    assert hyperevm.deposit_source(HOLDER, 29_942.04, FX["cctp"]["block_ts"], call=call) is None
+    assert hyperevm.deposit_source(CCTP_ACCOUNT, 29_942.05, FX["cctp"]["block_ts"], call=call) is None
+
+
+def test_transfer_and_core_event_must_have_the_same_successful_receipt():
+    call, _ = chain("cctp")
+    def broken(method, params):
+        if method == "eth_getTransactionReceipt":
+            return {"logs": FX["cctp"]["receipt_logs"], "status": "0x0"}
+        return call(method, params)
+    assert hyperevm.deposit_source(CCTP_ACCOUNT, 29_942.04, FX["cctp"]["block_ts"], call=broken) is None
+
+
+def test_a_transfer_alone_does_not_name_a_different_core_user():
+    call, _ = chain("holder")
+    assert hyperevm.deposit_source(CCTP_ACCOUNT, 10_000_000.0, FX["holder"]["block_ts"], call=call) is None
+
+
+def test_unavailable_receipt_is_a_failed_read():
+    call, _ = chain("cctp")
+    def pending(method, params):
+        return None if method == "eth_getTransactionReceipt" else call(method, params)
+    with pytest.raises(hyperevm.EvmReadError):
+        hyperevm.deposit_source(CCTP_ACCOUNT, 29_942.04, FX["cctp"]["block_ts"], call=pending)
+
+
 def test_no_deposit_of_that_size_is_none_not_an_error():
     call, _ = chain("holder")
     assert hyperevm.deposit_source(HOLDER, 123_456.0, FX["holder"]["block_ts"], call=call) is None

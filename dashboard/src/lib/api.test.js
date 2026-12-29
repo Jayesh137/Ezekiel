@@ -136,13 +136,42 @@ test('perimeter rows are ordered by role strength', () => {
 
 test('provenance rows carry a readable verdict', () => {
 	const rows = provenanceRows({ recent: [{ account: '0x9', verdict: 'same_exchange', routes: ['bridge2'], usd: 1, hop1: [], resolved_at: 1 }] });
-	assert.equal(rows[0].verdictLabel, 'Funded by his exchange');
+	assert.equal(rows[0].verdictLabel, 'Shared exchange contact');
 	assert.deepEqual(provenanceRows({}), []);
+});
+
+test('trace retains the two amounts, source references, delivery and read coverage separately', () => {
+	const lead = { key: 'hit', kind: 'provenance_touches_his_world', source_refs: ['0xabc'],
+		entry_ref: '0xdef', source_usd: 2e5, source_chain: 'arbitrum', source_ts: 111, usd: 1e6,
+		partial: true, severity: 'HIGH', ts: 120 };
+	const [hit] = traceFindings(null, { findings: [lead], alerted: ['hit'] });
+	assert.equal(hit.sourceUsd, 2e5);
+	assert.equal(hit.usd, 1e6);
+	assert.deepEqual(hit.sourceRefs, ['0xabc']);
+	assert.equal(hit.entryRef, '0xdef');
+	assert.equal(hit.sourceChain, 'arbitrum');
+	assert.equal(hit.partial, true);
+	assert.equal(hit.alerted, true);
+	assert.equal(traceFindings(null, { findings: [lead] })[0].alerted, false);
+	const [review] = provenanceRows({recent: [{account: '0xa', complete: false, hop1: [{context_only:true}]}]});
+	assert.equal(review.partial, true);
+	assert.equal(review.hop1[0].context_only, true);
 });
 
 test('the trace feeds are on the detector list', () => {
 	const names = new Set(FEEDS2.map((f) => f.name.toLowerCase()));
-	for (const n of ['boundary attribution', 'his perimeter', 'funding provenance']) assert.ok(names.has(n), n);
+	for (const n of ['boundary attribution', 'his perimeter', 'funding provenance', 'split funding', 'twap mirror']) assert.ok(names.has(n), n);
+});
+
+test('a recent split funding or order report with a gap is visibly incomplete', () => {
+	const now = Date.parse('2026-12-05T15:12:00Z');
+	const doc = { computed_at: '2026-12-05T15:11:00Z', status: 'partial' };
+	for (const name of ['Split funding', 'TWAP mirror']) {
+		const feed = FEEDS2.find((f) => f.name === name);
+		assert.equal(feedStatus(doc, feed, {}, now).status, 'partial');
+		assert.equal(feedStatus(doc, feed, {}, now + 86400000).status, 'stale');
+		assert.equal(feedStatus(doc, feed, { [name.toLowerCase()]: doc.computed_at }, now).status, 'blind');
+	}
 });
 
 import { executionGate } from './api.js';

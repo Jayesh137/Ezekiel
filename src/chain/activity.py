@@ -19,8 +19,10 @@ after it ages; a failed read is never cached, and a caller must treat None as
 """
 
 import json
+import re
 import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import requests
@@ -85,6 +87,11 @@ CODE_RPC = {
     "optimism": "https://optimism-rpc.publicnode.com",
 }
 
+# Both Ethereum address endpoints returned 403 for the graph's failed
+# sample on Dec 29. A low nonce alone cannot clear a service on these
+# chains. Only a positive contract or activity veto is usable.
+VETO_CHAINS = {"ethereum": 1, "optimism": 10}
+
 # Every chain a reading can be taken on, for callers that iterate them.
 MEASURABLE_CHAINS = tuple(HOSTS) + tuple(RPC_HOSTS)
 
@@ -116,7 +123,8 @@ def fetch_bytecode(address: str, chain: str, *, post=None,
 
 
 def fetch_rpc_activity(address: str, chain: str, *, post=None,
-                       timeout: float = 30.0, url: str | None = None) -> dict | None:
+                       timeout: float = 30.0, url: str | None = None,
+                       expected_chain_id: int | None = None) -> dict | None:
     """Bytecode and nonce over JSON-RPC, for a chain with no Blockscout host.
 
     None when the chain has no RPC here or the call failed — never a guessed
@@ -134,13 +142,22 @@ def fetch_rpc_activity(address: str, chain: str, *, post=None,
     body = [{"jsonrpc": "2.0", "id": 1, "method": "eth_getCode", "params": [a, "latest"]},
             {"jsonrpc": "2.0", "id": 2, "method": "eth_getTransactionCount",
              "params": [a, "latest"]}]
+    if expected_chain_id is not None:
+        body.append({"jsonrpc": "2.0", "id": 3, "method": "eth_chainId", "params": []})
     try:
         r = post(url, json=body, timeout=timeout)
         if r.status_code != 200:
             return None
-        got = {x.get("id"): x.get("result") for x in r.json() if isinstance(x, dict)}
+        replies = r.json()
+        got = {x.get("id"): x.get("result") for x in replies if isinstance(x, dict)}
         code, nonce = got.get(1), got.get(2)
         if not isinstance(code, str) or not isinstance(nonce, str):
+            return None
+        if expected_chain_id is not None and (
+                len(replies) != 3 or got.get(3) != hex(expected_chain_id)
+                or any(type(x.get("id")) is not int or x.get("error") for x in replies)
+                or not re.fullmatch(r"0x(?:[a-fA-F0-9]{2})*", code)
+                or not re.fullmatch(r"0x(?:0|[a-fA-F1-9][a-fA-F0-9]{0,15})", nonce)):
             return None
         return {"is_contract": code not in ("0x", "0x0", ""),
                 "txs": int(nonce, 16), "token_transfers": 0, "name": None,
@@ -149,15 +166,58 @@ def fetch_rpc_activity(address: str, chain: str, *, post=None,
         return None
 
 
+def _transfer_floor(address, get, timeout):
+    """One address-specific ERC20 count. Never infer inactivity from it.
+
+    Routescan also returns approximations and may silently ignore filters on
+    global endpoints. Bind the sample to the address and chain before using a
+    lower bound. An unavailable count supplies no additional evidence.
+    """
+    url = f"https://api.routescan.io/v2/network/mainnet/evm/1/address/{address}/erc20-transfers?limit=1&count=true"
+    try:
+        response = get(url, timeout=timeout, headers={"accept": "application/json"})
+        if response.status_code != 200:
+            return None
+        doc = response.json()
+        count = doc["count"]
+        item, = doc["items"]
+        if (doc.get("countType") in ("exact", "lowerBound") and type(count) is int and count > 0
+                and str(item["chainId"]) == "1" and address in (item["from"].lower(), item["to"].lower())
+                and re.fullmatch(r"0x[0-9a-fA-F]{64}", item["txHash"])
+                and re.fullmatch(r"0x[0-9a-fA-F]{40}", item["tokenAddress"])):
+            return count
+    except Exception:  # noqa: BLE001 - transport or malformed page
+        return None
+    return None
+
+
+def _gated_veto(address, chain, get, post, timeout, on_partial):
+    """Only decisions supported by minimum activity or observed bytecode."""
+    reply = fetch_rpc_activity(address, chain, post=post, timeout=min(timeout, 5),
+                               url=CODE_RPC[chain], expected_chain_id=VETO_CHAINS[chain])
+    if not reply:
+        return None
+    if reply["is_contract"] or reply["txs"] >= BUSY_ACTIVITY:
+        return reply
+    if chain == "ethereum" and re.fullmatch(r"0x[a-f0-9]{40}", address):
+        floor = _transfer_floor(address, get, min(timeout, 5))
+        if floor and floor + reply["txs"] >= BUSY_ACTIVITY:
+            return {**reply, "token_transfers": floor, "token_transfer_source": "routescan_lower_bound"}
+    if on_partial:
+        on_partial(address, chain)
+    return None
+
+
 def fetch_activity(address: str, chain: str, *, get=None, post=None,
-                   timeout: float = 30.0) -> dict | None:
+                   timeout: float = 30.0, on_partial=None) -> dict | None:
     """One address on one chain: {"is_contract", "txs", "token_transfers", "name"}.
 
     None when the chain has no Blockscout host or either call failed. A 404 is
     a real answer — the address has never been seen there — and is returned as
     zero activity rather than None.
     """
-    host = HOSTS.get((chain or "").lower())
+    chain = (chain or "").lower()
+    host = HOSTS.get(chain)
     if not host:
         return (fetch_rpc_activity(address, chain, post=post, timeout=timeout)
                 if (chain or "").lower() in RPC_HOSTS else None)
@@ -168,10 +228,14 @@ def fetch_activity(address: str, chain: str, *, get=None, post=None,
         r = get(f"{host}/api/v2/addresses/{a}", timeout=timeout, headers=headers)
         if r.status_code in GATED_STATUSES and (chain or "").lower() in RPC_FALLBACK:
             return fetch_rpc_activity(address, chain, post=post, timeout=timeout)
+        if r.status_code in GATED_STATUSES and chain in VETO_CHAINS:
+            return _gated_veto(a, chain, get, post, timeout, on_partial)
         if r.status_code == 404:
             return {"is_contract": False, "txs": 0, "token_transfers": 0, "name": None}
         info = r.json() if r.status_code == 200 else None
         c = get(f"{host}/api/v2/addresses/{a}/counters", timeout=timeout, headers=headers)
+        if c.status_code in GATED_STATUSES and chain in VETO_CHAINS:
+            return _gated_veto(a, chain, get, post, timeout, on_partial)
         if c.status_code != 200:
             return None
         counters = c.json()
@@ -232,7 +296,7 @@ class ActivityCache:
 
     def __init__(self, path: Path, fetcher=None, *, max_lookups: int = 30,
                  seconds: float | None = None, sleep=time.sleep, now=None,
-                 clock=time.monotonic):
+                 clock=time.monotonic, start_on_lookup=False):
         """`max_lookups` bounds CALLS; `seconds` bounds WALL CLOCK.
 
         Both are needed, and only the first existed until 2026-09-12. One
@@ -244,9 +308,11 @@ class ActivityCache:
 
         `seconds=None` keeps the old unbounded behaviour for callers that
         genuinely want it (and for `max_lookups=0`, which spends nothing).
+        The trace job has an independent outer deadline and can start its
+        shorter timer on the first uncached, supported lookup.
         """
         self.path = Path(path)
-        self._fetch = fetcher or fetch_activity
+        self._fetch = fetcher or partial(fetch_activity, on_partial=self._partial)
         self.max_lookups = int(max_lookups)
         self.seconds = None if seconds is None else float(seconds)
         self.lookups = 0
@@ -256,10 +322,13 @@ class ActivityCache:
         self.failed = 0
         # Which ones, so a blind reading names its addresses (bounded).
         self.failed_keys: list[str] = []
+        self.partial = 0
+        self.partial_keys: list[str] = []
+        self._review_keys: set[str] = set()
         self.out_of_time = False
         self._sleep = sleep
         self._clock = clock
-        self._started = clock()
+        self._started = None if start_on_lookup else clock()
         self._now = now or (lambda: datetime.now(UTC))
         try:
             self._table = json.loads(self.path.read_text())
@@ -272,12 +341,34 @@ class ActivityCache:
     def key(address: str, chain: str) -> str:
         return f"{(chain or '').lower()}:{(address or '').lower()}"
 
-    def _fresh(self, entry: dict) -> bool:
+    def reconsider_empty(self, address: str, chain: str) -> None:
+        """Recheck zero counters for observed payments at most daily.
+
+        Scope this to the current run without spending a separate lookup budget.
+        """
+        self._review_keys.add(self.key(address, chain))
+
+    def _partial(self, address, chain):
+        self.partial += 1
+        if len(self.partial_keys) < FAILED_KEYS_KEPT:
+            self.partial_keys.append(self.key(address, chain))
+
+    def _fresh(self, entry: dict, key: str = "") -> bool:
         try:
             checked = datetime.fromisoformat(entry["checked_at"])
         except (KeyError, TypeError, ValueError):
             return False
-        return (self._now() - checked).days < REFRESH_DAYS
+        if checked.tzinfo is None:
+            return False
+        retry = key in self._review_keys and not entry.get("txs") and not entry.get("is_contract")
+        return 0 <= (self._now() - checked).days < (1 if retry else REFRESH_DAYS)
+
+    def needs_lookup(self, address: str, chain: str) -> bool:
+        """A fresh cache hit or an unsupported chain spends no provider slot."""
+        if (chain or "").lower() not in MEASURABLE_CHAINS:
+            return False
+        entry = self.cached(address, chain)
+        return not entry or not self._fresh(entry, self.key(address, chain))
 
     def cached(self, address: str, chain: str) -> dict | None:
         """The stored reading, fresh or stale, without spending a lookup."""
@@ -287,7 +378,7 @@ class ActivityCache:
         """A fresh reading, spending one lookup if needed. None if unavailable."""
         k = self.key(address, chain)
         entry = self._table.get(k)
-        if entry and self._fresh(entry):
+        if entry and self._fresh(entry, k):
             return entry
         if (chain or "").lower() not in MEASURABLE_CHAINS:
             # Nothing can read this chain: a coverage gap, never a failed read
@@ -297,6 +388,8 @@ class ActivityCache:
             return entry
         if self.lookups >= self.max_lookups:
             return entry  # stale is better than nothing, and is reported as such
+        if self._started is None:
+            self._started = self._clock()
         if self.seconds is not None and (self._clock() - self._started) >= self.seconds:
             # Out of time. A reading we did not take is None (or a stale entry),
             # never a fabricated one — `unmeasured` is a first-class state here
@@ -304,9 +397,13 @@ class ActivityCache:
             self.out_of_time = True
             return entry
         self.lookups += 1
+        prior_partial = self.partial
         got = self._fetch(address, chain)
         self._sleep(0.35)
         if got is None:
+            if self.partial > prior_partial:
+                # Preserve a prior veto, never refresh an old quiet verdict.
+                return entry if entry and (entry.get("is_contract") or is_busy(entry)) else None
             self.failed += 1
             if len(self.failed_keys) < FAILED_KEYS_KEPT:
                 self.failed_keys.append(k)

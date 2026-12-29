@@ -26,6 +26,10 @@ opens his bursts with him, to the second, corrected for chance) see the whole
 order flow of his markets rather than 150 s in 20 min. The websocket window is
 the fallback when the portal is overloaded or unreadable.
 
+The SQD selector also follows recently active markets where his sizes changed.
+This separate timing screen writes only a bounded review file. It never feeds
+additional markets to the original clip census or its alerts.
+
 `build_report`/`register_hits`/`judge_newcomers`/`fetch_feed_window`/`fold_cofire`
 are pure or injectable and unit-tested; `main` is the network shell (the websocket
 fallback needs the optional `websockets` dependency, requirements-stream.txt).
@@ -39,7 +43,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from src import adaptive_tape as at
 from src import cofire, tape
+from src import execution_program as ep
 from src import fills_feed as ff
 from src import tape_census as tc
 from src.utils import (
@@ -55,6 +61,7 @@ OUT_DIR = DATA_DIR / "tape"
 SKETCH_FILE = OUT_DIR / "sketches.json"
 CENSUS_FILE = OUT_DIR / "census.json"
 COFIRE_FILE = OUT_DIR / "cofire.json"
+REVIEW_FILE = OUT_DIR / "adaptive_review.json"
 DEFAULT_SECONDS = 150
 WS_URL = "wss://api.hyperliquid.xyz/ws"
 # Newcomer birth reads per window: one `portfolio` call each, largest first.
@@ -176,7 +183,8 @@ def fetch_feed_window(markets, *, head=None, stream=None, cursor=None, write=Non
     return {"orders": ff.taker_orders(fills), "fills": len(fills), "from_block": start,
             "to_block": to_block, "last_block": out["last_block"], "last_ts": out.get("last_ts"),
             "head": head, "seconds": seconds, "requests": out["requests"],
-            "overloads": out["overloads"], "bytes": out["bytes"], "complete": out["complete"],
+            "overloads": out["overloads"], "refusals": out.get("refusals", out["overloads"]),
+            "bytes": out["bytes"], "complete": out["complete"],
             "behind_blocks": max(0, head - int(out["last_block"]))}
 
 
@@ -261,6 +269,39 @@ def cluster(config):
         if isinstance(entry, str):
             out.add(entry.lower())
     return out
+
+
+def review_exclusions(config):
+    excluded = cluster(config)
+    excluded.update(w.lower() for w in config.get("known_service_addresses") or [])
+    excluded.update(w.lower() for w in (config.get("discovery") or {}).get("excluded_wallets") or [])
+    for wallet, ruling in (config.get("casebook_rulings") or {}).items():
+        if ruling.get("verdict") in ("him", "not_him"):
+            excluded.add(wallet.lower())
+    return excluded
+
+
+def update_review(orders, reference, config, markets, *, stamp):
+    """One bounded review list. Preserve the most recent evidence across empty runs."""
+    try:
+        previous = json.loads(REVIEW_FILE.read_text(encoding="utf-8"))["leads"]
+    except FileNotFoundError:
+        previous = []
+    excluded = review_exclusions(config)
+    scan = at.review(orders, reference, exclude=excluded)
+    leads = at.retain(previous, scan.pop("leads"), exclude=excluded)
+    summary = {
+        **scan, "retained": len(leads), "reference_before_ms": reference["before_ms"],
+        "target_cadence": reference["cadence"], "extra_markets": reference["recent_orders"],
+        "deferred_markets": reference["deferred"],
+        "unread_markets": sorted(set(reference["markets"]) - set(markets)),
+    }
+    atomic_write_json(REVIEW_FILE, {
+        "computed_at": stamp, "window": summary, "leads": leads,
+        "meaning": "Similar pacing and repeated size only. Shared automation can explain both.",
+        "next_check": "Verify the cited orders and seek independent funding or account evidence.",
+    })
+    return summary
 
 
 def judge_newcomers(rows, target_days, now_day, state, *, fetch, data_dir=None,
@@ -453,6 +494,8 @@ def fold_and_census(trades, target_sig, config, *, now_ms=None, fetch=None, aler
 
 def main():
     import argparse
+
+    from src.fingerprint import load_fills
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, default=DEFAULT_SECONDS)
     args = parser.parse_args()
@@ -463,14 +506,17 @@ def main():
         print("[tape] no target clip table yet; collect fills first")
         return None
     config = load_config()
-    # His markets: the coins he runs clips on, plus his configured HIP-3 dex coins.
-    markets = sorted(set(clips) | {f"{dex}:{c.split(':')[-1]}" for dex in config.get("hip3_dexes", [])
-                                   for c in clips if c.startswith(f"{dex}:")})
+    fills = load_fills()
+    target_orders = ep.reconstruct_orders(fills)
+    today = int(time.time() * 1000) // at.DAY_MS * at.DAY_MS
+    reference = at.reference(target_orders, today)
+    markets = sorted(set(clips) | set(reference["extra"]))
     sketches = load_sketches()   # before the stream: a damaged memory fails fast
     cofire_state = load_cofire_state()
     feed, feed_error, trades = None, None, []
     try:
-        feed = fetch_feed_window(markets)
+        # Commit the cursor only after the reports and detector state have been saved.
+        feed = fetch_feed_window(markets, write=lambda _next: None)
         print(f"[tape] feed: {feed['fills']} fills on {len(markets)} markets, blocks "
               f"{feed['from_block']}-{feed['last_block']} ({feed['seconds']}s of tape) in "
               f"{feed['requests']} request(s), {feed['overloads']} overloaded, "
@@ -479,8 +525,12 @@ def main():
         feed_error = f"{type(exc).__name__}: {exc}"
         print(f"[tape] feed unavailable, falling back to the websocket: {feed_error}")
     if feed is not None:
-        orders, seconds, source, now_ms = feed["orders"], feed["seconds"], "sqd", feed["last_ts"]
+        # Preserve the original stream for the exact detector, census, and co-firing.
+        # Extra markets would break a consecutive run or change the newcomer queue.
+        orders = [o for o in feed["orders"] if o["coin"] in clips]
+        seconds, source, now_ms = feed["seconds"], "sqd", feed["last_ts"]
     else:
+        markets = sorted(clips)  # the fallback has no order IDs for the timing screen
         try:
             trades = stream_trades(markets, args.seconds)
         except Exception as exc:  # noqa: BLE001 - the optional dep or the socket may be unavailable
@@ -498,13 +548,24 @@ def main():
                                             "complete", "behind_blocks")}
                       if feed is not None else None)
     report["feed_error"] = feed_error
+    if feed is not None:
+        report["feed"]["refusals"] = feed.get("refusals", feed["overloads"])
+        # A delayed cursor can reach into an earlier UTC day. Never measure
+        # those orders against a profile containing them or subsequent trades.
+        if feed["orders"] and feed["orders"][0]["t"] < today:
+            cutoff = int(feed["orders"][0]["t"]) // at.DAY_MS * at.DAY_MS
+            reference = at.reference(target_orders, cutoff)
+        report["adaptive_review"] = update_review(
+            feed["orders"], reference, config, markets, stamp=report["computed_at"])
+        report["adaptive_review"]["extra_orders"] = len(feed["orders"]) - len(orders)
+    else:
+        report["adaptive_review"] = {"unread": "websocket has no order IDs"}
     register_hits(report["program_hits"])
 
     from src.alerts import alert_dormancy_handoff
     from src.dormancy import active_days
-    from src.fingerprint import load_fills
     from src.utils import hl_read
-    target_days = active_days(load_fills())
+    target_days = active_days(fills)
     folded = fold_and_census(trades, target_sig, config, fetch=hl_read,
                              alert=alert_dormancy_handoff, sketches=sketches,
                              state=load_dormancy_state(), target_days=target_days,
@@ -536,6 +597,8 @@ def main():
     report["rare_bar"] = folded["rare_bar"]
     report["birth_rejudged"] = rejudged
     save_latest(str(OUT_DIR), report)
+    if feed is not None:
+        write_cursor(FEED_CURSOR, int(feed["last_block"]) + 1)
     print(f"[tape] {source}: {report['taker_orders']} taker orders, {report['distinct_takers']} "
           f"takers, {report['hit_count']} program hits at his clips over {seconds}s")
     c = report["cofire"]

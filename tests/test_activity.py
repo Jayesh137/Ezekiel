@@ -373,3 +373,60 @@ def test_the_cache_names_the_readings_it_could_not_take(tmp_path):
     assert cache.failed == 30
     assert cache.failed_keys[0] == f"ethereum:0x{0:040x}"
     assert len(cache.failed_keys) == act.FAILED_KEYS_KEPT
+
+
+SAMPLE = "0x" + "17" * 20
+
+
+def _rpc(nonce="0x1", code="0x", chain="0x1"):
+    def post(url, json, timeout):
+        assert [v["method"] for v in json] == ["eth_getCode", "eth_getTransactionCount", "eth_chainId"]
+        assert timeout <= 5
+        return _Resp(200, [{"id": 2, "result": nonce}, {"id": 1, "result": code}, {"id": 3, "result": chain}])
+    return post
+
+
+def _blocked_with_floor(count=30_000, kind="lowerBound", chain="1", address=SAMPLE):
+    def get(url, timeout, headers):
+        if "blockscout" in url or "optimism.io" in url:
+            return _Gate(403)
+        assert f"/address/{SAMPLE}/erc20-transfers?limit=1&count=true" in url
+        return _Resp(200, {"count": count, "countType": kind, "items": [{
+            "chainId": chain, "from": address, "to": "0x" + "af" * 20,
+            "txHash": "0x" + "bb" * 32, "tokenAddress": "0x" + "cc" * 20,
+        }]})
+    return get
+
+
+def test_ethereum_gate_can_confirm_vetoes_but_never_infer_quiet():
+    gate = _blocked_with_floor(1)
+    assert act.fetch_activity(SAMPLE, "ethereum", get=gate, post=_rpc()) is None
+    busy = act.fetch_activity(SAMPLE, "ethereum", get=gate, post=_rpc(hex(20_000)))
+    assert act.is_busy(busy) is True and busy["source"] == "rpc"
+    contract = act.fetch_activity(SAMPLE, "ethereum", get=gate, post=_rpc(code="0x6000"))
+    assert contract["is_contract"] is True and act.is_busy(contract) is None
+    assert act.fetch_activity(SAMPLE, "optimism", get=gate, post=_rpc(chain="0xa")) is None
+    assert act.fetch_activity(SAMPLE, "optimism", get=gate, post=_rpc(hex(25_000), chain="0xa"))["txs"] == 25_000
+
+
+def test_a_busy_token_lower_bound_must_name_the_address_and_chain():
+    row = act.fetch_activity(SAMPLE, "ethereum", get=_blocked_with_floor(19_999), post=_rpc())
+    assert act.is_busy(row) is True and row["token_transfer_source"] == "routescan_lower_bound"
+    for args in [{"address": "0x" + "00" * 20}, {"kind": "approx"}, {"chain": "10"},
+                 {"count": "50000"}, {"count": 2}]:
+        assert act.fetch_activity(SAMPLE, "ethereum", get=_blocked_with_floor(**args), post=_rpc()) is None
+    for invalid in [_rpc(chain="0xa"), _rpc(code="garbage"), _rpc(nonce="-1")]:
+        assert act.fetch_activity(SAMPLE, "ethereum", get=_blocked_with_floor(), post=invalid) is None
+
+
+def test_partial_activity_remains_unknown_and_separate_from_transport_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(act.requests, "get", _blocked_with_floor(2))
+    monkeypatch.setattr(act.requests, "post", _rpc())
+    cache = act.ActivityCache(tmp_path / "activity.json", sleep=lambda _: None)
+    assert cache.get(SAMPLE, "ethereum") is None
+    assert cache.cached(SAMPLE, "ethereum") is None
+    assert cache.partial_keys == ["ethereum:" + SAMPLE]
+    assert (cache.lookups, cache.partial, cache.failed) == (1, 1, 0)
+    monkeypatch.setattr(act.requests, "post", lambda *a, **k: _Gate(503))
+    assert cache.get(SAMPLE, "ethereum") is None
+    assert (cache.lookups, cache.partial, cache.failed) == (2, 1, 1)

@@ -170,7 +170,8 @@ jobs:
     # (tests/test_workflow_step_independence.py pins the sum). 129 since the
     # connected-wallets view (4 min) joined on 2026-12-09; 135 since the hedge
     # match (6 min) joined on 2026-12-11.
-    timeout-minutes: 135
+    # Two minutes for rotation replay including one bounded route check.
+    timeout-minutes: 137
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -275,7 +276,7 @@ jobs:
       # outside Hyperliquid, co-funders of single-purpose wallets and quiet
       # funders. Before the graph so its sweeps land in this run's graph, and
       # before the roster so its links vote this run.
-      # Nesting order: engine budget 240s + ~40s substrate load < 8 minutes.
+      # 180s of engine work after the initial full substrate read.
       - name: Run the trace engine
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         env:
@@ -285,7 +286,7 @@ jobs:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           GITHUB_TOKEN: ${{ github.token }}
         timeout-minutes: 8
-        run: exec python scripts/run_trace_engine.py
+        run: exec python scripts/run_trace_engine.py --verify-payments
       # His world as one table (src/boundary/perimeter.py): config, deposit
       # sentinels, the engine's sinks and funders, his Solana identity, large
       # two-way counterparties; then each member put to Hyperliquid. After the
@@ -337,6 +338,10 @@ jobs:
         # now, and the cap set at ~3x the Circle budget rather than at the hope.
         timeout-minutes: 8
         run: exec python src/correlator.py --pools bridge cctp --no-etherscan
+      - name: Replay split funding against observed deposits
+        if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
+        timeout-minutes: 2
+        run: exec python scripts/check_rotations.py --verify-routes --bridge-history
       # Rebuild the transfer graph from everything the tracer/correlator just
       # collected. Runs here because it shares the same Etherscan budget.
       - name: Rebuild transfer graph

@@ -1095,20 +1095,20 @@ def alert_twap_mirror(finding: dict) -> bool:
     cp = finding.get("counterparty") or ""
     usd = finding.get("usd")
     size_usd = f"${float(usd):,.0f}" if isinstance(usd, (int, float)) else "unpriced"
-    subject = "[EZEKIEL] HIGH: Mirrored TWAP - Another Account Took The Other Side Of His TWAP"
-    body = f"""A wallet of his placed a native TWAP, and another account placed the opposite
-TWAP on the same coin, for the same duration and almost the same size, seconds apart.
+    subject = "[EZEKIEL] HIGH: Opposing TWAP orders near an anchor"
+    refs = ", ".join(finding.get("refs") or []) or finding.get("key")
+    body = f"""Two accounts submitted opposing instructions on the same market.
 
-{address_line(finding.get('wallet') or '', 'His wallet')}
-{address_line(cp, 'Mirrored it')}
-{finding.get('coin')}: his {finding.get('his_side')} {finding.get('size')} over {finding.get('minutes')} min ({size_usd}); theirs {finding.get('its_size')}, {finding.get('gap_s')} s {'before' if finding.get('leader') == 'it' else 'after'} his
+{address_line(finding.get('wallet') or '', 'Configured anchor')}
+{address_line(cp, 'Other account')}
+{finding.get('coin') or finding.get('asset')} {finding.get('his_side')} {finding.get('size')} over {finding.get('minutes')} min ({size_usd})
+The opposite order was {finding.get('its_size')} units, {finding.get('gap_s')} s relative to the anchor.
+Replica instructions {refs}
+Order times in Unix milliseconds {finding.get('his_time')} and {finding.get('its_time')}
 
-This is how GCR moved his BTC book from 0x64b766b0 into 0x5d2822d7 on 2026-12-05:
-three mirrored pairs, 11-15 s apart, sizes within 0.3%. Over 14 days of venue
-BTC/ETH TWAPs no stranger mirrored another account this closely.
-
-Action: look for money of his reaching it (a relay or a same-amount deposit),
-its first ledger rows, and whether its position grew by his size.
+These orders may be independent hedges or part of an automated strategy.
+Execution and ownership remain unverified. Check fills, changes in position
+and an independent funding route. A later competing order may change the match.
 """
     return _send_with_cooldown(f"twap_mirror_{cp.lower()}", 168, subject, body)
 
@@ -1149,27 +1149,17 @@ def alert_casebook_wake(wallet: str, kind: str, detail: dict, row: dict, in_sile
 
 
 def alert_shared_agent(agent: str, accounts: list) -> bool:
-    """Fire when two accounts authorise the same Hyperliquid agent.
-
-    An agent is an address an account EXPLICITLY approved to trade on its
-    behalf. A transfer can be a payment to a stranger and an amount match can be
-    coincidence, but authorising an agent is a deliberate act of control - so two
-    accounts sharing one are operated by the same person. This is the strongest
-    single signal this system can produce.
-    """
-    subject = "[EZEKIEL] CRITICAL: Shared Agent - Accounts Under Common Control"
+    """Report a shared signing permission for independent review."""
+    subject = "[EZEKIEL] HIGH: Shared Hyperliquid agent"
     listed = chr(10).join(address_line(a, "Account") for a in accounts)
     body = (
         f"Two or more Hyperliquid accounts have authorised the SAME agent "
         f"address.{chr(10)}{chr(10)}"
         f"{address_line(agent, 'Agent')}{chr(10)}{chr(10)}"
         f"AUTHORISED BY{chr(10)}{listed}{chr(10)}{chr(10)}"
-        f"An agent is an address an account explicitly approved to trade on its "
-        f"behalf.{chr(10)}"
-        f"Sharing one is a deliberate act of control by the same operator, not a "
-        f"coincidence{chr(10)}of flow or of style.{chr(10)}{chr(10)}"
-        f"Action: treat these accounts as the same person unless there is a "
-        f"specific reason not to.{chr(10)}"
+        "A trading service can sign for several customers. Common ownership "
+        "remains unverified. Check when each approval was valid and compare "
+        "independent funding records."
     )
     return _send_with_cooldown(f"shared_agent_{agent.lower()}", 168, subject, body)
 
@@ -1177,9 +1167,7 @@ def alert_shared_agent(agent: str, accounts: list) -> bool:
 def alert_new_target_agent(wallet: str, agent: dict) -> bool:
     """Fire when the TARGET authorises a new agent.
 
-    An agent is an address he explicitly approved to trade on his behalf, so a
-    new one is a new address he controls — and two accounts sharing an agent is
-    the one vector strong enough to CONFIRM alone. Nothing diffed his agents
+    An agent can trade on behalf of the account. Nothing diffed his agents
     until 2026-09-22: `watchlist.changes` is the project's only agent diff and
     the target is deliberately outside the close watch, so his frontend agent
     went 0x98cf3fee… -> 0x6f4e393f… with no alert in 60 delivery shards.
@@ -1204,10 +1192,8 @@ def alert_new_target_agent(wallet: str, agent: dict) -> bool:
         f"{address_line(address, 'Agent')}{chr(10)}"
         f"{address_line(wallet, 'Account')}{chr(10)}"
         f"Source: {source}{chr(10)}{chr(10)}"
-        f"An agent is an address the account explicitly approved to trade on its "
-        f"behalf, so this{chr(10)}is a NEW ADDRESS HE CONTROLS. If any other "
-        f"account authorises the same agent,{chr(10)}that account is his - it is "
-        f"the strongest single signal this system produces.{chr(10)}{chr(10)}"
+        "The account granted signing permission. A frontend session can rotate "
+        "keys and a delegate may serve several accounts. Ownership remains unverified.\n\n"
         f"Action: check whether this agent appears on any other account "
         f"(scripts/check_agents.py).{chr(10)}"
     )
@@ -1215,13 +1201,7 @@ def alert_new_target_agent(wallet: str, agent: dict) -> bool:
 
 
 def alert_explicit_link(kind: str, address: str, linked_to: str, why: str) -> bool:
-    """Fire when Hyperliquid itself declares two addresses under one control.
-
-    `userRole` answers that an address is somebody's AGENT or SUB-ACCOUNT, and
-    `userFees.stakingLink` declares a staking wallet paired with a trading
-    wallet. Each is an act the account owner performed, not an inference from
-    flow or style, so each is strong enough to confirm on its own.
-    """
+    """Report a protocol relationship, subject to ownership review."""
     subject = f"[EZEKIEL] CRITICAL: Explicit Hyperliquid Link ({kind})"
     body = (
         f"Hyperliquid reports a deliberate link between two addresses.\n\n"
@@ -1229,9 +1209,10 @@ def alert_explicit_link(kind: str, address: str, linked_to: str, why: str) -> bo
         f"{address_line(linked_to, 'Linked to')}\n"
         f"Kind: {kind}\n"
         f"Why: {why}\n\n"
-        f"An agent, a sub-account or a staking link is set up by the account\n"
-        f"owner. Treat both addresses as the same person unless there is a\n"
-        f"specific reason not to.\n"
+        "Verify the role and its dates. A master can operate subaccounts and "
+        "an agent can be delegated or replaced. A completed staking link "
+        "gives the staking account control over the trading account. "
+        "Beneficial ownership remains unverified.\n"
     )
     return _send_with_cooldown(f"explicit_{kind}_{address.lower()}", 168, subject, body)
 
@@ -1255,19 +1236,17 @@ def alert_foreign_destination(wallet: str, kind: str, destination: str,
     """
     if kind == "approveAgent":
         subject = "[EZEKIEL] HIGH: New Agent Approved by a Cluster Wallet"
-        lead = ("A cluster wallet approved a new agent — a fresh address that now\n"
-                "signs for the account. Any other account approving the same one is\n"
-                "the same person.\n\n")
+        lead = ("A cluster wallet approved a signing agent. A delegated service "
+                "can serve unrelated clients. Ownership remains unverified.\n\n")
     elif kind == "convertToMultiSigUser":
         subject = "[EZEKIEL] CRITICAL: Cluster Wallet Made Multi-Sig With an Outside Signer"
-        lead = ("A cluster wallet converted itself to a multi-sig account. Every\n"
-                "signer can act for the account, so a signer outside the cluster is\n"
-                "an address he controls until shown otherwise.\n\n")
+        lead = ("A cluster wallet added a multisig signer. Check the threshold "
+                "and other authorised users. Ownership remains unverified.\n\n")
     elif kind == "multiSig":
         subject = "[EZEKIEL] CRITICAL: Cluster Wallet Signed For Another Account"
-        lead = ("A cluster wallet took part in a multi-sig action tied to an account\n"
-                "outside the cluster. Only an authorised signer can, so that account\n"
-                "is run with his keys.\n\n")
+        lead = ("A cluster wallet took part in a multisig action involving an "
+                "outside account. Check the signers and threshold. Common "
+                "ownership remains unverified.\n\n")
     elif kind == "sendToEvmWithData":
         subject = (f"[EZEKIEL] CRITICAL: Circle/CCTP withdrawal to an address outside "
                    f"the cluster on {chain or 'an unknown chain'}")
@@ -1445,21 +1424,11 @@ def alert_watchlist_contact(wallet: str, contact: str, what: str,
 
 
 def alert_deposit_address_shared(row: dict, hl_state: dict | None = None) -> bool:
-    """A wallet outside the cluster paid one of his private deposit addresses.
-
-    A CEX deposit address belongs to one exchange account, so this is his
-    account being funded by an address the project did not know: a new wallet
-    of his, or someone paying him. Read from the deposit address's own sweep,
-    which is the side `linkage.py` never looked at — see src/deposit_sentinels.py
-    for the 2024 payment that nothing surfaced.
-
-    CRITICAL when the sender is a measured quiet EOA; HIGH when it could not be
-    measured, because an unmeasured sender might be an exchange sweeper.
-    """
+    """A new sender paid a monitored exchange destination. Verify the payer separately."""
     from src.deposit_sentinels import severity
 
     level = severity(row)
-    subject = f"[EZEKIEL] {level}: A New Wallet Paid His Private Deposit Address"
+    subject = f"[EZEKIEL] {level}: New sender at a monitored exchange destination"
     when = "unknown"
     try:
         if row.get("last_ts"):
@@ -1476,81 +1445,58 @@ def alert_deposit_address_shared(row: dict, hl_state: dict | None = None) -> boo
         hl_line = f"Hyperliquid: could not be read ({hl.get('error') or 'not asked'})\n"
     body = (
         f"{address_line(row.get('address') or '', 'New sender')}\n"
-        f"{address_line(row.get('sentinel') or '', 'His deposit address')}\n"
+        f"{address_line(row.get('sentinel') or '', 'Watched deposit destination')}\n"
         f"Paid: ${float(row.get('usd') or 0):,.2f} in {row.get('count')} transfer(s) "
         f"of {', '.join(row.get('assets') or []) or 'unknown'} on "
         f"{', '.join(row.get('chains') or []) or 'unknown'}\n"
         f"Most recent: {when}\n"
         f"Sender measured: {row.get('class')}\n"
         f"{hl_line}\n"
-        f"A deposit address belongs to one exchange account. Money arriving from\n"
-        f"an address outside the cluster is his account funded by a wallet this\n"
-        f"project did not know - check it on Hyperliquid first, then who funded it.\n"
-        f"A transfer is still not ownership: someone may simply have paid him.\n"
+        f"Example payment {row.get('tx_hash') or 'reference unavailable'}\n"
+        "Ownership remains unverified. A third party or broker may have paid this address.\n"
+        "Check the sender's funding and independent venue activity before linking the accounts.\n"
     )
     key = f"deposit_shared_{(row.get('sentinel') or '').lower()}_{(row.get('address') or '').lower()}"
     return _send_with_cooldown(key, 168, subject, body)
 
 
 GCR_ALERTS = {
-    # kind -> (severity, title, what it means)
-    "graph": ("CRITICAL", "A GCR Address Is in the Target's Transfer Graph",
-              "An address GCR's own words led to moved money with the target's\n"
-              "world. That is flow, not style: the strongest evidence this project\n"
-              "can produce about who the target is. Verify the edge by hand."),
-    "hyperliquid": ("HIGH", "GCR Acted on Hyperliquid",
-                    "A known GCR account acted after its recorded baseline, or a watched\n"
-                    "GCR address appeared on Hyperliquid. That is GCR, not yet the target:\n"
-                    "check what it traded and whom it paid against the target's world."),
-    "bridge": ("HIGH", "A GCR Address Deposited Through the Hyperliquid Bridge",
-               "A deposit credits whatever account it names, so this can open an\n"
-               "account no endpoint for the address itself would show."),
-    "new_hl_accounts": ("HIGH", "A New Wallet Behind GCR's Exchange Account Trades on Hyperliquid",
-                        "A quiet wallet paid one of GCR's exchange deposit addresses and holds a\n"
-                        "Hyperliquid account. A deposit address belongs to one exchange account,\n"
-                        "so this is GCR's — three of his accounts were found this way by hand."),
-}
-
-
-GCR_RULED_ALERTS = {
-    # After the operator ruled the target GCR (2026-12-12): GCR's wallets are
-    # his, so each of these is a Hyperliquid wallet of his appearing (CRITICAL).
-    "hyperliquid": ("CRITICAL", "A Wallet of His (GCR Side) Appeared on Hyperliquid",
-                    "One of GCR's addresses that is not yet a known wallet of his acted\n"
-                    "on Hyperliquid. The target was ruled GCR, so this is his: follow it,\n"
-                    "and rule it him to put it under the close watch."),
-    "bridge": ("CRITICAL", "A Wallet of His (GCR Side) Deposited Through the Hyperliquid Bridge",
-               "A deposit credits whatever account it names, so this can open an\n"
-               "account of his that no endpoint for the address itself would show."),
-    "new_hl_accounts": ("CRITICAL", "A New Hyperliquid Account of His, Behind GCR's Exchange Account",
-                        "A quiet wallet paid one of GCR's exchange deposit addresses and holds a\n"
-                        "Hyperliquid account. A deposit address belongs to one exchange account,\n"
-                        "and the target was ruled GCR: this is a wallet of his to follow."),
+    # Priority determines delivery. It never establishes who controls a wallet.
+    "graph": ("CRITICAL", "GCR watchlist overlap in the transfer graph",
+              "Check the underlying transaction, value and counterparties. A service may explain the overlap."),
+    "hyperliquid": ("HIGH", "Hyperliquid activity on the GCR watchlist",
+                    "Verify the venue action. An agent may act for another account."),
+    "bridge": ("HIGH", "Bridge2 deposit on the GCR watchlist",
+               "Verify the transaction and the credited account separately."),
+    "new_hl_accounts": ("HIGH", "A payer on the GCR watchlist has a Hyperliquid account",
+                        "A sender paid a watched exchange destination. A broker or third party can also pay it. "
+                        "Check for independent evidence of trading and control."),
 }
 
 
 def alert_gcr(kind: str, hit: dict, ruled: bool = False) -> bool:
-    """One GCR tripwire hit (src/gcr_wallets.py), routed by what it is about.
-
-    CRITICAL only for a GCR address in the target's transfer graph: flow between
-    GCR and HIM. Everything else is GCR moving on Hyperliquid, which is about
-    GCR and not yet the target (HIGH). Until 2026-12-12 this alert's subject
-    carried no severity token, so it would have reached no channel and been
-    recorded as a delivery failure. An unknown kind still routes HIGH.
-    `ruled` (the operator ruled the target GCR, 2026-12-12) makes every hit a
-    wallet of his appearing: CRITICAL.
-    """
-    table = {**GCR_ALERTS, **GCR_RULED_ALERTS} if ruled else GCR_ALERTS
-    level, title, meaning = table.get(
-        kind, ("HIGH", "GCR Tripwire", "A GCR tripwire fired with a kind this alert does not know."))
+    """Retain the operator's routing priorities. Use precise evidence language."""
+    level, title, meaning = GCR_ALERTS.get(
+        kind, ("HIGH", "GCR watchlist", "Check the originating report before acting."))
+    if ruled and kind in GCR_ALERTS:
+        level = "CRITICAL"
     address = (hit.get("address") or "").lower()
-    lines = [address_line(address, "GCR address"), f"Tier: {hit.get('tier') or 'n/a'}"]
+    lines = [address_line(address, "Address under review"), f"Watchlist tier · {hit.get('tier') or 'n/a'}"]
     if hit.get("deposit"):
-        lines.append(address_line(hit["deposit"], "GCR deposit address"))
-    if hit.get("usd") is not None:
-        lines.append(f"Paid to it: ${float(hit['usd']):,.2f}")
+        lines.append(address_line(hit["deposit"], "Monitored exchange destination"))
+    if hit.get("usd"):
+        lines.append(f"Measured USD payments · ${float(hit['usd']):,.2f}")
+    if hit.get("eth"):
+        lines.append(f"Native payments · {float(hit['eth']):,.6f} ETH")
+    if hit.get("tx_hash"):
+        lines.append(f"Example payment · {hit['tx_hash']}")
+    if hit.get("chains"):
+        lines.append("Networks · " + ", ".join(hit["chains"]))
+    if hit.get("last_ts"):
+        when = datetime.fromtimestamp(int(hit["last_ts"]), tz=UTC)
+        lines.append(f"Latest payment · {when.strftime('%Y-%m-%d %H:%M UTC')}")
     if hit.get("hl_role"):
-        lines.append(f"Hyperliquid role: {hit['hl_role']}")
+        lines.append(f"Hyperliquid role · {hit['hl_role']}")
     if hit.get("amount") is not None:
         lines.append(f"Amount: ${float(hit['amount']):,.2f}")
     if hit.get("hash"):
@@ -1560,7 +1506,7 @@ def alert_gcr(kind: str, hit: dict, ruled: bool = False) -> bool:
         lines.append(f"Acted: {when.strftime('%Y-%m-%d %H:%M UTC')}")
     if hit.get("why"):
         lines.append(f"Why: {hit['why']}")
-    body = "\n".join(lines) + "\n\n" + meaning + "\n"
+    body = "\n".join(lines) + "\n\nOwnership remains unverified. " + meaning + "\n"
     subject = f"[EZEKIEL] {level}: {title}"
     key = f"gcr_{kind}_{address}_{hit.get('hash') or hit.get('last_activity_ms') or ''}"
     return _send_with_cooldown(key, 168, subject, body)
@@ -1575,18 +1521,26 @@ def alert_trace_reached(row: dict) -> bool:
     did to it — a transfer is not ownership (rule 8).
     """
     address = row.get("address") or ""
-    subject = (f"[EZEKIEL] HIGH: His Money Reached A Hyperliquid Account "
+    subject = (f"[EZEKIEL] HIGH: Estimated flow to a Hyperliquid account "
                f"(${float(row.get('in_usd') or 0):,.0f})")
     parents = ", ".join(row.get("parents") or []) or "unknown"
+    route = []
+    for hop in row.get("path") or []:
+        ts = hop.get("ts")
+        when = datetime.fromtimestamp(ts, UTC).isoformat() if ts else "unknown time"
+        route.append(f"{when} {hop.get('chain')} {hop.get('asset')} "
+                     f"{hop.get('src')} to {hop.get('dst')} {hop.get('tx_hash') or hop.get('id')}")
+    path = "\n".join(route) or "No transaction path retained for this older observation."
     body = (
         f"{address_line(address, 'Account')}\n"
-        f"His money arriving: ${float(row.get('in_usd') or 0):,.2f} "
-        f"(share of its inflow: {float(row.get('share') or 0):.0%})\n"
-        f"Hops from his wallets: {row.get('depth')}, via {parents}\n"
-        f"Its HL ledger: {row.get('hl_rows')} row(s)\n\n"
-        f"Every hop on the way is a quiet wallet, not an exchange or protocol.\n"
-        f"Check whether it trades, then who else funds it. A transfer is still\n"
-        f"not ownership: he may simply have paid someone.\n"
+        f"Estimated flow from configured anchors ${float(row.get('in_usd') or 0):,.2f} "
+        f"({float(row.get('share') or 0):.0%} of observed inflow)\n"
+        f"Shortest path {row.get('depth')} hop(s). Observed senders include {parents}\n"
+        f"Hyperliquid ledger has {row.get('hl_rows')} rows.\n\n"
+        f"Largest supporting path, estimated ${float(row.get('path_usd') or 0):,.2f}\n{path}\n\n"
+        "Ownership is unverified. The account may be a payee or a service. "
+        "An external transfer to this address may never have reached its trading balance. "
+        "Check for deposits, trading activity, other funding and missing history.\n"
     )
     return _send_with_cooldown(f"trace_reached_{address.lower()}", 168, subject, body)
 
@@ -1630,7 +1584,7 @@ def alert_boundary_finding(row: dict) -> bool:
 
 
 def alert_provenance_hit(row: dict) -> bool:
-    """A new or reactivated Hyperliquid account's money came from his world."""
+    """A tracked address occurs in the funding history of a Hyperliquid account."""
     from src.boundary.attribution import SEVERITIES
 
     level = row.get("severity")
@@ -1639,16 +1593,26 @@ def alert_provenance_hit(row: dict) -> bool:
     usd = row.get("usd")
     amount = f"${float(usd):,.0f}" if usd is not None else "unknown"
     via = f" via {row.get('via')}" if row.get("via") else ""
+    source = row.get("source_usd")
+    observed = f"${float(source):,.2f}" if source is not None else "unpriced"
+    refs = ", ".join(row.get("source_refs") or []) or "no source reference available"
+    coverage = "partial" if row.get("partial") else "within the selected records"
+    history = (f"Historical payment reclassified at {_when(row['reclassified_at'])}\n"
+               if row.get("reclassified_at") else "")
     body = (
+        f"{history}"
         f"{address_line(row.get('account') or '', 'Hyperliquid account')}\n"
-        f"{address_line(row.get('member') or '', 'Funded from')}\n"
-        f"Role of the source: {row.get('role')} - {row.get('member_why') or 'n/a'}\n"
-        f"Hops from the account: {row.get('hop')}{via}\n"
-        f"Entry route: {row.get('route')}; amount {amount} at {_when(row.get('ts'))}\n\n"
-        f"Traced backwards from the account's own funding. Hop 1 is a direct\n"
-        f"transfer; hop 2 runs through one wallet in between.\n")
+        f"{address_line(row.get('member') or '', 'Tracked source')}\n"
+        f"Source role {row.get('role')} · {row.get('member_why') or 'n/a'}\n"
+        f"Hop {row.get('hop')}{via} · coverage {coverage}\n"
+        f"Observed {observed} on {row.get('source_chain') or 'unknown chain'} "
+        f"at {_when(row.get('source_ts'))}\n{refs}\n"
+        f"Account credit {amount} via {row.get('route')} at {_when(row.get('ts'))}\n"
+        f"{row.get('entry_ref') or 'no credit reference available'}\n\n"
+        "The payment supports a funding lead. Other funds or an intermediary could explain "
+        "the credit. Common ownership remains unverified.\n")
     return _send_with_cooldown(f"provenance_{row.get('key')}", 168,
-                               f"[EZEKIEL] {level}: A Hyperliquid Account Was Funded From His World",
+                               f"[EZEKIEL] {level}: Tracked Address in Hyperliquid Funding History",
                                body)
 
 
@@ -1727,49 +1691,46 @@ def alert_circle_flow(kind: str, row: dict, hl_state: dict | None) -> bool:
 
 
 def alert_relay_deposit(row: dict, severity: str, hl_state: dict | None) -> bool:
-    """Money of his reached a deposit into Hyperliquid on Arbitrum
-    (src/relay_watch.py) or Base (src/base_watch.py, `row["chain"]`): through a relay address into an account outside the
-    cluster, straight from a wallet of his into an outside account, or through
-    a new relay address of his into his own account.
-
-    His measured template (2026-08-21..09-23): P160F forwarded a Circle mint to
-    the target 22-48 s after it landed, and the target deposited it 22-42 s
-    later. The same two keys with a fresh address in the target's place fund a
-    new account of his, and no other detector joins the two halves.
-    """
+    """A source-chain payment or burn is evidence of intent, pending settlement."""
     from src import relay_watch as rw
 
     headline = {
-        rw.KIND_RELAY_OUTSIDE: "His Money Was Relayed Into A Hyperliquid Account Outside The Cluster",
-        rw.KIND_HIS_WALLET_OUTSIDE: "A Wallet Of His Deposited Into A Hyperliquid Account Outside The Cluster",
-        rw.KIND_HIS_RELAY: "A New Relay Address Of His Funded His Hyperliquid Account",
-    }.get(row.get("kind"), "His Money Reached A Hyperliquid Deposit")
-    subject = f"[EZEKIEL] {severity}: {headline}"
+        rw.KIND_RELAY_OUTSIDE: "Potential relay to an outside address",
+        rw.KIND_HIS_WALLET_OUTSIDE: "Potential deposit from a tracked wallet to an outside address",
+        rw.KIND_HIS_RELAY: "Potential relay to a tracked account",
+    }.get(row.get("kind"), "Potential funding connection")
+    subject = f"[EZEKIEL] {severity} | {headline}"
     hl = hl_state or {}
     if hl.get("read_ok"):
-        hl_line = (f"The credited account on Hyperliquid: role {hl.get('role')}, value "
-                   f"${float(hl.get('account_value') or 0):,.0f}, born "
-                   f"{hl.get('birth') or 'never funded'}, {hl.get('fills', 0)} recent fill(s)\n")
+        hl_line = (f"Account snapshot · role {hl.get('role') or 'unknown'}, "
+                   f"value ${float(hl.get('account_value') or 0):,.0f}, "
+                   f"first observed funding {hl.get('birth') or 'unknown'}, "
+                   f"{hl.get('fills', 0)} recent fill(s)")
     else:
-        hl_line = f"The credited account on Hyperliquid: could not be read ({hl.get('error') or 'not asked'})\n"
+        hl_line = f"Account snapshot unavailable ({hl.get('error') or 'not requested'})"
+    basis = {
+        "hyperevm_mint": "HyperEVM mint destination only",
+        "forward_hook": "Intended recipient from the forwarding hook",
+        "bridge_sender": "Bridge2 payment sender",
+    }.get(row.get("recipient_basis"), "Recipient attribution unresolved")
+    portions = row.get("allocations") or []
+    matches = ", ".join(f"{p['payment_tx']}:{p['payment_index']} (${p['applied_usd']:,.2f})"
+                        for p in portions) or ", ".join(row.get("funding_txs") or []) or "n/a"
     delay = row.get("delay_seconds")
-    funders = ", ".join(row.get("funders") or []) or "(the depositor itself)"
     chain = str(row.get("chain") or "arbitrum").capitalize()
     body = (
-        f"Route: {row.get('route')} on {chain}, {float(row.get('amount_usd') or 0):,.2f} USDC\n"
-        f"{address_line(row.get('hl_account') or '', 'Credited Hyperliquid account')}\n"
+        f"{float(row.get('amount_usd') or 0):,.2f} USDC via {row.get('route')} on {chain}\n"
         f"{address_line(row.get('depositor') or '', 'Depositing address')}\n"
-        f"Paid by his wallet(s): {funders}\n"
-        f"His payment: ${float(row.get('funded_usd') or 0):,.2f}"
-        + (f", {delay:,.0f} s before the deposit" if isinstance(delay, (int, float)) else "")
+        f"{address_line(row.get('hl_account') or '', basis)}\n"
+        f"Source transaction and log {row.get('tx_hash')}:{row.get('log_index')} "
+        f"(block {row.get('block')})\n"
+        f"Tracked sources · {', '.join(row.get('funders') or []) or 'direct payment'}\n"
+        f"Estimated funding allocated · ${float(row.get('funded_usd') or 0):,.2f}"
+        + (f", {delay:,.0f} s before deposit" if isinstance(delay, (int, float)) else "")
         + (" (same transaction)" if row.get("same_transaction") else "") + "\n"
-        f"Deposit tx: {row.get('tx_hash')} (block {row.get('block')})\n"
-        f"Funding tx(s): {', '.join(row.get('funding_txs') or []) or 'n/a'}\n"
-        f"{hl_line}\n"
-        f"Read from {chain} logs: the deposit (Bridge2, the CCTP extension or a\n"
-        f"Circle burn to HyperCore) and the USDC his wallet paid the depositor.\n"
-        f"A payment followed by a deposit is a financial association to check;\n"
-        f"it does not establish who owns the account.\n"
+        f"Payment logs · {matches}\n{hl_line}\n\n"
+        "HyperCore credit and account ownership remain unverified. A shared service, "
+        "another customer or funds already held by the depositor can explain the match."
     )
     key = f"relay_{rw.finding_key(row)}".lower()
     return _send_with_cooldown(key, 168, subject, body)
@@ -1866,10 +1827,9 @@ def alert_watchlist_change(wallet: str, changes: list, why: str | None = None) -
         f"{address_line(wallet, 'Watched wallet')}\n"
         f"Why it is watched: {why or '(not recorded)'}\n\n"
         f"WHAT CHANGED\n{lines}\n\n"
-        f"A wallet emptying or going quiet is how a migration continues past\n"
-        f"the wallet you are watching; a new agent or sub-account is a new\n"
-        f"address it controls; a new withdrawal destination is an address to\n"
-        f"compare against his own.\n"
+        "Check whether the account went quiet after a withdrawal. Verify any "
+        "new signing agent, subaccount or payment destination separately. "
+        "Delegation alone leaves ownership unverified.\n"
     )
     # Keyed on the kinds, so a different change re-alerts and the same one does
     # not repeat every half hour.
@@ -2029,22 +1989,15 @@ def alert_referral_change(wallet: str, changes: list[dict]) -> bool:
 
 
 def alert_target_gained_agent(agent: str, name: str | None) -> bool:
-    """Fire when the target authorises an agent he did not have before.
-
-    An agent is a new address he controls. Measured 2026-09-10 he had none, so
-    the first one appearing is worth knowing about immediately - it is both a new
-    address to watch and a possible precursor to moving accounts.
-    """
+    """Report a newly observed signing permission."""
     subject = "[EZEKIEL] CRITICAL: Target Authorised A New Agent Wallet"
     body = (
-        f"The target has authorised an agent address he did not have before."
+        f"A new signing agent appeared on the target account."
         f"{chr(10)}{chr(10)}"
         f"{address_line(agent, 'Agent')}{chr(10)}"
         f"Label: {name or '(none)'}{chr(10)}{chr(10)}"
-        f"An agent trades on the account's behalf, so this is a NEW address under "
-        f"his control.{chr(10)}"
-        f"If any other account authorises the same agent, those accounts are the "
-        f"same person.{chr(10)}"
+        "Frontend key rotation and delegated services can explain this. "
+        "Review other approvals and their dates. Ownership remains unverified.\n"
     )
     return _send_with_cooldown(f"target_agent_{agent.lower()}", 168, subject, body)
 
@@ -2084,19 +2037,18 @@ def alert_deposit_correlation(candidate: str, confidence: float, deposit_usd: fl
     """Fire when a target exit re-appears as a fresh HL deposit (re-linked
     across a CEX/cross-chain gap by amount + timing). `via` names the route
     the deposit took: the Arbitrum bridge, or Circle's CCTP from any chain."""
-    subject = "[EZEKIEL] CRITICAL: Deposit/Withdrawal Correlation — Possible Re-entry Wallet"
+    subject = "[EZEKIEL] Review a deposit near a tracked exit"
     route = {"bridge": "through the Arbitrum bridge", "cctp": "through Circle (CCTP)"}.get(via)
     body = (
-        f"A wallet deposited to Hyperliquid an amount closely matching a target exit,\n"
-        f"shortly after — consistent with cashing out and re-entering on a fresh wallet.\n\n"
+        "A Hyperliquid deposit resembles a tracked exit in size and timing.\n\n"
         f"{address_line(candidate, 'Candidate Wallet')}\n"
         + (f"Deposit route: {route}\n" if route else "")
-        +         f"Correlation Confidence: {confidence:.0%}\n"
+        + f"Heuristic ranking score {confidence:.3f}\n"
         f"Target exit: ${exit_usd:,.2f} ({exit_source})\n"
         f"This deposit: ${deposit_usd:,.2f}\n"
         f"Gap: {gap_hours:.1f} hours\n\n"
-        f"This bridges the CEX gap a sophisticated migrator uses. It is being scanned\n"
-        f"behaviorally — check the Recovery page.\n"
+        "Custody between the events is unobserved. Independent customers, brokers or\n"
+        "coincidence can explain the match. Ownership remains unverified.\n"
     )
     return _send_with_cooldown(f"correlation_{candidate.lower()}", 48, subject, body)
 

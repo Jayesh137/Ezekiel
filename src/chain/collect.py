@@ -19,9 +19,11 @@ import gzip
 import json
 import os
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from src.chain import events
 from src.chain import spam as spam_mod
 from src.chain.assets import decimals_of, value_usd
 from src.chain.client import (
@@ -63,6 +65,8 @@ def normalise_row(row: dict, chain: dict, kind: str, price_lookup,
                   canonical: dict | None = None,
                   par_contracts: set | None = None) -> dict | None:
     """One raw Etherscan row into the Phase 1 normalised record."""
+    if events.failed_or_removed(row):
+        return None
     src = (row.get("from") or "").lower()
     dst = (row.get("to") or "").lower()
     if not src or not dst or src == dst:
@@ -88,9 +92,9 @@ def normalise_row(row: dict, chain: dict, kind: str, price_lookup,
                                   canonical=canonical,
                                   par_contracts=par_contracts)
 
-    index = str(row.get("logIndex") or row.get("traceId") or "0")
-    tx_hash = row.get("hash", "")
-    return {
+    index = events.position(row.get("logIndex")) if kind == "erc20" else row.get("traceId") or "0"
+    tx_hash = str(row.get("hash") or "").lower()
+    rec = {
         "id": f"{chain['name']}:{tx_hash}:{kind}:{index}",
         "chain": chain["name"],
         "chain_id": chain["chain_id"],
@@ -102,13 +106,24 @@ def normalise_row(row: dict, chain: dict, kind: str, price_lookup,
         "dst": dst,
         "kind": kind,
         "asset": symbol,
-        "token_address": (row.get("contractAddress") or "").lower() or None,
+        "token_address": contract,
         "amount": amount,
         "amount_usd": amount_usd,
         "value_basis": basis,
         "spam": False,
         "spam_reason": None,
     }
+    if kind in ("erc20", "native"):
+        rec["raw_value"] = str(raw)
+        if (tx_pos := events.position(row.get("transactionIndex"))) is not None:
+            rec["transaction_index"] = tx_pos
+        if row.get("blockHash"):
+            rec["block_hash"] = str(row["blockHash"]).lower()
+    if kind == "erc20":
+        rec["log_index"] = index
+        if index is None:
+            rec["id"] = events.unindexed_id(rec)
+    return rec
 
 
 # Parsed stored files, keyed by path. Each entry is
@@ -373,14 +388,16 @@ def append_transfer_records(directory: str, records: list[dict],
     held: set[str] = set()
     for shard in _day_files(dir_path, day):
         for rec in read_records(shard):
-            key = str(rec.get(key_field, "")) if isinstance(rec, dict) else ""
+            if not isinstance(rec, dict):
+                continue
+            key = events.storage_key(rec) if key_field == "id" else str(rec.get(key_field, ""))
             if key:
                 held.add(key)
 
     fresh = []
     for rec in records:
-        key = str(rec.get(key_field, ""))
-        if key and key in held:
+        key = events.storage_key(rec) if key_field == "id" else str(rec.get(key_field, ""))
+        if key and (events.already_held(rec, held) if key_field == "id" else key in held):
             continue
         if key:
             held.add(key)
@@ -501,7 +518,7 @@ def records_for(wallet: str, *, include_spam: bool = False,
             if wl not in ((rec.get("src") or "").lower(),
                           (rec.get("dst") or "").lower()):
                 continue
-            rid = rec.get("id")
+            rid = events.storage_key(rec)
             if rid:
                 if rid in seen:
                     continue
@@ -510,7 +527,7 @@ def records_for(wallet: str, *, include_spam: bool = False,
             # so it is kept: dropping it would silently lose real history to
             # a missing field.
             out.append(rec)
-    return out
+    return events.prefer_indexed(out)
 
 
 def records_by_wallet(wallets, *, include_spam: bool = False) -> dict[str, list[dict]]:
@@ -563,17 +580,17 @@ def records_by_wallet(wallets, *, include_spam: bool = False) -> dict[str, list[
                 dst = (rec.get("dst") or "").lower()
                 # A record can touch two requested wallets; it belongs to both.
                 for side in {src, dst} & wanted:
-                    rid = rec.get("id")
+                    rid = events.storage_key(rec)
                     if rid:
                         if rid in seen[side]:
                             continue
                         seen[side].add(rid)
                     out[side].append(rec)
-    return out
+    return {w: events.prefer_indexed(rows) for w, rows in out.items()}
 
 
 def records_by_wallet_capped(wallets, cap: int, keep_all=(), *, include_spam: bool = False,
-                             touching=()) -> dict[str, tuple[list[dict], int]]:
+                             touching=(), read_file=None, root=None) -> dict[str, tuple[list[dict], int]]:
     """`records_by_wallet` for a caller that will discard a busy wallet's rows.
 
     Returns {wallet: (rows, total)}. A wallet in `keep_all` gets every record.
@@ -604,7 +621,7 @@ def records_by_wallet_capped(wallets, cap: int, keep_all=(), *, include_spam: bo
     totals: dict[str, int] = dict.fromkeys(wanted, 0)
     if not wanted:
         return {}
-    root = Path(TRANSFERS_DIR)
+    root = Path(TRANSFERS_DIR if root is None else root)
     if not root.exists():
         return {w: ([], 0) for w in wanted}
 
@@ -616,7 +633,7 @@ def records_by_wallet_capped(wallets, cap: int, keep_all=(), *, include_spam: bo
     capped: set[str] = set()
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in substrate_files(chain_dir):
-            for rec in _load_cached(path):
+            for rec in (read_file(path, wanted) if read_file else _load_cached(path)):
                 if not isinstance(rec, dict):
                     continue
                 if rec.get("spam") and not include_spam:
@@ -625,14 +642,17 @@ def records_by_wallet_capped(wallets, cap: int, keep_all=(), *, include_spam: bo
                 dst = (rec.get("dst") or "").lower()
                 for side in {src, dst} & wanted:
                     ids = seen[side]
-                    rid = rec.get("id")
                     if side in capped:
                         totals[side] += 1
-                        if other_side(rec, side) in touching and not (rid and rid in ids):
+                        if other_side(rec, side) not in touching:
+                            continue
+                        rid = events.storage_key(rec)
+                        if not (rid and rid in ids):
                             if rid:
                                 ids.add(rid)
                             rows[side].append(rec)
                         continue
+                    rid = events.storage_key(rec)
                     if rid:
                         if rid in ids:
                             continue
@@ -641,13 +661,18 @@ def records_by_wallet_capped(wallets, cap: int, keep_all=(), *, include_spam: bo
                     totals[side] += 1
                     if side not in keep_all and totals[side] > cap:
                         rows[side] = [r for r in rows[side] if other_side(r, side) in touching]
-                        seen[side] = {r["id"] for r in rows[side] if r.get("id")}
+                        seen[side] = {events.storage_key(r) for r in rows[side] if r.get("id")}
                         capped.add(side)
+    for w in wanted:
+        rows[w] = events.prefer_indexed(rows[w])
+        if w not in capped:
+            totals[w] = len(rows[w])
     return {w: (rows[w], totals[w]) for w in wanted}
 
 
 def _blank_chain_result() -> dict:
     return {"records": 0, "spam": 0, "calls": 0, "cursor": 0, "gaps": [],
+            "unindexed_erc20": 0, "unindexed_multi_transactions": 0, "failed_or_removed": 0,
             "truncated": False, "error": None, "probed_inactive": False,
             "unpriced": 0, "spam_by_reason": {}, "errors_by_kind": {},
             # Per kind, because the chain-level `cursor` is a summary and a
@@ -829,6 +854,8 @@ def sweep_wallet(address: str, chains: list[dict], budget, *, cluster: bool = Fa
                                     par_contracts=par_contracts)
                 if rec is not None:
                     collected.append(rec)
+                elif events.failed_or_removed(row):
+                    chain_result["failed_or_removed"] += 1
 
             if walk.last_block > start:
                 cursors[key] = walk.last_block
@@ -860,6 +887,11 @@ def sweep_wallet(address: str, chains: list[dict], budget, *, cluster: bool = Fa
                     chain_result["incomplete_kinds"][kind] = (
                         f"stopped at block {reached}, but records exist to "
                         f"{newest}")
+
+        collected = events.prefer_indexed(collected)
+        unindexed = Counter(r["tx_hash"] for r in collected if r.get("log_index", -1) is None)
+        chain_result["unindexed_erc20"] = sum(unindexed.values())
+        chain_result["unindexed_multi_transactions"] = sum(n > 1 for n in unindexed.values())
 
         # Volume, not membership: the lookalike rule needs to know which side of
         # a matched pair moved more money. The genuine anchors earn their
@@ -905,8 +937,8 @@ def sweep_wallet(address: str, chains: list[dict], budget, *, cluster: bool = Fa
             # transfer store it once.
             fresh = []
             for rec in clean:
-                rid = rec.get("id")
-                if rid and rid in known_ids:
+                rid = events.storage_key(rec)
+                if rid and events.already_held(rec, known_ids):
                     continue
                 if rid:
                     known_ids.add(rid)

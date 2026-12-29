@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from src import behaviour_review
 from src import thresholds as th
 from src.evidence import aggregate_evidence, vector_observations
 from src.utils import (
@@ -460,7 +461,8 @@ def casebook_pins(limit: int = CASEBOOK_PINS, index: dict | None = None) -> list
 
 def detector_candidates(config: dict | None, roster: dict | None,
                         limit: int, casebook: dict | None = None,
-                        tape_sketches: dict | None = None) -> list[str]:
+                        tape_sketches: dict | None = None, *,
+                        as_of: datetime | None = None) -> list[str]:
     """The wallets a per-wallet detector should ask about this run.
 
     The roster ranks by how much evidence a wallet ALREADY has, so taking the
@@ -485,8 +487,9 @@ def detector_candidates(config: dict | None, roster: dict | None,
     is doing the job it is good at — spending a bounded budget on the strongest
     of the wallets nobody has vouched for.
 
-    After the operator's pins come up to CASEBOOK_PINS of the casebook's best
-    suspects (spec 2026-10-08 §12), so a lead whose evidence lapsed from the
+    After the operator's pins come up to CASEBOOK_PINS investigation slots.
+    Up to two go to current payment leads, one to an overlooked order-aware
+    scan, and the rest to the casebook's best suspects, so a lead whose evidence lapsed from the
     roster is still measured, then — when the caller passes `tape_sketches`
     (`load_tape_sketches`) — a rotating slice of TAPE_PINS takers of his markets
     (`tape_rotation`, 2026-10-14), so the HL-native vectors cover that population
@@ -500,6 +503,42 @@ def detector_candidates(config: dict | None, roster: dict | None,
         seen.add(target)
     room = max(0, int(limit) - len(picked))
     added = 0
+    # Keep two places within the existing cap for deposit leads, even when
+    # the recipient has no vote. A lead can later become a measured service.
+    rotations = [r for r in (roster or {}).get("wallets") or []
+                 if isinstance(r, dict) and any((r.get("evidence") or {}).get(source)
+                                               for source in ("split_funding", "bridge_history"))
+                 and not r.get("is_service") and r.get("tier") != TIER_INFRASTRUCTURE]
+    def deposit_priority(r):
+        lead = r["evidence"].get("split_funding") or r["evidence"]["bridge_history"]
+        matched = ("bridge_history" in r["evidence"] or (lead.get("settlement") or {}).get("status") == "matched")
+        return not matched, not lead.get("corroboration"), -lead.get("first_seen_ts", 0), r["wallet"]
+
+    # Keep the strongest lead. Revisit the others every six hours, using
+    # the roster timestamp so all detectors see the same group on replay.
+    leads = list(dict.fromkeys(r["wallet"] for r in sorted(rotations, key=deposit_priority)
+                               if r["wallet"] not in seen))
+    if len(leads) > 2:
+        try:
+            computed = datetime.fromisoformat(roster["computed_at"])
+            slot = int(computed.timestamp() // (6 * 3600)) if computed.tzinfo else 0
+        except (ValueError, TypeError, KeyError, OSError, OverflowError):
+            slot = 0
+        leads[1] = leads[1 + slot % (len(leads) - 1)]
+    for address in leads[:min(2, room)]:
+        seen.add(address)
+        picked.append(address)
+        added += 1
+    if added < min(CASEBOOK_PINS, room) and (roster or {}).get("behaviour_review"):
+        if casebook is None:
+            from src.casebook.store import read_index
+            casebook = read_index() or {}
+        review = behaviour_review.next_review(roster, config or {}, casebook, seen,
+                                               as_of=as_of or datetime.now(UTC))
+        if review:
+            seen.add(review)
+            picked.append(review)
+            added += 1
     for address in casebook_pins(CASEBOOK_PINS + len(picked), casebook):
         if added >= min(CASEBOOK_PINS, room):
             break
@@ -753,7 +792,7 @@ def apply_operator_groups(wallets: dict, subaccounts: dict, entry, target: str) 
             e["vectors"] |= union
 
 
-def build_roster(config: dict | None = None) -> dict:
+def build_roster(config: dict | None = None, *, as_of: datetime | None = None) -> dict:
     """Merge every detector's output into one ranked roster."""
     config = config or load_config()
     target = (config.get("target_wallet") or "").lower()
@@ -834,11 +873,8 @@ def build_roster(config: dict | None = None) -> dict:
         if reason not in e["reasons"]:
             e["reasons"].append(reason)
 
-    # Paid one of his private deposit addresses — read from that address's own
-    # sweep by scripts/check_deposit_sentinels.py, its own file, because linkage
-    # from the graph only ever compared SWEPT wallets' outbound and so could not
-    # see a wallet nobody swept. Quiet EOAs only: an exchange hot wallet paying
-    # in is him moving between his own exchange accounts, not a new wallet.
+    # A quiet payer shared a monitored exchange destination. This is a
+    # payment relationship. A broker or a merchant could also receive it.
     try:
         with open(DATA_DIR / "deposit_sentinels" / "latest.json") as f:
             sentinel_report = json.load(f)
@@ -852,8 +888,9 @@ def build_roster(config: dict | None = None) -> dict:
         e = entry(addr)
         e["vectors"].add(VECTOR_LINKAGE)
         e["evidence"]["shared_private_deposit_address"] = {
-            k: row.get(k) for k in ("sentinel", "usd", "count", "first_ts", "last_ts", "chains")}
-        reason = f"Paid his private deposit address {str(row.get('sentinel'))[:10]}..."
+            k: row.get(k) for k in ("sentinel", "usd", "count", "first_ts", "last_ts", "chains",
+                                    "ownership", "tx_hash")}
+        reason = f"Paid a monitored exchange destination {str(row.get('sentinel'))[:10]}..."
         if reason not in e["reasons"]:
             e["reasons"].append(reason)
 
@@ -874,10 +911,11 @@ def build_roster(config: dict | None = None) -> dict:
         e["vectors"].add(VECTOR_LINKAGE)
         key = "shared_quiet_payee" if kind == "shared_payee" else "shared_hl_deposit_address"
         e["evidence"][key] = {k: link.get(k) for k in ("via", "hub", "outsider_usd",
-                                                       "cluster_usd", "gap_hours", "ts")}
+                                                       "cluster_usd", "gap_hours", "ts", "tx_hash",
+                                                       "anchor", "anchor_tx_hash", "anchor_ts")}
         reason = (f"Paid quiet wallet {str(link.get('via'))[:10]}... which his wallet also paid"
                   if kind == "shared_payee"
-                  else f"Paid his Hyperliquid deposit address {str(link.get('via'))[:10]}...")
+                  else f"Paid a shared Hyperliquid forwarding address {str(link.get('via'))[:10]}...")
         if reason not in e["reasons"]:
             e["reasons"].append(reason)
     for row in _read(trace_path, "reached_hl_accounts"):
@@ -885,7 +923,39 @@ def build_roster(config: dict | None = None) -> dict:
         if not a or a == target or a in known_self:
             continue
         entry(a)["evidence"]["trace_reach"] = {k: row.get(k) for k in
-                                               ("in_usd", "share", "depth", "parents")}
+                                               ("in_usd", "share", "depth", "parents",
+                                                "path", "path_usd")}
+
+    # Review only. A gap can neither establish ownership nor supply a second
+    # vote on a transfer already counted by the graph or correlator.
+    for f in _read(DATA_DIR / "rotations" / "latest.json", "findings"):
+        if not isinstance(f, dict) or f.get("priority") != "review" or f.get("retained_since"):
+            continue
+        a = str(f.get("wallet") or "").lower()
+        if (not a or a == target or a in known_self or f.get("anchor") not in known_self | {target}
+                or (config.get("casebook_rulings", {}).get(a) or {}).get("verdict") == "not_him"):
+            continue
+        entry(a)["evidence"].setdefault("split_funding", f)
+
+    for route in _read(DATA_DIR / "rotations" / "latest.json", "bridge_routes"):
+        if not isinstance(route, dict) or route.get("credit_status") != "credited":
+            continue
+        a = route.get("wallet")
+        if (a and a not in known_self | {target} and route.get("anchor") in known_self | {target}
+                and (config.get("casebook_rulings", {}).get(a) or {}).get("verdict") != "not_him"):
+            entry(a)["evidence"].setdefault("bridge_history", route)
+
+    # This pair may be coordinated. Neither side is linked to the target.
+    for p in _read(DATA_DIR / "rotations" / "latest.json", "research_pairs"):
+        if not isinstance(p, dict) or p.get("relation") != "orders_and_split_funding":
+            continue
+        pair = [p.get("wallet"), p.get("peer")]
+        if any(not a or a in known_self | {target} or
+               (config.get("casebook_rulings", {}).get(a) or {}).get("verdict") == "not_him"
+               for a in pair):
+            continue
+        for a in pair:
+            entry(a)["evidence"].setdefault("research_pair", p)
 
     # A Circle transfer, read from Circle's own events on HyperEVM, between one
     # of his wallets and an account outside the cluster: his wallet funded it,
@@ -914,16 +984,13 @@ def build_roster(config: dict | None = None) -> dict:
         if reason not in e["reasons"]:
             e["reasons"].append(reason)
 
-    # Hyperliquid's edge (src/boundary, spec 2026-10-06): an account that paid
-    # his world, one his world funded, or a new account whose money came from
-    # it. Each is an observed transfer named by the protocol's own record, so it
-    # carries the vote its finding was given — `transfer` for his wallets,
-    # `linkage` for his private deposit addresses — and none for an address that
-    # only holds his money (evidence, never a vote: the graph_reach_only rule).
+    # Preserve old event witnesses while rechecking their authority today.
+    from src.boundary.perimeter import review_only_members
+    watch_labels = review_only_members(DATA_DIR, config)
     boundary_reasons = {
         "outside_account_paid_his_world": "Paid an address of his (protocol record)",
         "his_world_funded_outside_account": "Funded by an address of his (protocol record)",
-        "provenance_touches_his_world": "Its money came from his world (traced back)",
+        "provenance_touches_his_world": "A tracked address appears in its funding history",
         "perimeter_member_active_on_hl": "An address holding his money, active on Hyperliquid",
     }
     for path, subject, key in ((DATA_DIR / "boundary" / "latest.json", "hl_account", "findings"),
@@ -934,18 +1001,28 @@ def build_roster(config: dict | None = None) -> dict:
             a = (row.get(subject) or "").lower() if isinstance(row, dict) else ""
             if not a or a == target or a in known_self:
                 continue
+            if row.get("research_only") or (row.get("member") or "").lower() in watch_labels:
+                row = {**row, "role": "associate", "vote": None, "severity": None,
+                       "research_only": True, "ownership": "unverified"}
             e = entry(a)
             moved = row.get("amount_usd") if row.get("amount_usd") is not None else row.get("usd")
+            if "source_usd" in row:
+                # A deposit can be much larger than the observed payment.
+                moved = row["source_usd"]
             if (row.get("vote") == VECTOR_TRANSFER and moved is not None
                     and float(moved) >= SELF_FLOW_MIN_USD):      # the transfer vote's bar
                 e["vectors"].add(VECTOR_TRANSFER)
             elif row.get("vote") == VECTOR_LINKAGE:
                 e["vectors"].add(VECTOR_LINKAGE)
             e["evidence"].setdefault("boundary", []).append(
-                {k: row.get(k) for k in ("kind", "severity", "vote", "role", "member", "source",
+                {"research_only": bool(row.get("research_only")),
+                 **{k: row.get(k) for k in ("kind", "severity", "vote", "role", "member", "source",
                                          "chain", "amount_usd", "usd", "ts", "ref", "entry_ref",
-                                         "hop", "route")})
-            reason = boundary_reasons.get(row.get("kind"))
+                                         "hop", "route", "source_chain", "source_ts", "source_usd",
+                                         "source_ref_chain", "source_refs", "partial", "via",
+                                         "retro", "reclassified_at", "ownership")}})
+            reason = ("Observed contact with a watchlist address. Control remains unverified."
+                      if row.get("research_only") else boundary_reasons.get(row.get("kind")))
             if reason and reason not in e["reasons"]:
                 e["reasons"].append(reason)
 
@@ -960,10 +1037,18 @@ def build_roster(config: dict | None = None) -> dict:
             e["vectors"].add(VECTOR_HL_NATIVE)
 
     for match in _read(DATA_DIR / "correlations" / "latest.json", "matches"):
+        if not isinstance(match, dict):
+            continue
         a = (match.get("wallet") or "").lower()
-        if not a or a == target:
+        if not a or a == target or a in known_self:
             continue
         e = entry(a)
+        if match.get("research_only") or match.get("ambiguous") or match.get("partial"):
+            e["evidence"].setdefault("correlation_context", []).append(
+                {k: match.get(k) for k in ("exit_ref", "deposit_ref", "exit_ts", "deposit_ts", "via",
+                                           "possible_return", "exit_gap", "alternatives",
+                                           "alternative_count", "partial", "ownership")})
+            continue
         e["vectors"].add(VECTOR_CORRELATION)
         prev = e["evidence"].get("correlation_confidence") or 0
         if float(match.get("confidence") or 0) > float(prev):
@@ -978,7 +1063,8 @@ def build_roster(config: dict | None = None) -> dict:
     # the dormancy detector's own rule and alert). Registered only here, so before
     # 2026-12-12 a wallet could page CRITICAL and never reach the casebook.
     tape_handoffs: dict[str, dict] = {}
-    for cand in iter_candidates(DATA_DIR):
+    candidates = iter_candidates(DATA_DIR)
+    for cand in candidates:
         a = (cand.get("wallet") or "").lower()
         if not a or a == target:
             continue
@@ -1202,25 +1288,28 @@ def build_roster(config: dict | None = None) -> dict:
     # pruned. Evidence for the casebook, never a vote: one reading.
     for f in _read(DATA_DIR / "handover" / "latest.json", "findings"):
         a = (f.get("counterparty") or "").lower()
-        if not a or a == target:
+        if not a or a in known_self | {target} or f.get("wallet") not in known_self | {target}:
             continue
         held = entry(a)["evidence"].setdefault("position_handover", [])
-        if len(held) < 10 and all(h.get("tid") != f.get("tid") for h in held):
+        if len(held) < 10 and all(any(h.get(k) != f.get(k) for k in ("tid", "coin", "time"))
+                                 for h in held):
             held.append({k: f.get(k) for k in ("wallet", "coin", "usd", "size", "his_dir",
-                                               "their_dir", "tid", "hash", "at", "baseline")})
+                                               "their_dir", "tid", "time", "key", "hash", "at", "baseline")})
 
     # Took the other side of a TWAP of his, mirrored (scripts/check_twap_mirror.py).
     # The same successor reading as a handover, so it shares that family in the
     # casebook and never sums with it. A pair of two wallets of his is internal.
     for f in _read(DATA_DIR / "twap_mirror" / "latest.json", "findings"):
         a = (f.get("counterparty") or "").lower()
-        if not a or a == target or f.get("internal"):
+        if (not a or a in known_self | {target} or f.get("internal")
+                or f.get("wallet") not in known_self | {target}):
             continue
         held = entry(a)["evidence"].setdefault("twap_mirror", [])
         if len(held) < 10 and all(h.get("key") != f.get("key") for h in held):
             held.append({k: f.get(k) for k in ("key", "wallet", "coin", "usd", "size", "its_size",
                                                "his_side", "minutes", "gap_s", "leader",
-                                               "his_time", "baseline")})
+                                               "his_time", "its_time", "refs", "baseline", "retrospective",
+                                               "asset", "match_state")})
 
     # His BTC/ETH TWAP-pair habit on another account (same file, `pairs`).
     # Behaviour: evidence for the casebook, never a vote.
@@ -1322,13 +1411,24 @@ def build_roster(config: dict | None = None) -> dict:
 
     rows.sort(key=rank_key)
 
+    # Assign tiers and ranks first. Review ordering must have no effect on them.
+    from src.casebook.store import read_index
+    computed = as_of or datetime.now(UTC)
+    backtest = th.load_backtest_report(DATA_DIR.parent / "profile") or {}
+    review = behaviour_review.build_review(
+        candidates, rows, config, as_of=computed, cohort=backtest.get("heldout_cohort"),
+        casebook=read_index(DATA_DIR))
+    for lead in review["leads"]:
+        wallets[lead["wallet"]]["evidence"]["behaviour_review"] = lead
+
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["tier"]] = counts.get(r["tier"], 0) + 1
     demoted = [r for r in rows if r.get("tier_dropped_from")]
 
     return {
-        "computed_at": datetime.now(UTC).isoformat(),
+        "computed_at": computed.isoformat(),
+        "behaviour_review": review,
         "target": target,
         "wallet_count": len(rows),
         # Recorded so a reader can tell a roster with four working vectors from
@@ -1351,6 +1451,12 @@ def main() -> int:
           + ", ".join(f"{k} {v}" for k, v in sorted(
               roster["tier_counts"].items(),
               key=lambda kv: TIER_ORDER.get(kv[0], 9))))
+    review = roster["behaviour_review"]
+    print(f"[roster] style review {review['status']}, {review['coverage']['comparable']} "
+          f"comparable scans, {len(review['leads'])} leads, no votes")
+    for lead in review["leads"][:5]:
+        print(f"[roster]   review {lead['wallet']} rank {lead['rank']} of {lead['peers'] + 1}, "
+              f"scored {lead['scored_at']}, last read {lead['last_read_status']}")
     for d in roster.get("demoted") or []:
         # Not an alert: a lost inference is a fact about our coverage, not about
         # him. It belongs in the run log where a stalled vector shows up.

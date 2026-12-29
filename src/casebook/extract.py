@@ -170,6 +170,11 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
     moved = [v for v in (received, sent) if v is not None]
     flows = rows_of("circle_flows")
     boundary = rows_of("boundary")
+    watch = [b for b in boundary if b.get("research_only")]
+    if watch:
+        add("watchlist_contact", {"rows": watch},
+            "A payment involved a watchlist address. Control remains unverified.")
+        boundary = [b for b in boundary if not b.get("research_only")]
     voting = [b for b in boundary if b.get("vote") == "transfer"]
     deposit_votes = [b for b in boundary if b.get("vote") == "linkage"]
     other_boundary = [b for b in boundary if b.get("vote") not in ("transfer", "linkage")]
@@ -218,7 +223,7 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             f"{usd(largest(voting, 'amount_usd', 'usd'))}", largest(voting, "amount_usd", "usd"))
     if deposit_votes:
         add("boundary_deposit_address", {"count": len(deposit_votes), "rows": deposit_votes},
-            f"Paid one of his private deposit addresses (protocol record), largest "
+            f"Paid a monitored deposit address (protocol record), largest "
             f"{usd(largest(deposit_votes, 'amount_usd', 'usd'))}",
             largest(deposit_votes, "amount_usd", "usd"))
     if other_boundary:
@@ -227,18 +232,46 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             largest(other_boundary, "amount_usd", "usd"))
     reach = evidence.get("trace_reach")
     if isinstance(reach, dict):
-        add("trace_reach", reach, f"His money reached it through quiet hops ({usd(reach.get('in_usd'))})",
+        add("trace_reach", reach, f"Estimated flow through observed transfers ({usd(reach.get('in_usd'))})",
             reach.get("in_usd"))
+    route = evidence.get("bridge_history")
+    if isinstance(route, dict) and route.get("credit_status") == "credited" and route.get("anchor") in cluster:
+        method = ("Circle deposit. A unique ledger send matches the net amount, account and time."
+                  if route["deposit"].get("via") == "cctp" else
+                  "Bridge2 deposit. The ledger credit matches the transaction.")
+        add("bridge_history", route,
+            f"{short(route['anchor'])} made {len(route['payments'])} direct payments before a "
+            f"{usd(route['deposit']['amount'])} {method} "
+            "Separate balances and independent counterparties remain possible.")
+    split = evidence.get("split_funding")
+    if isinstance(split, dict) and split.get("priority") == "review" and split.get("anchor") in cluster:
+        settlement = split.get("settlement") or {}
+        route = ("Route unknown." if not settlement else "Route incomplete.")
+        if settlement.get("status") == "matched":
+            route = f"{len(settlement['payments'])} direct Arbitrum payments. Ownership unverified."
+        # The casebook bounds dicts by key count. Keep the proof ahead of
+        # less important ranking metadata when recording a snapshot.
+        facts = {"settlement": settlement, "corroboration": split.get("corroboration"), **split}
+        add("split_funding", facts,
+            f"{len(split['exits'])} withdrawals from {short(split['anchor'])} and "
+            f"{len(split['deposits'])} deposits within ${split['residual_usd']:,.2f} "
+            f"over {split['elapsed_s']}s. {route} "
+            f"Other recipients near this total · {split.get('other_amount_recipients', 'unknown')}.")
+    pair = evidence.get("research_pair")
+    if isinstance(pair, dict) and pair.get("relation") == "orders_and_split_funding":
+        add("research_pair", pair,
+            f"{short(pair['peer'])} and {short(pair['wallet'])} resized opposite orders together "
+            "and had matching withdrawal and deposit totals. Neither has a verified trader link.")
 
     # Shared private infrastructure.
     deposit = evidence.get("shared_private_deposit_address")
     if isinstance(deposit, dict):
         when = day_of(deposit.get("first_ts"))
         add("private_deposit_address", deposit,
-            f"Paid his private deposit address {short(deposit.get('sentinel'))} "
+            f"Paid a monitored exchange destination {short(deposit.get('sentinel'))} "
             f"{usd(deposit.get('usd'))}" + (f" ({when})" if when else ""), deposit.get("usd"))
     for key, kind, words in (("shared_hl_deposit_address", "hl_deposit_address",
-                              "Paid his Hyperliquid deposit address"),
+                              "Paid a shared Hyperliquid forwarding address"),
                              ("shared_quiet_payee", "quiet_payee",
                               "Paid a quiet wallet his wallet also paid,")):
         value = evidence.get(key)
@@ -256,13 +289,18 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             reasons[0] if reasons else "Shares a deposit address or funder with him")
 
     # Custody gap.
+    competing = rows_of("correlation_context")
+    if competing:
+        add("correlation_context", {"rows": competing},
+            "Similar amounts across a custody gap. The available evidence cannot identify the owner.")
     confidence = _num(evidence.get("correlation_confidence"))
     if confidence is not None:
         gap = _num(evidence.get("correlation_gap_hours"))
         add("amount_correlation", {"confidence": confidence, "gap_hours": gap,
                                    "competing_deposits": evidence.get("competing_deposits")},
-            "An exit of his re-appeared as its deposit"
-            + (f" {gap:.0f}h later" if gap is not None else "") + f" (confidence {confidence:.2f})",
+            "An exit and a deposit have similar amounts"
+            + (f" {gap:.0f}h apart" if gap is not None else "")
+            + f" (heuristic score {confidence:.2f}). Custody between them is unobserved.",
             confidence)
 
     # Lifecycle.
@@ -282,6 +320,12 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
             + (f", and {len(takeovers) - 1} more" if len(takeovers) > 1 else ""))
 
     mirrored = rows_of("twap_mirror")
+    if mirrored:
+        from src.twap_mirror import scoreable
+        if not any(scoreable(r) and r.get("wallet") in cluster for r in mirrored):
+            add("mirror_context", {"twaps": mirrored},
+                "Opposing orders remain under review. Check timing, competing orders, market and size.")
+            mirrored = []
     if mirrored:
         big = max(mirrored, key=lambda r: _num(r.get("usd")) or 0)
         add("twap_mirror", {"twaps": mirrored},
@@ -325,10 +369,17 @@ def extract_items(row: dict, config: dict) -> tuple[list[dict], set[str]]:
         add("behavioural_vote", {"score": behavioural, "threshold": evidence.get("behavioural_threshold")},
             "Trades like him (validated behavioural scorer)", behavioural)
     elif behavioural is not None:
-        add("behavioural_score", {"score": behavioural, "tier": evidence.get("behavioural_tier"),
-                                  "scorer_current": evidence.get("behavioural_scorer_current"),
-                                  "threshold": evidence.get("behavioural_threshold")},
-            f"Behavioural score {behavioural:.2f} (casts no vote)", behavioural)
+        facts = {"score": behavioural, "tier": evidence.get("behavioural_tier"),
+                 "scorer_current": evidence.get("behavioural_scorer_current"),
+                 "threshold": evidence.get("behavioural_threshold")}
+        summary = f"Behavioural score {behavioural:.2f} (casts no vote)"
+        review = evidence.get("behaviour_review")
+        if isinstance(review, dict) and review.get("review_only") and isinstance(review.get("peers"), int):
+            # The casebook bounds lists to five entries. Retain the full comparison mask.
+            facts["review"] = {**review, "measured": dict.fromkeys(review.get("measured") or [], True)}
+            summary += (f". Before bonuses, rank {review.get('rank')} of {review['peers'] + 1} "
+                        f"comparable selected scans. Last read {review.get('last_read_status')}.")
+        add("behavioural_score", facts, summary, behavioural)
     vetoes = evidence.get("style_vetoes")
     if isinstance(vetoes, list) and vetoes:
         add("style_veto", {"vetoes": vetoes}, f"Style veto: {str(vetoes[0])[:150]}")
@@ -446,6 +497,11 @@ def classify_row(row: dict, config: dict, tokens: set | None = None) -> dict:
     elif peak in ADMITTING_TIERS:
         why.append(f"peak_tier:{peak}")
     why += [item["kind"] for item in items if supporting(item)]
+    for kind in ("split_funding", "research_pair", "bridge_history"):
+        if any(item["kind"] == kind for item in items):
+            why.append(f"review:{kind}")
+    if any(item["kind"] == "behavioural_score" and item["facts"].get("review") for item in items):
+        why.append("review:behaviour_review")
     pin = pinned(config).get(address)
     if pin:
         why.append(pin)

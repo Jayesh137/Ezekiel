@@ -227,7 +227,8 @@ def test_an_unreadable_head_keeps_the_cursor(monkeypatch, tmp_path):
     assert saved["to_block"] == 77 and saved["read_ok"] is False and "no host" in saved["error"]
 
 
-def test_a_run_alerts_a_relay_once_and_moves_the_cursor(monkeypatch, tmp_path):
+@pytest.mark.parametrize("code,level", [("0x", "CRITICAL"), (None, "HIGH")])
+def test_a_run_alerts_a_relay_once_and_moves_the_cursor(monkeypatch, tmp_path, code, level):
     from scripts import check_deposit_sentinels
     from src import alerts
 
@@ -244,7 +245,7 @@ def test_a_run_alerts_a_relay_once_and_moves_the_cursor(monkeypatch, tmp_path):
         if method == "eth_blockNumber":
             return hex(head + cr.CONFIRM_BLOCKS)
         if method == "eth_getCode":
-            return "0x"
+            return code
         f = params[0]
         lo, hi = int(f["fromBlock"], 16), int(f["toBlock"], 16)
         if f["address"] == rw.TOKEN_MESSENGER_V2:
@@ -263,11 +264,28 @@ def test_a_run_alerts_a_relay_once_and_moves_the_cursor(monkeypatch, tmp_path):
     monkeypatch.setattr(alerts, "alert_relay_deposit", lambda row, level, state: fired.append((row["kind"], level)) or True)
     monkeypatch.setattr("src.candidate_registry.observe_candidate", lambda *a, **k: {})
     assert cr.main() == 0
-    assert fired == [(rw.KIND_RELAY_OUTSIDE, "CRITICAL")]
+    assert fired == [(rw.KIND_RELAY_OUTSIDE, level)]
     saved = json.loads(path.read_text())
     assert saved["to_block"] == head and saved["read_ok"] is True
     assert saved["by_route"][rw.ROUTE_EXTENSION]["count"] == 1
     assert cr.main() == 0 and len(fired) == 1, "nothing new on the next run"
+
+
+def test_relay_notice_distinguishes_mint_and_final_credit_and_reports_allocations(monkeypatch):
+    from src import alerts
+    sent = []
+    monkeypatch.setattr(alerts, "_send_with_cooldown", lambda *args: sent.append(args))
+    alerts.alert_relay_deposit({"kind": rw.KIND_RELAY_OUTSIDE, "depositor": FRESH,
+                                "hl_account": OTHER, "recipient_basis": "hyperevm_mint",
+                                "tx_hash": "0xd", "log_index": 2, "funded_usd": 12345,
+                                "allocations": [{"payment_tx": "0xa", "payment_index": 1,
+                                                 "applied_usd": 12345}]},
+                               "HIGH", {"read_ok": True})
+    _, _, subject, body = sent[0]
+    assert "potential" in subject.lower()
+    assert "HyperEVM" in body and "HyperCore credit" in body
+    assert "0xd:2" in body and "0xa:1" in body and "12,345" in body
+    assert "never funded" not in body and "ownership" in body.lower()
 
 
 def test_judge_can_measure_its_look_back_and_delay_in_seconds():
@@ -286,3 +304,69 @@ def test_judge_can_measure_its_look_back_and_delay_in_seconds():
     assert len(rows) == 1 and rows[0]["delay_seconds"] == 90 and rows[0]["strong"] is True
     # On blocks, 900,000 blocks is far outside the look-back: nothing.
     assert rw.judge([dep], [pay], index=index, cluster={his}) == []
+
+
+def test_a_payment_cannot_fund_two_deposits_or_grow_on_duplicate_logs():
+    p = pay(P160F, FRESH, 1_000_000, "0xaa", 100)
+    a = ext_deposit(FRESH, 1_000_000, "0xbb", 110)
+    b = ext_deposit(FRESH, 1_000_000, "0xcc", 120, account=OTHER)
+    rows = judge(b + a + a, [p, p])
+    assert [(r["tx_hash"], r["funded_usd"]) for r in rows] == [("0xbb", 1_000_000)]
+
+
+def test_partial_funding_is_consumed_across_cursor_runs_and_cannot_inflate_a_later_alert():
+    p = pay(T, FRESH, 1_000_000, "0xaa", 100)
+    a = ext_deposit(FRESH, 900_000, "0xbb", 110)
+    b = ext_deposit(FRESH, 1_000_000, "0xcc", 120)
+    allocation = {}
+
+    def read(deps, payments):
+        return rw.judge(deps, payments, index=HIS, cluster={T, P160F},
+                        is_contract=lambda x: False, allocations=allocation)
+
+    first, = read(a, [p])
+    assert first["funded_usd"] == 900_000
+    assert read(a, [p]) == []  # a second cursor overlaps the first
+    second, = read(b, [p])
+    assert second["funded_usd"] == 100_000 and not second["strong"]
+    assert second["allocations"][0]["payment_index"] == 0
+    assert not read(ext_deposit(FRESH, 1_000_000, "0xdd", 121), [p])
+
+
+def test_payment_after_burn_in_same_block_and_unmeasured_contract_are_not_strong_routes():
+    p = {**pay(P160F, FRESH, 1e6, "0xbb", 100), "log_index": 7}
+    dep = ext_deposit(FRESH, 1e6, "0xbb", 100)
+    assert not judge(dep, [p])
+    unmeasured, = rw.judge(dep, [pay(P160F, FRESH, 1e6, "0xcc", 90)],
+                           index=HIS, cluster={T, P160F})
+    assert rw.severity(unmeasured) == "HIGH"
+
+
+def test_batch_burn_with_duplicate_amount_or_wrong_amount_cannot_name_a_recipient():
+    tx = "0xab"
+    def credit(user, index):
+        return transfer_log(user, rw.EXTENSION, 1e6, tx, 100, index)
+
+    incoming = rw.transfers([credit(FRESH, 0), credit(OTHER, 1)])
+    events = rw.burns([burn_log(rw.EXTENSION, 1e6, 19, tx, 100, account=a, index=i)
+                       for i, a in [(3, FRESH), (4, OTHER)]])
+    for credits, burns in [(incoming, events), (incoming, events[:1]),
+                           (incoming[:1], [{**events[0], "amount_usd": 1e5}])]:
+        rows = rw.deposits(credits, [], burns)
+        assert len(rows) == len(credits) and all(not r["hl_account"] for r in rows)
+    # Distinct amounts can be assigned independently inside the same batch.
+    incoming[1]["amount_usd"] = events[1]["amount_usd"] = 1.5e6
+    rows = rw.deposits(incoming, [], list(reversed(events)))
+    assert [r["hl_account"] for r in rows] == [FRESH, OTHER]
+    assert [r["burn_index"] for r in rows] == [3, 4]
+
+
+def test_reorg_logs_wrong_emitters_and_a_hook_for_the_wrong_receiver_cannot_credit_anyone():
+    transfer = transfer_log(T, rw.EXTENSION, 1e6, "0xaa", 101)
+    event = burn_log(rw.EXTENSION, 1e6, 19, "0xaa", 101, account=FRESH)
+    for field in ({"removed": True}, {"address": OTHER}):
+        assert not rw.transfers([{**transfer, **field}])
+        assert not rw.burns([{**event, **field}])
+    fake = burn_log(rw.EXTENSION, 1e6, 19, "0xaa", 101, account=FRESH, recipient=OTHER)
+    dep, = rw.deposits(rw.transfers([transfer]), [], rw.burns([fake]))
+    assert dep["hl_account"] is None

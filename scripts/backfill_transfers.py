@@ -36,6 +36,7 @@ from src.chain.collect import (
     sweep_wallet,
     write_cursors,
 )
+from src.chain.events import storage_key
 from src.chain.prices import coingecko_price_lookup
 from src.chain.spam import ground_truth_addresses
 from src.utils import DATA_DIR, load_config
@@ -109,7 +110,7 @@ def held_ids_touching(wallets, root=None) -> set:
         if isinstance(rec, dict) and rec.get("id") and (
                 (rec.get("src") or "").lower() in wanted
                 or (rec.get("dst") or "").lower() in wanted):
-            out.add(rec["id"])
+            out.add(storage_key(rec))
 
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in substrate_files(chain_dir):

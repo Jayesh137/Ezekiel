@@ -150,7 +150,7 @@ def test_a_hit_reads_as_flow_not_resemblance():
     report = build_report(graph_addresses=["0xBBB"], hl_states=states,
                           bridge_pool=fresh_pool(), data=DATA, now=NOW)
     assert not report["clean"]
-    assert "flow, not style" in report["reading"]
+    assert "transfer graph" in report["reading"] and "third-party payment" in report["reading"]
 
 
 def test_the_shipped_labels_parse_and_keep_their_provenance():
@@ -181,7 +181,8 @@ def test_the_known_infrastructure_list_covers_the_binance_hot_wallets():
 def test_unreadable_labels_do_not_crash_the_watch():
     assert watched({}) == {}
     assert check_against_graph(["0xAAA"], {}) == []
-    assert build_report(graph_addresses=["0xAAA"], hl_states={}, data={})["clean"]
+    report = build_report(graph_addresses=["0xAAA"], hl_states={}, data={})
+    assert not report["clean"] and report["coverage"] == "partial"
 
 
 def test_a_bridge_deposit_by_a_watched_address_is_reported():
@@ -232,7 +233,7 @@ def test_a_bridge_hit_alone_breaks_the_clean_flag():
                           data=DATA, now=NOW)
     assert report["bridge_hits"]
     assert not report["clean"]
-    assert "GCR moved" in report["reading"]
+    assert "Hyperliquid" in report["reading"] and "unverified" in report["reading"]
 
 
 def test_the_bridge_address_is_the_real_one():
@@ -440,7 +441,7 @@ def test_a_new_quiet_sharer_on_hyperliquid_is_reported_once():
     base = sharer_report([], {})
     first = sharer_report([dict(SHARER)], {"0xnew": {"class": "quiet", "hl_role": "user"}}, base)
     assert [s["address"] for s in first["new_hl_accounts"]] == ["0xnew"]
-    assert not first["clean"] and "GCR moved" in first["reading"]
+    assert not first["clean"] and "Ownership remains unverified" in first["reading"]
     again = sharer_report([dict(SHARER)], {"0xnew": {"class": "quiet", "hl_role": "user"}}, first)
     assert again["new_hl_accounts"] == []
 
@@ -606,7 +607,7 @@ def test_ruled_his_the_graph_is_recorded_and_his_known_accounts_are_the_watchs()
     assert "ruled" in report["reading"]
 
 
-def test_ruled_his_every_gcr_page_is_about_him(monkeypatch):
+def test_ruled_alerts_preserve_urgency_without_claiming_control(monkeypatch):
     import src.alerts as alerts
     sent = []
     monkeypatch.setattr(alerts, "_send_with_cooldown",
@@ -614,7 +615,7 @@ def test_ruled_his_every_gcr_page_is_about_him(monkeypatch):
     for kind in ("hyperliquid", "bridge", "new_hl_accounts"):
         assert alerts.alert_gcr(kind, {"address": "0xnew"}, ruled=True)
     assert [alerts._severity_of(s) for s in sent] == ["CRITICAL"] * 3
-    assert all("His" in s or "his" in s for s in sent)
+    assert all("watchlist" in s.lower() and "of his" not in s.lower() for s in sent)
 
 
 def test_gcr_perimeter_rows_exist_only_once_ruled_his():

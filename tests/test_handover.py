@@ -114,6 +114,31 @@ def test_findings_are_kept_once_per_trade():
     assert ho.merge_findings([f], [dict(f, baseline=True)]) == [f]
 
 
+@pytest.mark.parametrize("change", [
+    {"time": T + 1}, {"coin": "BTC"}, {"side": "B"}, {"px": "100"},
+    {"px": "NaN"}, {"sz": "inf"}, {"hash": "0xother"}, {"dir": "Open Long"},
+])
+def test_same_tid_with_conflicting_trade_details_cannot_name_a_successor(change):
+    verdict, _ = judge(sqd(), [their_fill(**change)])
+    assert verdict["status"] != "handover"
+
+
+def test_conflicting_or_missing_counterparties_are_never_resolved_by_input_order():
+    noise = [{**sqd(user=MM)[1], "time": T - 1}, {**sqd(user=MM)[1], "coin": "JUP"}]
+    verdict, _ = judge(noise + sqd(), [their_fill(time=T - 1), their_fill()])
+    assert verdict["finding"]["counterparty"] == NEW
+    for records in [sqd() + sqd(user=MM), [sqd()[1]]]:
+        verdict, _ = judge(records, [their_fill()])
+        assert verdict["status"] == "unnamed"
+
+
+def test_different_markets_or_times_must_not_collide_in_storage():
+    rows = [his_fill(), his_fill(coin="BTC"), his_fill(time=T + 1)]
+    assert len({ho.pending_key(OLD, f) for f in rows}) == 3
+    assert len(ho.merge_findings([], [dict(f, wallet=OLD) for f in rows])) == 3
+    assert not ho.large_closes([his_fill(sz="inf"), his_fill(px="inf"), his_fill(time=None)])
+
+
 # --- the runner ---------------------------------------------------------------
 
 def test_fills_are_paged_without_losing_a_split_millisecond():

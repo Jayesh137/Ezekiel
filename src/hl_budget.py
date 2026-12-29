@@ -7,6 +7,8 @@ _active = ContextVar('hl_read_budget', default=None)
 LIGHT = {'l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus'}
 ROW_WEIGHTED = {'recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime',
                 'fundingHistory', 'userFunding', 'nonUserFundingUpdates', 'twapHistory',
+                # Conservatively reserve the same capacity for the ledger wire name.
+                'userNonFundingLedgerUpdates',
                 'userTwapSliceFills', 'userTwapSliceFillsByTime', 'delegatorHistory',
                 'delegatorRewards', 'validatorStats'}
 

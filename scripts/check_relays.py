@@ -101,7 +101,7 @@ def read_deposits(lo: int, hi: int, *, call=None) -> list[dict]:
                   lo, hi, call=call)
     burns = get_logs({"address": rw.TOKEN_MESSENGER_V2, "topics": [rw.DEPOSIT_FOR_BURN_V2]},
                      lo, hi, call=call)
-    return rw.deposits(rw.transfers(ext), rw.transfers(b2), rw.burns(burns))
+    return rw.deposits(rw.transfers(ext), rw.transfers(b2), rw.burns(burns, usdc=rw.USDC))
 
 
 def read_payments(addresses, lo: int, hi: int, *, call=None) -> list[dict]:
@@ -235,13 +235,18 @@ def main() -> int:
         a = rw._low(address)
         if a not in contract_cache:
             try:
-                contract_cache[a] = (rpc("eth_getCode", [a, "latest"]) or "0x") not in ("0x", "0x0")
+                code = rpc("eth_getCode", [a, "latest"])
+                if not isinstance(code, str) or not code.startswith("0x"):
+                    return None
+                contract_cache[a] = code not in ("0x", "0x0")
             except ReadError:
                 return None
         return contract_cache[a]
 
     payments = [p for p in store["payments"] if p["block"] <= read_to]
-    judged = rw.judge(deposits, payments, index=world, cluster=cluster, is_contract=is_contract)
+    allocations = rw.carry_allocations(payments, previous)
+    judged = rw.judge(deposits, payments, index=world, cluster=cluster, is_contract=is_contract,
+                      allocations=allocations)
     known_relays = set(previous.get("relay_addresses") or [])
     alerted = list(previous.get("alerted") or [])
     alerted_set = set(alerted)
@@ -270,7 +275,8 @@ def main() -> int:
                 try:
                     from src.candidate_registry import observe_candidate
                     observe_candidate(account, {"source": "relay", "positive": True,
-                                                "event_id": f"relay:{row['tx_hash']}",
+                                                "event_id": f"relay:{row['tx_hash']}:{row['log_index']}",
+                                                "detail": row, "parent_event_ids": row.get("funding_txs") or [],
                                                 "status": "ok"})
                 except (ValueError, OSError) as exc:
                     print(f"[relays]   registry: {exc}")
@@ -288,6 +294,7 @@ def main() -> int:
         "lag_blocks": head - read_to, "blocks_read": read_to - start + 1,
         "deposits_read": len(deposits), "by_route": by_route,
         "his_addresses": sorted(addresses), "payments_tracked": len(payments),
+        "funding_allocations": allocations,
         "findings": ((previous.get("findings") or []) + findings)[-KEEP_FINDINGS:],
         "evidence": ((previous.get("evidence") or []) + evidence)[-KEEP_EVIDENCE:],
         "relay_addresses": sorted(known_relays),

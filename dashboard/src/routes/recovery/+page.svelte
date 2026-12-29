@@ -24,6 +24,11 @@
 
 	const TARGET = '0x45d26f28196d226497130c4bac709d808fed4029';
 
+	function paymentTime(ts) {
+		const d = new Date(Number(ts) * 1000);
+		return ts && Number.isFinite(d.valueOf()) ? d.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'time unavailable';
+	}
+
 	let positions = null;
 	let hip3Xyz = null;
 	let index = null;
@@ -524,40 +529,69 @@
 		</section>
 	{/if}
 
-	{#if (correlations?.matches || []).length > 0}
+	{#if (correlations?.matches || []).length > 0 || correlations?.candidate_pool_error}
 		<section class="card" style="margin-bottom:16px">
 			<div class="panel-title">
 				<div>
-					<div class="section-kicker">Cross-Gap Re-Linking</div>
+					<div class="section-kicker">Unverified custody gaps</div>
 					<h2>Deposit / Withdrawal Correlations</h2>
 				</div>
-				<span class="count-pill">{correlations.matches.length}</span>
+				<span class="count-pill">{correlations.matches?.length || 0}</span>
 			</div>
 			<p class="text-muted" style="font-size:0.78rem;margin-bottom:12px">
-				Fresh wallets whose Hyperliquid deposit closely matches a target exit in <strong>amount + timing</strong> — consistent with cashing out and re-entering on a new wallet through a CEX. Odd (non-round) amounts score highest.
+				The score ranks similar amounts and times. Payments through an exchange can involve unrelated customers.
+				Ownership remains unverified. Review-only rows carry no vote.
 			</p>
+			{#if correlations.candidate_pool_error}
+				<p class="text-muted">Deposit coverage is incomplete. {correlations.candidate_pool_error}</p>
+			{/if}
+			{#if correlations.matches?.length}
+			<div class="correlation-scroll">
 			<table>
 				<thead>
 					<tr>
 						<th>Wallet</th>
-						<th>Confidence</th>
+						<th>Score</th>
 						<th>Deposit ≈ Exit</th>
 						<th>Gap</th>
-						<th>Exit via</th>
+						<th>Deposit route</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each correlations.matches.slice(0, 10) as m}
 						<tr>
-							<td><Addr address={m.wallet} className="" /></td>
-							<td class="mono"><span class="badge" class:badge-red={m.confidence >= 0.7} class:badge-yellow={m.confidence < 0.7}>{scorePct(m.confidence)}</span></td>
-							<td class="num">{formatUSD(m.deposit_amount_usd)} ≈ {formatUSD(m.exit_amount_usd)}</td>
-							<td class="num text-muted">{m.gap_hours}h</td>
-							<td class="text-muted mono" style="font-size:0.72rem">{m.exit_source}</td>
+							<td data-label="Wallet"><Addr address={m.wallet} className="" /></td>
+							<td data-label="Score" class="mono">{Number.isFinite(m.confidence) ? m.confidence.toFixed(3) : '—'}</td>
+							<td data-label="Deposit ≈ exit" class="num">{formatUSD(m.deposit_amount_usd)} ≈ {formatUSD(m.exit_amount_usd)}</td>
+							<td data-label="Gap" class="num text-muted">{m.gap_hours}h</td>
+							<td data-label="Deposit route" class="text-muted">{m.via === 'cctp' ? 'Circle' : m.via === 'bridge' ? 'Bridge2' : 'Unknown'}</td>
+						</tr>
+						<tr>
+							<td colspan="5">
+								<details class="correlation-proof">
+									<summary>
+										{m.research_only || m.ambiguous || m.partial ? 'Review only' : 'Evidence'}
+										{#if m.alternative_count} · {m.alternative_count} competing {m.alternative_count === 1 ? 'match' : 'matches'}{/if}
+										{#if m.partial} · incomplete coverage{/if}
+										{#if m.possible_return} · possible return{/if}
+										{#if m.exit_gap === 'shared_service'} · shared service{/if}
+									</summary>
+									<p>Exit · {paymentTime(m.exit_ts)} · {m.exit_ref || 'reference unavailable'}</p>
+									<p>Deposit · {paymentTime(m.deposit_ts)} · {m.deposit_ref || 'reference unavailable'}</p>
+									{#if m.possible_return}
+										<p>A tracked account received {formatUSD(m.possible_return.amount)}. A connection to the earlier exit is unverified.</p>
+									{/if}
+									{#each m.alternatives || [] as alt}
+										<p>Alternative <Addr address={alt.wallet} className="" /> · {alt.via === 'cctp' ? 'Circle' : alt.via === 'bridge' ? 'Bridge2' : 'route unknown'} · {paymentTime(alt.deposit_ts)} · {alt.deposit_ref || 'reference unavailable'}</p>
+									{/each}
+								</details>
+							</td>
 						</tr>
 					{/each}
 				</tbody>
 			</table>
+			</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -645,7 +679,7 @@
 				<span class="text-muted" style="font-size:0.72rem">last 60 days</span>
 			</div>
 			<p class="text-muted" style="font-size:0.78rem;margin-bottom:12px">
-				Cyan bars = target active days. Orange line = top candidate similarity. Correlation between target silence and rising score indicates migration.
+				Cyan bars show days with target activity. The orange line tracks candidate similarity. A higher score during a quiet period can also reflect shared market conditions.
 			</p>
 			<div style="height:180px;position:relative">
 				<canvas bind:this={timelineChartEl} role="img" aria-label="Candidate wallet score history over time"></canvas>
@@ -693,6 +727,41 @@
 {/if}
 
 <style>
+	.correlation-scroll { overflow-x: auto; max-width: 100%; }
+	.correlation-proof { white-space: normal; overflow-wrap: anywhere; max-width: 42rem; font-size: .8rem; }
+	.correlation-proof summary { cursor: pointer; }
+	.correlation-proof p { margin-top: .45rem; }
+	@media (max-width: 680px) {
+		.correlation-scroll :is(table, tbody, tr, td) {
+			display: block;
+			min-width: 0;
+			width: 100%;
+			max-width: 100%;
+			box-sizing: border-box;
+		}
+		.correlation-scroll thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.correlation-scroll td { padding: .6rem 0; white-space: normal; }
+		.correlation-scroll td[data-label] {
+			display: flex;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: .2rem .7rem;
+			border: none;
+			padding: .25rem 0;
+		}
+		.correlation-scroll td[data-label]::before {
+			content: attr(data-label);
+			opacity: .75;
+			font-size: .8rem;
+		}
+		.correlation-scroll .correlation-proof { max-width: 100%; line-height: 1.5; }
+	}
 	.watch-note {
 		padding-top: 0;
 		border-top: none;

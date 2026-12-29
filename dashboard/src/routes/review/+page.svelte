@@ -7,7 +7,8 @@
 	// in its own list and never reads as "none" (rule 5).
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
-	import { fetchCasebook, fetchConnected } from '$lib/api.js';
+	import { fetchCasebook, fetchConnected, fetchReviewSignals } from '$lib/api.js';
+	import ReviewSignals from '$lib/ReviewSignals.svelte';
 	import { rankedFeed, isNew, readSeen, writeSeen } from '$lib/casebook.js';
 	import { hisAccounts } from '$lib/connected.js';
 	import { freshness } from '$lib/review.js';
@@ -20,7 +21,10 @@
 	let casebook = null;
 	let connected = null;
 	let loaded = false;
-	let loading = true;
+	let loading = false;
+	let signals = null;
+	let lastAttempt = 0;
+	let retained = [];
 	let seen = null;
 	let now = Date.now();
 
@@ -33,23 +37,42 @@
 	}
 
 	async function load() {
+		if (loading) return;
 		loading = true;
-		const [cb, cn] = await Promise.all([fetchCasebook(), fetchConnected()]);
+		lastAttempt = Date.now();
+		const [cb, cn, status] = await Promise.all([fetchCasebook(), fetchConnected(), fetchReviewSignals()]);
+		signals = status;
 		now = Date.now();
+		retained = [!cb && casebook && 'candidates', !cn && connected && 'accounts'].filter(Boolean);
 		// A failed refresh keeps what is on screen rather than blanking it.
 		if (cb) casebook = cb;
 		if (cn) connected = cn;
-		if (cb && !loaded) {
+		if (cb && !seenRecorded) {
 			// Dots mark what changed since the last visit; frozen for this visit
 			// so they do not vanish under your finger.
 			seen = readSeen(storage());
 			writeSeen(storage(), cb.computed_at);
+			seenRecorded = true;
 		}
 		loaded = true;
 		loading = false;
 	}
 
-	onMount(load);
+	let seenRecorded = false;
+	onMount(() => {
+		function tick() {
+			if (document.hidden) return;
+			now = Date.now();
+			if (now - lastAttempt >= 10 * 60_000) load();
+		}
+		load();
+		const timer = setInterval(tick, 60_000);
+		document.addEventListener('visibilitychange', tick);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', tick);
+		};
+	});
 
 	function copy(addr) {
 		if (!navigator.clipboard) {
@@ -75,6 +98,7 @@
 	$: candidates = casebook ? rankedFeed(casebook, 10) : [];
 	$: more = casebook ? Math.max(0, rankedFeed(casebook, 1e6).length - candidates.length) : 0;
 	$: fresh = freshness(casebook?.computed_at, now);
+	$: accountAge = freshness(connected?.computed_at, now);
 </script>
 
 <svelte:head>
@@ -84,7 +108,7 @@
 <div class="app">
 	<header class="top">
 		<span class="brand">Ezekiel</span>
-		{#if casebook}<span class="fresh lvl-{fresh.level}">Updated {age(fresh)}</span>{/if}
+		{#if casebook}<span class="fresh lvl-{fresh.level}">Cases · {age(fresh)}</span>{/if}
 		<span class="spacer"></span>
 		<button class="icon" class:spin={loading} on:click={load} aria-label="Refresh" disabled={loading}>⟳</button>
 	</header>
@@ -96,17 +120,21 @@
 			<Skeleton height="120px" radius="var(--radius-lg)" />
 		</div>
 	{:else}
-		{#if fresh.level === 'stale'}
-			<p class="warn" role="alert">
-				Last updated {age(fresh)}: the detectors may have stopped, so anything newer is not here.
-			</p>
+		{#if retained.length}
+			<p class="warn" role="alert">Refresh failed for {retained.join(' and ')}. Showing the previous reading.</p>
 		{/if}
+		{#if casebook && ['unknown', 'stale'].includes(fresh.level)}
+			<p class="warn" role="alert">Candidate data may be outdated.</p>
+		{/if}
+		<ReviewSignals reports={signals} {now} compact />
 
 		<section>
-			<h2>His accounts {#if connected}<span>{his.length}</span>{/if}</h2>
-			<p class="note">On Hyperliquid and known to be his: the accounts to follow.</p>
+			<h2>Tracked accounts {#if connected}<span>{his.length}</span>{/if}</h2>
+			{#if connected}
+				<p class="note" class:warn={accountAge.level !== 'ok'}>Hyperliquid accounts · {age(accountAge)}{['stale','unknown'].includes(accountAge.level) ? ' · May be outdated' : ''}</p>
+			{/if}
 			{#if !connected}
-				<p class="warn">Couldn't load his accounts. That is not the same as none.</p>
+				<p class="warn">Couldn't load tracked accounts. Try refreshing.</p>
 			{:else}
 				<div class="stack">
 					{#each his as r (r.address)}

@@ -1,17 +1,17 @@
 """Mirrored TWAPs: a wallet of his sells by native TWAP while another account
 buys the same size of the same coin, typed seconds apart, or the other way round.
 
-That is how GCR moved his BTC book from `0x64b766b0…` into `0x5d2822d7…` on
-2026-12-05 (`docs/incident-log.md`). He placed three pairs, each 15 minutes
-and never randomised, typed 11-15 s apart with the lead alternating, and with
-sizes within 0.3%: 673.47 / 675.28, 467.22 / 467.44 and 223.80 / 223.89 BTC.
+In the frozen 2026-12-05 sample `0x64b766b0…` submitted BTC sells opposite
+`0x5d2822d7…` buys. The three pairs ran for 15, 15 and 10 minutes as ordered.
+The buyer submitted first once, the seller twice. Submission gaps were
+11-15 s, sizes within 0.3%. This is a retrospective example of a pattern.
 
 `src/handover.py` cannot see this shape. It names the other side of a large
 closing fill by trade id, and the two TWAPs slice on their own 30 s clocks, so
 they rarely meet in one trade. The replica feed names the user behind every
 `twapOrder` on the venue, so the two orders can be paired directly.
 
-**Measured** (SQD `hyperliquid-replica-cmds`):
+**Prior project observations** (SQD `hyperliquid-replica-cmds`, unlabelled):
 - **That afternoon** (2026-12-05 14:00-16:00): 107 BTC TWAPs by 57 accounts.
   The six of at least 100 BTC were all this pair.
 - **14 days of venue BTC/ETH TWAPs** (2026-11-18..12-01): of 900 stranger
@@ -33,24 +33,32 @@ least $100K, within a minute: a dollar-neutral pair typed seconds apart.
   on 3.
 - **Strangers:** 8 of 1,395 did it once, and 2 on two days, one of them with
   390-minute legs.
-A new account of his keeps his habits whatever funds it, so a stranger's pair
-is a registry candidate and casebook evidence (family `tooling`). It is never
-paged and never a vote.
+An outside pair can enter the registry and casebook as context (family
+`tooling`). It is never paged and never a vote.
 
-A copier can't make a mirror. It takes the OPPOSITE side, and its lead
-alternates. Evidence for the casebook, and a page: HIGH, never CRITICAL,
-because one reading names a lead and another vector must agree.
+The observations above motivated the rule. Independent hedgers, copied or
+coordinated trades and automated strategies can also produce it. A TWAP
+instruction says nothing about the quantity actually executed or ownership.
 Pure: the reads are in `scripts/check_twap_mirror.py`.
 """
 
 from __future__ import annotations
+
+import math
+import re
+from collections import defaultdict, deque
 
 WINDOW_MS = 60_000
 SIZE_TOL = 0.02
 MIN_USD = 100_000
 PAGE_USD = 1_000_000
 KEEP_FINDINGS = 200
-TAIL_MS = 2 * WINDOW_MS
+# Closing B's window can still require a competitor up to a minute before
+# A, where A itself was up to a minute before B.
+TAIL_MS = 3 * WINDOW_MS
+KEEP_ARCHIVE = 2048
+ARCHIVE_MS = 180 * 86_400_000
+ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 PAIR_ASSETS = (0, 1)          # BTC, ETH on the main dex
 PAIR_NOTIONAL_TOL = 0.20
 PAIR_MIN_USD = 100_000
@@ -63,22 +71,31 @@ def twap_rows(actions) -> list[dict]:
     for a in actions or []:
         if not isinstance(a, dict) or a.get("type") != "twapOrder":
             continue
-        if (a.get("status") or "ok") != "ok":
+        if a.get("status") != "ok" or a.get("vault_address"):
             continue
-        tw = (a.get("action") or {}).get("twap") or {}
+        action = a.get("action")
+        tw = action.get("twap") if isinstance(action, dict) else None
+        if not isinstance(tw, dict):
+            continue
+        user = str(a.get("user") or "").lower()
         try:
             asset, size, minutes, t = int(tw["a"]), float(tw["s"]), int(tw["m"]), int(a["time"])
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if size <= 0 or not isinstance(tw.get("b"), bool) or not str(a.get("user") or "").startswith("0x"):
+        if (not math.isfinite(size) or size <= 0 or minutes <= 0 or t <= 0 or asset < 0
+                or not isinstance(tw.get("b"), bool) or not ADDRESS.fullmatch(user) or not int(user, 16)):
             continue
-        rows.append({"user": str(a["user"]).lower(), "time": t, "block": a.get("block"),
+        block, index = a.get("block"), a.get("index")
+        ref = (f"replica:{block}:{index}" if type(block) is int and type(index) is int else None)
+        rows.append({"user": user, "time": t, "block": block, "ref": ref,
                      "asset": asset, "buy": tw["b"], "size": size, "minutes": minutes,
-                     "randomize": bool(tw.get("r")), "reduce_only": bool(tw.get("t"))})
+                     "randomize": bool(tw.get("t")), "reduce_only": bool(tw.get("r"))})
     return rows
 
 
 def row_key(row: dict) -> tuple:
+    if row.get("ref"):
+        return (row["ref"],)
     return (row["user"], row["time"], row["asset"], row["buy"], row["size"], row["minutes"])
 
 
@@ -102,40 +119,102 @@ def is_mirror(his: dict, other: dict) -> bool:
     return abs(other["size"] - his["size"]) / max(other["size"], his["size"]) <= SIZE_TOL
 
 
-def mirrors(rows, his_set) -> list[dict]:
-    """Every (his TWAP, other TWAP) mirror pair. A pair of two wallets of his is
-    `internal` (the positive control) and is listed once."""
-    his_set = {str(w).lower() for w in his_set}
-    rows = dedupe(rows)
-    out, seen = [], set()
-    for h in rows:
-        if h["user"] not in his_set:
-            continue
-        for o in rows:
-            if not is_mirror(h, o):
-                continue
-            internal = o["user"] in his_set
-            key = pair_key(h, o)
-            if internal:
-                key = "|".join(sorted([f"{h['user']}:{h['time']}", f"{o['user']}:{o['time']}"]))
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append({"his": h, "other": o, "internal": internal, "key": key})
-    return out
-
-
 def pair_key(his: dict, other: dict) -> str:
-    return f"{his['user']}:{his['time']}:{other['user']}:{other['time']}"
+    return "|".join(sorted(":".join(map(str, row_key(r))) for r in (his, other)))
+
+
+def _matches(rows):
+    """Look backwards only, once per unordered pair, bounding the time range."""
+    active = defaultdict(deque)
+    for b in dedupe(rows):
+        group = b["asset"], b["minutes"]
+        opposite = active[group, not b["buy"]]
+        while opposite and opposite[0]["time"] < b["time"] - WINDOW_MS:
+            opposite.popleft()
+        for a in opposite:
+            if is_mirror(a, b):
+                yield a, b
+        active[group, b["buy"]].append(b)
+
+
+def orient(a, b, anchors):
+    if a["user"] not in anchors:
+        a, b = b, a
+    if a["user"] not in anchors:
+        return None
+    return {"his": a, "other": b, "internal": b["user"] in anchors, "key": pair_key(a, b)}
+
+
+def mirrors(rows, his_set) -> list[dict]:
+    """All possible matches for a baseline. A leg may occur many times."""
+    anchors = {str(w).lower() for w in his_set}
+    return [p for a, b in _matches(rows) if (p := orient(a, b, anchors))]
+
+
+def unique_mirrors(rows):
+    """Require degree one on BOTH sides before archiving a possible mirror.
+
+    Many-to-many bursts cannot generate independent evidence. Keep just the
+    first partner and a count per leg even in dense markets.
+    """
+    degree, partner = defaultdict(int), {}
+    total = 0
+    for a, b in _matches(rows):
+        total += 1
+        ka, kb = row_key(a), row_key(b)
+        degree[ka] += 1
+        degree[kb] += 1
+        partner[ka] = a, b
+    pairs = [{"a": a, "b": b, "key": pair_key(a, b)} for k, (a, b) in partner.items()
+             if degree[k] == degree[row_key(b)] == 1]
+    return pairs, {"raw_pairs": total, "ambiguous_pairs": total - len(pairs)}
+
+
+def retain(previous, closed, watermark):
+    """Age by observed chain time so a stalled reader doesn't lose history."""
+    floor = (watermark or 0) - ARCHIVE_MS
+    by_key = {p["key"]: p for p in [*previous, *closed] if p["b"]["time"] >= floor}
+    ordered = sorted(by_key.values(), key=lambda p: (p["b"]["time"], p["key"]))
+    return ordered[-KEEP_ARCHIVE:], max(0, len(ordered) - KEEP_ARCHIVE)
+
+
+def estimate(size, px):
+    if isinstance(px, (int, float)) and px > 0 and math.isfinite(size * px):
+        return round(size * px, 2)
+    return None
+
+
+def scoreable(finding):
+    """The historical comparison was large main-market BTC/ETH instructions.
+
+    Old saved findings may only carry a symbol. New records must also wait
+    for both competition windows to close on a contiguous observation.
+    """
+    asset = finding.get("asset")
+    main_market = (asset in PAIR_ASSETS if asset is not None else finding.get("coin") in {"BTC", "ETH"})
+    usd = finding.get("usd")
+    return bool(main_market and finding.get("match_state", "closed") == "closed"
+                and isinstance(usd, (int, float)) and math.isfinite(usd) and usd >= MIN_USD)
+
+
+def match_state(row, start_ms, watermark):
+    """A real-time lead may precede its full competition window."""
+    early, late = sorted((row["his_time"], row["its_time"]))
+    if start_ms is None or early - WINDOW_MS < start_ms:
+        return "left_censored"
+    if not watermark or late + WINDOW_MS >= watermark:
+        return "provisional"
+    return "closed"
 
 
 def finding(pair: dict, *, coin: str | None, px: float | None, baseline: bool) -> dict:
     h, o = pair["his"], pair["other"]
-    usd = round(h["size"] * px, 2) if isinstance(px, (int, float)) and px > 0 else None
+    usd = estimate(h["size"], px)
     return {"key": pair["key"], "wallet": h["user"], "counterparty": o["user"],
             "internal": pair["internal"], "asset": h["asset"], "coin": coin,
             "his_side": "BUY" if h["buy"] else "SELL", "size": h["size"], "its_size": o["size"],
             "minutes": h["minutes"], "his_time": h["time"], "its_time": o["time"],
+            "refs": [r["ref"] for r in (h, o) if r.get("ref")],
             "gap_s": round((o["time"] - h["time"]) / 1000, 3),
             "leader": "it" if o["time"] < h["time"] else "him",
             "usd": usd, "baseline": bool(baseline)}
@@ -188,7 +267,7 @@ def pairs(rows, px_of) -> list[dict]:
                 if b["asset"] == a["asset"] or b["buy"] == a["buy"]:
                     continue
                 pa, pb = px_of(a["asset"]), px_of(b["asset"])
-                if not pa or not pb:
+                if not estimate(a["size"], pa) or not estimate(b["size"], pb):
                     continue
                 na, nb = a["size"] * pa, b["size"] * pb
                 if min(na, nb) < PAIR_MIN_USD or abs(na - nb) / max(na, nb) > PAIR_NOTIONAL_TOL:

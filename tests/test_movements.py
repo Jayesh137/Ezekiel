@@ -147,15 +147,14 @@ def _deposit(usdc, time_ms):
     return {"time": time_ms, "delta": {"type": "deposit", "usdc": str(usdc)}}
 
 
-def test_an_outbound_that_returns_as_a_deposit_is_a_roundtrip_not_an_exit():
-    # His Aave/Monad yield loop: money leaves and an equal amount returns to his
-    # own HL account days later. That is not an exit to be matched against a
-    # stranger's deposit.
+def test_a_plausible_yield_loop_keeps_the_alternative_without_claiming_ownership():
     out = transfer("monad_out", dst=ROUTER, amount=6_000_000, ts=1000)
     dep = _deposit(6_000_000, (1000 + 3 * 86400) * 1000)
     result = reconcile([out], ledger=[dep])
-    assert result["unresolved_exits"] == []
-    assert any(r["resolution"] == "self_roundtrip" for r in result["movements"])
+    mv, = result["unresolved_exits"]
+    assert not mv["known_self"] and not mv["route_resolved"]
+    assert mv["possible_return"]["ts"] == dep["time"] // 1000
+    assert not result["resolved"]
 
 
 def test_an_outbound_with_no_return_stays_an_exit():
@@ -171,11 +170,11 @@ def test_a_deposit_before_the_outbound_is_not_a_return():
     assert [r["ref"] for r in reconcile([out], ledger=[dep])["unresolved_exits"]] == ["out"]
 
 
-def test_one_deposit_resolves_at_most_one_outbound():
+def test_one_unlinked_deposit_cannot_hide_either_competing_outbound():
     outs = [transfer("out1", dst=ROUTER, amount=6_000_000, ts=1000),
             transfer("out2", dst=ROUTER, amount=6_000_000, ts=2000)]
     dep = _deposit(6_000_000, (2000 + 3 * 86400) * 1000)
-    assert len(reconcile(outs, ledger=[dep])["unresolved_exits"]) == 1
+    assert len(reconcile(outs, ledger=[dep])["unresolved_exits"]) == 2
 
 
 def test_amount_outside_tolerance_stays_an_exit():

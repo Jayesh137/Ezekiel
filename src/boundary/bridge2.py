@@ -18,6 +18,9 @@ credited.
 
 from __future__ import annotations
 
+import re
+from decimal import Decimal, InvalidOperation
+
 from src.boundary.logs import to_int
 
 BRIDGE = "0x2df1c51e09aecf9cacb7bc98cb1742757f163df7"
@@ -26,6 +29,30 @@ CHAIN = "arbitrum"
 TOPIC_FINALIZED_WITHDRAWAL = "0xe5c7fe3a4ffca1590f26d74c8ba8b0db69557f7f4607a2a43f82e93041611978"
 TOPIC_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 USD_DECIMALS = 6
+# A ledger withdrawal can lag its named payout by more than a minute.
+# This bound only accompanies an exact transaction, amount and nonce.
+LEDGER_LAG_S = 300
+MAX_CREDIT_DELAY_S = 3600
+
+
+def transaction_reference(value) -> str:
+    ref = str(value or "").lower()
+    return ref if re.fullmatch(r"0x[0-9a-f]{64}", ref) and int(ref, 16) else ""
+
+
+def usdc(value, *, ledger=False):
+    """Exact token amount, including sub-cent differences hidden by the USD quote."""
+    try:
+        amount = Decimal(str(value))
+        if amount.is_finite() and 0 < amount < 10**15:
+            units = amount.quantize(Decimal(".000001"))
+            # 56 of 176 credits in the Dec 9 ledger carry decimal tails
+            # up to 4e-10 USDC. The token side must be exactly integral.
+            if units > 0 and (amount == units or ledger and abs(amount - units) <= Decimal("1e-9")):
+                return units
+    except InvalidOperation:
+        pass
+    return None
 
 
 def topic_address(address: str) -> str:

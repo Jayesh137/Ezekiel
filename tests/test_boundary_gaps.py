@@ -49,9 +49,10 @@ def test_an_exchange_exit_needs_an_exchange_on_the_route():
     assert gaps.route_consistent(match, _record([], complete=False)) == (True, "route_unknown")
     assert gaps.route_consistent(match, _record([], unreadable=[{"hop": 2}])) == (True, "route_unknown")
     fam = {"hop": 1, "class": "exchange", "family": ["deposit:x"], "last_ts": 9_000}
-    assert gaps.route_consistent(match, _record([fam])) == (True, "same_exchange")
+    assert gaps.route_consistent(match, _record([fam])) == (True, "exchange")
+    assert gaps.route_consistent({**match, "exit_destination": "x"}, _record([fam])) == (True, "same_exchange")
     busy = {"hop": 2, "class": "busy", "last_ts": 9_000}
-    assert gaps.route_consistent(match, _record([busy])) == (True, "exchange")
+    assert gaps.route_consistent(match, _record([busy])) == (True, "route_unknown")
     person = {"hop": 1, "class": "quiet", "last_ts": 9_000}
     assert gaps.route_consistent(match, _record([person])) == (False, "no_exchange_source")
 

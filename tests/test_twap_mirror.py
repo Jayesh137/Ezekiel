@@ -1,7 +1,7 @@
 """Mirrored TWAPs (src/twap_mirror.py, scripts/check_twap_mirror.py).
 
-Replays the real 2026-12-05 pairs: GCR's 0x64b766b0 sold BTC by TWAP while
-0x5d2822d7 bought the same size, typed 11-15 s apart. Also replays the one
+Replays the 2026-12-05 pairs. 0x64b766b0 submitted BTC sell instructions while
+0x5d2822d7 submitted buys of similar size 11-15 s apart. Also replays the one
 "mirror" a 5% tolerance admitted by chance over 14 days of the venue."""
 
 import json
@@ -22,12 +22,22 @@ def act(user, t, *, buy, size, minutes=15, asset=0, status="ok", block=None):
 
 
 def real_afternoon():
-    """The six BTC TWAPs >= 100 BTC on the venue, 2026-12-05 14:00-16:00."""
-    return [act(N, T0, buy=True, size="675.28368"), act(G, T0 + 13_000, buy=False, size="673.4708"),
-            act(G, T0 + 1_002_000, buy=False, size="467.22203"),
-            act(N, T0 + 1_013_000, buy=True, size="467.44262"),
-            act(G, T0 + 2_785_000, buy=False, size="223.79796"),
-            act(N, T0 + 2_800_000, buy=True, size="223.88815")]
+    """The six BTC instructions in the frozen Dec 5 venue sample."""
+    return [act(N, T0 + 252, buy=True, size="675.28368"),
+            act(G, T0 + 13_253, buy=False, size="673.4708"),
+            act(G, T0 + 1_002_494, buy=False, size="467.22203"),
+            act(N, T0 + 1_013_675, buy=True, size="467.44262"),
+            act(G, T0 + 2_785_828, buy=False, size="223.79796", minutes=10),
+            act(N, T0 + 2_800_405, buy=True, size="223.88815", minutes=10)]
+
+
+def test_reduce_only_and_randomization_have_different_wire_flags():
+    a, b = real_afternoon()[:2]
+    a["action"]["twap"]["r"] = True
+    b["action"]["twap"]["t"] = True
+    first, second = tm.twap_rows([a, b])
+    assert first["reduce_only"] and not first["randomize"]
+    assert second["randomize"] and not second["reduce_only"]
 
 
 def test_the_real_handover_is_three_mirrors_and_internal_once_both_are_his():
@@ -38,7 +48,7 @@ def test_the_real_handover_is_three_mirrors_and_internal_once_both_are_his():
     ruled = tm.mirrors(rows, {G, N})
     assert len(ruled) == 3 and all(m["internal"] for m in ruled)
     f = tm.finding(found[0], coin="BTC", px=43_000.0, baseline=False)
-    assert (f["leader"], f["gap_s"], f["counterparty"], f["usd"]) == ("it", -13.0, N, 28959244.4)
+    assert (f["leader"], f["gap_s"], f["counterparty"], f["usd"]) == ("it", -13.001, N, 28959244.4)
 
 
 def test_the_chance_mirror_is_refused_by_size_and_duration():
@@ -236,3 +246,103 @@ def test_a_replica_head_that_has_not_moved_is_up_to_date_not_partial(tmp_path):
     state = doc(tmp_path)
     assert fake.calls == [] and state["status"] == "ok" and state["cursor_block"] == 5_000
     assert state["blind"] is False and state["behind_blocks"] == 0
+
+
+def _clock(t):
+    return act(S, t, buy=True, size=1, asset=7)
+
+
+def test_new_anchor_replays_historical_mirrors_even_with_no_new_blocks(tmp_path):
+    actions = [_clock(T0 - 120_000)] + real_afternoon() + [_clock(T0 + 3_100_000)]
+    for i, row in enumerate(actions):
+        row.update(index=i, block=999_000 + i)
+    first = Fake(actions)
+    run(first, tmp_path, {"target_wallet": S})
+    assert first.observed == [] and doc(tmp_path)["findings"] == []
+    assert len(doc(tmp_path)["archive"]) == 3
+    late = Fake([], px=0.001)  # historical orders keep the original estimate
+    cfg = {"target_wallet": S, "known_self_wallets": [G]}
+    run(late, tmp_path, cfg)
+    assert late.alerts == [] and late.calls == []
+    assert [w for w, _ in late.observed] == [N, N, N]
+    findings = doc(tmp_path)["findings"]
+    assert all(r["baseline"] and r["retrospective"] and r["usd"] > 1e6 for r in findings)
+    assert findings[0]["refs"] == ["replica:999002:2", "replica:999001:1"]
+    run(late, tmp_path, cfg)
+    assert len(late.observed) == 3 and not late.alerts
+    run(late, tmp_path, {"target_wallet": S, "known_self_wallets": [G, N]})
+    assert len(doc(tmp_path)["findings"]) == 3
+    assert all(r["internal"] for r in doc(tmp_path)["findings"])
+
+
+def test_opposite_side_must_be_unique_in_both_directions_across_reads(tmp_path):
+    first = Fake([_clock(T0 - 120_000)] + real_afternoon()[:2])
+    run(first, tmp_path, {"target_wallet": S})
+    assert doc(tmp_path)["archive"] == []  # second leg has an open window
+    late = Fake([act(G, T0 + 55_000, buy=False, size=674), _clock(T0 + 200_000)],
+                head=1_001_000)
+    run(late, tmp_path, {"target_wallet": S})
+    assert doc(tmp_path)["archive"] == []
+    assert doc(tmp_path)["run"]["ambiguous_pairs"] == 2
+    newly_known = Fake([], head=1_001_000)
+    run(newly_known, tmp_path, {"target_wallet": G})
+    assert not newly_known.observed and not newly_known.alerts
+
+
+def test_replay_handles_a_pair_across_reads_and_does_not_page_old_tail(tmp_path):
+    run(Fake([_clock(T0 - 120_000), real_afternoon()[0]]), tmp_path, {"target_wallet": S})
+    run(Fake(real_afternoon()[1:2], head=1_000_500), tmp_path, {"target_wallet": S})
+    closing = Fake([_clock(T0 + 80_000)], head=1_001_000)
+    run(closing, tmp_path, {"target_wallet": G})
+    assert [w for w, _ in closing.observed] == [N] and closing.alerts == []
+    assert doc(tmp_path)["findings"][0]["baseline"]
+
+
+def test_malformed_delegated_or_non_finite_orders_are_not_owner_evidence():
+    a, b = real_afternoon()[:2]
+    unsafe = [{**a, "vault_address": G}, {**b, "status": None},
+              act(G, T0, buy=True, size="NaN"), act(N, T0, buy=False, size="inf"),
+              act(N, T0, buy=False, size=2, minutes=0), {**b, "action": "bad"}]
+    assert tm.twap_rows(unsafe) == []
+    assert tm.finding(tm.mirrors(tm.twap_rows([a, b]), {G})[0],
+                      coin="BTC", px=float("inf"), baseline=True)["usd"] is None
+
+
+def test_distinct_replica_actions_in_same_block_survive_deduplication():
+    a, b = real_afternoon()[:2]
+    a1, a2 = [{**a, "block": 8, "index": i} for i in (0, 1)]
+    rows = tm.twap_rows([a1, a1, a2, {**b, "block": 9, "index": 0}])
+    assert len(tm.dedupe(rows)) == 3
+    assert len(tm.mirrors(rows, {G})) == 2
+    matched, counts = tm.unique_mirrors(rows)
+    assert matched == [] and counts["ambiguous_pairs"] == 2
+
+
+def test_archive_respects_both_the_observation_horizon_and_size_cap(monkeypatch):
+    monkeypatch.setattr(tm, "KEEP_ARCHIVE", 2)
+    pairs, counts = tm.unique_mirrors(tm.twap_rows(real_afternoon()))
+    assert counts["raw_pairs"] == 3 and len(pairs) == 3
+    kept, dropped = tm.retain([], pairs, T0 + 4_000_000)
+    assert len(kept) == 2 and dropped == 1
+    assert tm.retain(kept, [], T0 + 181 * 86_400_000)[0] == []
+
+
+def test_open_mirrors_do_not_become_standing_evidence_before_competitors_can_arrive(tmp_path):
+    cfg = {"target_wallet": G}
+    run(Fake([_clock(T0 - 100_000)] + real_afternoon()[:2]), tmp_path, cfg)
+    initial, = doc(tmp_path)["findings"]
+    assert initial["match_state"] == "provisional"
+    new = Fake([act(S, T0 + 53_000, buy=False, size=675), _clock(T0 + 190_000)], head=1_002_000)
+    run(new, tmp_path, cfg)
+    assert doc(tmp_path)["findings"][0]["match_state"] == "competing"
+    assert not new.alerts and not doc(tmp_path)["archive"]
+
+
+def test_blind_reading_does_not_claim_those_blocks_or_close_a_pair(tmp_path):
+    (tmp_path / "latest.json").write_text(json.dumps({"cursor_block": 100}), encoding="utf-8")
+    run(Fake([], head=40_000), tmp_path, {"target_wallet": G})
+    assert doc(tmp_path)["cursor_block"] == 100
+    new = Fake([_clock(T0 - 100_000)] + real_afternoon()[:2] + [_clock(T0 + 190_000)], head=40_000)
+    run(new, tmp_path, {"target_wallet": G})
+    assert new.calls == [(101, 40_000)]
+    assert doc(tmp_path)["findings"][0]["match_state"] == "closed"

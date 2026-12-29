@@ -14,15 +14,9 @@ Four readings, each a page the day it changes:
   * bridge — a GCR address in the complete Bridge2 deposit pool funding
     provenance owns (the per-address Blockscout read this replaced answered
     403 from 2026-10-06).
-  * sharers — every sender of measured value to one of GCR's exchange deposit
-    addresses (Etherscan on Ethereum and Arbitrum, tokens and native ETH; the
-    HyperCore deposit address from its own ledger). A deposit address belongs
-    to one exchange account, so a quiet sender holding a Hyperliquid account is
-    a GCR account — three were found this way by hand on 2026-12-12. The first
-    reading is a baseline.
-
-Everything it finds is GCR's. None of it is the target's until a transfer, a
-shared deposit address or a shared agent joins the two worlds.
+  * sharers — outside payers into labelled exchange destinations. Review
+    the first observed venue role separately from the payment. Exchange
+    custody and third-party transfers limit any ownership inference.
 """
 
 import json
@@ -34,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.gcr_wallets import (
+    HL_ROLES,
     WATCH_DIR,
     build_report,
     deposit_addresses,
@@ -104,14 +99,14 @@ def _ask(post, pace, body: dict, shape):
 
 
 def _ledger_since(post, pace, addr: str, start_ms: int) -> list:
-    rows, start = [], max(0, int(start_ms))
-    while True:
-        page = _ask(post, pace, {"type": "userNonFundingLedgerUpdates", "user": addr,
-                                 "startTime": start}, list)
-        rows += page
-        if len(page) < 2000:
-            return rows
-        start = int(page[-1]["time"]) + 1
+    from src.trace import hl_ledger
+
+    rows, error, complete = hl_ledger.read(
+        addr, lambda body: _ask(post, pace, body, list),
+        start_ms=max(0, int(start_ms)), max_pages=10)
+    if error or not complete:
+        raise RuntimeError(error or "incomplete Hyperliquid ledger")
+    return rows
 
 
 def hl_state(addr: str, rec: dict, floor_ms: int = 0, *, post=None, explorer=None,
@@ -142,6 +137,8 @@ def hl_state(addr: str, rec: dict, floor_ms: int = 0, *, post=None, explorer=Non
     try:
         role_doc = _ask(post, pace, {"type": "userRole", "user": addr}, dict)
         role = role_doc.get("role")
+        if role not in HL_ROLES:
+            raise RuntimeError("unrecognised Hyperliquid role")
         out["role"] = role
         if role == "missing":
             out["last_activity_ms"] = None
@@ -247,6 +244,8 @@ def l1_inflows(deposit: str, *, get=None, canonical=None) -> list[dict]:
                 except (TypeError, ValueError):
                     continue
                 rows.append({"src": str(r.get("from") or "").lower(), "usd": usd, "eth": eth,
+                             "asset": "ETH" if action == "txlist" else str(r.get("contractAddress") or "").lower(),
+                             "log_index": r.get("logIndex"),
                              "ts": ts, "chain": chain, "tx_hash": str(r.get("hash") or "").lower()})
     return rows
 
@@ -279,8 +278,7 @@ def _nonce_reading(address: str, chain: str):
 
 
 def classify_sharer(sharer: dict, *, activity=None, rpc=None, post=None, pace=None) -> dict:
-    """{"class", "hl_role"} for one sharer. Rule 9: only a measured quiet
-    sender can be an account of his; an exchange sweeper pays everyone.
+    """Measure sender activity separately from a Hyperliquid role.
 
     Blockscout's counters read 0 for many old senders, and a zero for an
     address seen sending is no reading at all; its nonce over public RPC is
@@ -311,6 +309,8 @@ def classify_sharer(sharer: dict, *, activity=None, rpc=None, post=None, pace=No
     if cls != CLASS_QUIET:
         return {"class": cls, "hl_role": None}
     role = _ask(post, pace, {"type": "userRole", "user": sharer["address"]}, dict).get("role")
+    if role not in HL_ROLES:
+        raise RuntimeError("unrecognised Hyperliquid role")
     return {"class": cls, "hl_role": role}
 
 
@@ -333,27 +333,38 @@ def read_sharers(data: dict, previous: dict | None, *, l1=None, core=None,
     sharers = deposit_sharers(inflows, data)
     stored = dict((previous or {}).get("sharer_reads") or {})
     now_iso = datetime.now(UTC).isoformat()
-    # Most recent payment first: a wallet he uses today most likely paid lately.
-    todo = sorted((s for s in sharers if s["address"] not in stored),
-                  key=lambda s: -(s.get("last_ts") or 0))
-
-    def due_again(read: dict) -> bool:
-        # A quiet sender may open an account later; an unmeasured one may be
-        # measurable on a later read. A busy one or a contract stays what it is.
-        return (read.get("class") == "unmeasured"
-                or (read.get("class") == "quiet" and read.get("hl_role") in (None, "missing")))
-
-    stale = sorted((s for s in sharers if s["address"] in stored and due_again(stored[s["address"]])),
-                   key=lambda s: (stored[s["address"]].get("checked_at") or ""))
+    # Combine every observed chain before classifying a sender. A quiet
+    # reading on one network may coexist with a hub on another.
+    by_sender = {}
+    for row in sorted(sharers, key=lambda s: -(s.get("last_ts") or 0)):
+        sender = by_sender.setdefault(row["address"], {**row, "chains": []})
+        sender["chains"] = sorted(set(sender["chains"]) | set(row["chains"]))
+    todo = [s for a, s in by_sender.items() if a not in stored]
+    stale = []
+    for addr, row in by_sender.items():
+        read = stored.get(addr)
+        if not read or read.get("class") in ("busy", "contract"):
+            continue
+        # Revisit quiet senders after later payments, a classification gap,
+        # or a change in observed networks. No old role survives an outage.
+        changed = (row["last_ts"] > (read.get("last_payment_ts") or 0)
+                   or row["chains"] != read.get("chains"))
+        if changed or read.get("class") == "unmeasured" or read.get("hl_role") in (None, "missing"):
+            if changed:
+                stored[addr] = {**read, "class": "unmeasured", "hl_role": None}
+            stale.append(row)
+    stale.sort(key=lambda s: stored[s["address"]].get("checked_at") or "")
     todo += stale[:REPROBE_PER_RUN]
     for s in todo:
         if deadline is not None and clock() > deadline:
             print("[gcr] sharer budget spent; the rest are read next run")
             break
         try:
-            stored[s["address"]] = {**classify(s), "checked_at": now_iso}
-        except Exception as exc:                      # noqa: BLE001 - transport
-            print(f"[gcr] sharer {s['address']} unreadable: {type(exc).__name__}: {exc}")
+            stored[s["address"]] = {**classify(s), "checked_at": now_iso, "chains": s["chains"],
+                                    "last_payment_ts": s["last_ts"]}
+        except Exception as exc:  # Retry an unknown role after other due senders.
+            stored[s["address"]] = {"class": "unmeasured", "hl_role": None, "checked_at": now_iso}
+            print(f"[gcr] sharer {s['address']} unreadable ({type(exc).__name__})")
     return sharers, stored, unreadable
 
 
@@ -392,6 +403,102 @@ def cluster_graph(config: dict) -> set:
     return graph - cluster
 
 
+def _pending(report, previous, config, data, states, pool, graph_failed):
+    """Keep observations separate from delivery and recheck pending claims.
+
+    A changed role or ruling can invalidate a lead. A failed read must
+    preserve the pending item until the evidence can be checked again.
+    """
+    excluded = {str(a).lower() for a in config.get("known_self_wallets") or ()}
+    excluded.add(str(config.get("target_wallet", "")).lower())
+    excluded.update(a.lower() for a, r in (config.get("casebook_rulings") or {}).items()
+                    if isinstance(r, dict) and r.get("verdict") in ("him", "not_him"))
+    missing = {r["address"] for r in report["unreadable"]}
+    senders = {r["address"]: r for r in report["sharer_hl_accounts"]}
+    labels = watched(data)
+    graph = {r["address"]: r for r in report["graph_hits"]}
+    deposits = pool.get("deposits") if isinstance(pool, dict) else None
+    bridge = {(str(r.get("wallet")).lower(), r.get("hash")) for r in (deposits if isinstance(deposits, list) else [])
+              if isinstance(r, dict)}
+    pending = {}
+    for notice in (previous or {}).get("undelivered") or []:
+        kind, hit = notice["kind"], notice["hit"]
+        addr = hit["address"]
+        if addr in excluded:
+            continue
+        held = addr in missing
+        if kind == "new_hl_accounts":
+            if addr in senders:
+                hit = senders[addr]
+            elif held or hit.get("deposit") in missing:
+                held = True
+            else:
+                continue
+        elif kind == "graph":
+            if report["ruled"]:
+                continue
+            if graph_failed or held or (hit.get("deposit") and hit["deposit"] in missing):
+                held = True
+            elif addr in graph:
+                hit = graph[addr]
+            else:
+                continue
+        elif kind == "bridge" and addr in labels:
+            held = any("Bridge2" in r["why"] for r in report["unreadable"])
+            if not held and (addr, hit["hash"]) not in bridge:
+                continue
+        elif kind == "hyperliquid" and addr in labels:
+            if not held:
+                state = states.get(addr) or {}
+                if hit.get("woke"):
+                    if (state.get("last_activity_ms") or 0) < hit["last_activity_ms"]:
+                        continue
+                elif not any(r["address"] == addr for r in report["hyperliquid_hits"]):
+                    continue
+        else:
+            continue
+        pending[_key(kind, hit)] = {**notice, "hit": hit, "held": held}
+
+    for kind, hits in report["due"].items():
+        for hit in hits:
+            if hit["address"] not in excluded:
+                pending.setdefault(_key(kind, hit), {"kind": kind, "hit": hit, "held": False,
+                                                     "first_seen": report["computed_at"], "attempts": 0})
+    return list(pending.values())
+
+
+def _key(kind, hit):
+    return kind, hit["address"], hit.get("hash") or hit.get("last_activity_ms") or ""
+
+
+def _deliver(report, alert):
+    """Persist pending events with the baseline before any external effect."""
+    queue = report["undelivered"]
+    delivery = report["delivery"] = {"attempted": 0, "failed": 0,
+                                     "held": sum(n["held"] for n in queue)}
+    save(report)
+    if not queue:
+        return
+    report["undelivered"] = [n for n in queue if n["held"]]
+    for notice in queue:
+        if notice["held"]:
+            continue
+        delivery["attempted"] += 1
+        try:
+            delivered = alert(notice["kind"], notice["hit"])
+        except Exception as exc:  # Transport can fail independently of the read.
+            print(f"[gcr] notification failed ({type(exc).__name__})")
+            delivered = False
+        if delivered is False:
+            delivery["failed"] += 1
+            notice["attempts"] += 1
+            report["undelivered"].append(notice)
+    if report["undelivered"]:
+        report["clean"] = False
+        report["reading"] += f" {len(report['undelivered'])} notice(s) awaiting delivery or recheck."
+    save(report)
+
+
 def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
          sharer_reader=None, alert=None) -> int:
     data = load_addresses()
@@ -402,12 +509,14 @@ def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
     previous = _read(WATCH_DIR / "latest.json")
     started = time.monotonic()
 
+    graph_failed = False
     if graph is None:
         try:
             graph = cluster_graph(config)
         except Exception as exc:                      # noqa: BLE001
             print(f"[gcr] graph unreadable: {type(exc).__name__}: {exc}")
             graph = set()
+            graph_failed = True
 
     if states is None:
         states = read_states(data, previous, deadline=time.monotonic() + HL_SECONDS)
@@ -424,16 +533,20 @@ def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
                           data=data, previous=previous, sharers=sharers,
                           sharer_reads=reads, sharers_unreadable=unreadable, now=now,
                           ruled=ruled)
+    if graph_failed:
+        report["unreadable"].append({"address": None, "status": "unknown", "why": "transfer graph unreadable"})
+        report.update(coverage="partial", clean=False)
+        report["reading"] += " Transfer graph unavailable."
+    report["undelivered"] = _pending(report, previous, config, data, states, pool, graph_failed)
     report["sharer_reads"] = reads
     report["deposit_reads"] = {"total": len(deposit_addresses(data))
                                + len(deposit_addresses(data, venue="hyperliquid")),
                                "unreadable": len(unreadable)}
     report["seconds"] = round(time.monotonic() - started, 1)
-    save(report)
 
     print(f"[gcr] watching {report['watched']} address(es) against {len(graph)} "
-          f"counterparties of the target's world; {len(sharers)} sharer(s) of his "
-          f"deposit addresses, {len(report['sharer_hl_accounts'])} on Hyperliquid")
+          f"counterparties, {len(sharers)} deposit relationships, "
+          f"{len(report['sharer_hl_accounts'])} senders with a Hyperliquid account")
     for kind, hits in report["due"].items():
         for hit in hits:
             print(f"[gcr]   {kind.upper():<16} {hit['address']}  {hit.get('why') or ''}")
@@ -446,9 +559,7 @@ def main(*, now: datetime | None = None, graph=None, states=None, pool=None,
 
         from src.alerts import alert_gcr
         alert = partial(alert_gcr, ruled=bool(ruled))
-    for kind, hits in report["due"].items():
-        for hit in hits:
-            alert(kind, hit)
+    _deliver(report, alert)
     return 0
 
 
