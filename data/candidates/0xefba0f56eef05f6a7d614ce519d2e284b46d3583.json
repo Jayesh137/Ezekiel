@@ -1,9 +1,9 @@
 {
   "wallet": "0xefba0f56eef05f6a7d614ce519d2e284b46d3583",
   "first_seen": "2026-08-25T21:22:20.954219+00:00",
-  "last_seen": "2026-12-28T17:14:47.757800+00:00",
+  "last_seen": "2026-12-29T21:42:44.219760+00:00",
   "best_score": 0.3343,
-  "latest_score": 0.2302,
+  "latest_score": 0.1499,
   "latest_tier": "BACKGROUND",
   "latest_evidence": {
     "tier": "BACKGROUND",
@@ -15,14 +15,13 @@
       "Too few position episodes to compare holding style"
     ],
     "vetoes": [
-      "Decision frequency 15x apart (1.50 vs 0.10 position episodes/day)",
+      "Decision frequency 12x apart (1.50 vs 0.12 position episodes/day)",
       "Incompatible hold style: 100% vs 0% of holds under 1h"
     ],
     "asset_overlap": {
-      "overlap": [
-        "@107"
-      ],
+      "overlap": [],
       "target_only": [
+        "@107",
         "APEX",
         "BTC",
         "LIT"
@@ -31,9 +30,9 @@
         "@272",
         "MET"
       ],
-      "overlap_count": 1,
+      "overlap_count": 0,
       "rare_overlap": [],
-      "jaccard": 0.1667
+      "jaccard": 0.0
     },
     "market_rarity": {
       "shared_markets": [],
@@ -42,7 +41,7 @@
       "description": "no shared markets",
       "sample_sufficient": true,
       "bonus_applied": 0.0,
-      "score_without_bonus": 0.2302,
+      "score_without_bonus": 0.1499,
       "explanations": [],
       "frequencies": {}
     },
@@ -51,7 +50,7 @@
       "promotable": false,
       "similarity": null,
       "features": {
-        "relative_size_dispersion": 0.798,
+        "relative_size_dispersion": 0.7996,
         "partial_fills_per_order": 1.0,
         "pacing_seconds": 0.0,
         "round_100_fraction": 0.0,
@@ -63,7 +62,6 @@
         "market_conditions"
       ],
       "parent_event_ids": [
-        "fill::@107:1796669295328:792494724426946",
         "fill::@272:1797358855612:637444539328711",
         "fill::@272:1797358857571:589866591107481",
         "fill::@272:1797359020122:452319925226980",
@@ -318,36 +316,12 @@
         "fill::@272:1797548454379:162940349345699",
         "fill::@272:1797548454438:791753055139645",
         "fill::@272:1797548454530:170179071149621",
-        "fill::@272:1797548454580:184061553186568"
+        "fill::@272:1797548454580:184061553186568",
+        "fill::@272:1797548454653:911959653111957"
       ]
-    },
-    "tooling": {
-      "requests": 77803.0,
-      "cum_volume_usd": 54922253.5,
-      "requests_per_1k_usd": 1.4166
     }
   },
   "score_history": [
-    {
-      "scan_time": "2026-09-12T14:46:33.520059+00:00",
-      "score": 0.1427,
-      "tier": "BACKGROUND",
-      "dimensions": {
-        "asset_preferences": 0.0,
-        "timing_profile": null,
-        "leverage_profile": null,
-        "entry_exit_style": 0.5077,
-        "hold_duration": null,
-        "account_size": 0.0935,
-        "trade_sequencing": 0.3788,
-        "position_sizing": 0.5,
-        "order_profile": null,
-        "activity": 0.3116,
-        "direction_bias": 0.0,
-        "position_management": 0.7382,
-        "loss_handling": null
-      }
-    },
     {
       "scan_time": "2026-09-12T15:49:32.115228+00:00",
       "score": 0.1427,
@@ -2404,17 +2378,38 @@
         "loss_handling": null
       },
       "scoring_schema": "2026-09-26.2"
+    },
+    {
+      "scan_time": "2026-12-29T21:42:44.219760+00:00",
+      "score": 0.1499,
+      "tier": "BACKGROUND",
+      "dimensions": {
+        "asset_preferences": 0.0,
+        "timing_profile": null,
+        "leverage_profile": null,
+        "entry_exit_style": 0.0075,
+        "hold_duration": null,
+        "account_size": 0.4967,
+        "trade_sequencing": 0.6496,
+        "position_sizing": 0.5,
+        "order_profile": null,
+        "activity": 0.4104,
+        "direction_bias": null,
+        "position_management": 0.8084,
+        "loss_handling": null
+      },
+      "scoring_schema": "2026-09-26.2"
     }
   ],
   "status": "COOLING",
-  "recent_avg_score": 0.2266,
-  "last_checked": "2026-12-28T17:14:47.757800+00:00",
+  "recent_avg_score": 0.2139,
+  "last_checked": "2026-12-29T21:42:44.219760+00:00",
   "last_read_status": "ok",
   "discovery_sources": [
     "bridge_depositor",
     "leaderboard"
   ],
-  "last_successful_read": "2026-12-28T17:14:47.757800+00:00",
+  "last_successful_read": "2026-12-29T21:42:44.219760+00:00",
   "observations": [
     {
       "status": "ok",
@@ -4852,6 +4847,29 @@
     },
     {
       "status": "ok",
+      "next_cursor_ms": 1796766156605,
+      "coverage": {
+        "start_ms": 1796766156605,
+        "end_ms": 1798580556605,
+        "pages": 1,
+        "complete_available_window": true,
+        "server_retention_limit": 10000,
+        "older_history_available": null,
+        "fetched_start_ms": 1796766156605,
+        "requested_start_ms": 1796766156605,
+        "cached": true,
+        "local_retention_fills": 50000
+      },
+      "saturation": false,
+      "gaps": [],
+      "error": null,
+      "last_successful_end_ms": 1798580556605,
+      "source": "leaderboard",
+      "positive": true,
+      "observed_at": "2026-12-29T21:42:38.641775+00:00"
+    },
+    {
+      "status": "ok",
       "coverage": {
         "start_ms": 1788706930960,
         "end_ms": 1790521330960,
@@ -4963,19 +4981,19 @@
     }
   ],
   "last_read_coverage": {
-    "start_ms": 1796663669268,
-    "end_ms": 1798478069268,
+    "start_ms": 1796766156605,
+    "end_ms": 1798580556605,
     "pages": 1,
     "complete_available_window": true,
     "server_retention_limit": 10000,
     "older_history_available": null,
-    "fetched_start_ms": 1796663669268,
-    "requested_start_ms": 1796663669268,
+    "fetched_start_ms": 1796766156605,
+    "requested_start_ms": 1796766156605,
     "cached": true,
     "local_retention_fills": 50000
   },
-  "last_positive_evidence": "2026-12-28T17:14:29.933859+00:00",
-  "last_scored": "2026-12-28T17:14:47.757800+00:00",
+  "last_positive_evidence": "2026-12-29T21:42:38.641775+00:00",
+  "last_scored": "2026-12-29T21:42:44.219760+00:00",
   "latest_scoring_schema": "2026-09-26.2",
   "last_investigated_ms": 1797314403438
 }
