@@ -710,6 +710,13 @@ export { RAW_BASE };
 // writes, and the age past which it is treated as stopped. Keep the two in step.
 
 export const DETECTOR_FEEDS = [
+	{ name: 'Base tip', path: 'data/base/latest.json', key: 'computed_at', limitMin: 360 },
+	{ name: 'Base history', path: 'data/base_history/latest.json', key: 'computed_at', limitMin: 360 },
+	{ name: 'Relay tripwire', path: 'data/relays/latest.json', key: 'computed_at', limitMin: 360 },
+	{ name: 'Solana wallet', path: 'data/solana/latest.json', key: 'computed_at', limitMin: 360 },
+	{ name: 'Bridge destinations', path: 'data/bridge_destinations/latest.json', key: 'computed_at', limitMin: 720 },
+	{ name: 'Hedge match', path: 'data/hedge_match/latest.json', key: 'computed_at', limitMin: 720 },
+	{ name: 'GCR tripwire', path: 'data/gcr_wallets/latest.json', key: 'computed_at', limitMin: 4320 },
 	{ name: 'Close watch', path: 'data/watchlist/latest.json', key: 'computed_at', limitMin: 360 },
 	{ name: 'Deposit-address sentinels', path: 'data/deposit_sentinels/latest.json', key: 'computed_at', limitMin: 360 },
 	{ name: 'Circle flows', path: 'data/circle_flows/latest.json', key: 'computed_at', limitMin: 360 },
@@ -749,7 +756,7 @@ export async function fetchXWatch() {
 export function feedFreshness(doc, key, limitMin, nowMs = Date.now()) {
 	if (!doc || typeof doc !== 'object') return { status: 'missing', ageMin: null };
 	const t = typeof doc[key] === 'number' ? doc[key] : Date.parse(doc[key]);
-	if (!Number.isFinite(t)) return { status: 'missing', ageMin: null };
+	if (!Number.isFinite(t) || t > nowMs + 60000) return { status: 'missing', ageMin: null };
 	const ageMin = Math.max(0, Math.round((nowMs - t) / 60000));
 	return { status: ageMin > limitMin ? 'stale' : 'fresh', ageMin };
 }
@@ -769,46 +776,85 @@ export function blindSince(...groups) {
 	return out;
 }
 
+// The cross-checking jobs can be one cycle behind a new snapshot. Counts
+// in that snapshot give an immediate warning without changing alert policy.
+function coverageGap(doc, feed) {
+	const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n.toLocaleString('en-GB') : null;
+	if (feed.name === 'Transfer graph') {
+		const activity = doc.health?.expansion?.activity_readings;
+		if (activity?.lookups > 0) {
+			const missed = (activity.failed ?? 0) + (activity.partial ?? 0);
+			if (missed > 0) return `${missed} of ${activity.lookups} activity readings incomplete`;
+		}
+	}
+	if (feed.name === 'Deposit-address sentinels' && doc.substrate_files?.unreadable?.length) {
+		return `${doc.substrate_files.unreadable.length} transfer files unreadable`;
+	}
+	if (feed.name === 'Base history' && (doc.complete !== true || doc.read_ok !== true)) {
+		const progress = count(doc.blocks_read);
+		const reason = doc.read_ok === false ? 'Read interrupted' : 'Backfill in progress';
+		return progress === null ? reason : `${reason} · ${progress} blocks read this run`;
+	}
+	if (feed.name === 'TWAP mirror' && doc.behind_blocks > 0 && count(doc.behind_blocks)) {
+		return `${count(doc.behind_blocks)} blocks behind the replica`;
+	}
+	if (doc.read_ok === false) return 'Latest read failed';
+	if (feed.checkPartial && doc.status !== 'ok') return 'Coverage incomplete';
+	return null;
+}
+
 /**
  * Freshness, then blindness: a fresh file from a detector whose reads all fail
  * is not a healthy detector. Pure.
  */
 export function feedStatus(doc, feed, blind = {}, nowMs = Date.now()) {
 	const fresh = feedFreshness(doc, feed.key, feed.limitMin, nowMs);
-	const since = blind[feed.name.toLowerCase()];
 	if (fresh.status !== 'fresh') return fresh;
-	if (!since) return feed.checkPartial && doc.status !== 'ok' ? { ...fresh, status: 'partial' } : fresh;
+	const since = blind[feed.name.toLowerCase()];
+	const detail = coverageGap(doc, feed);
+	if (detail) fresh.detail = detail;
+	if (!since) return detail ? { ...fresh, status: 'partial' } : fresh;
 	const t = Date.parse(since);
 	const blindMin = Number.isNaN(t) ? null : Math.max(0, Math.round((nowMs - t) / 60000));
 	return { ...fresh, status: 'blind', blindMin };
 }
 
 export async function fetchTripwires() {
+	// Feed status and the corresponding detail card must describe the same read.
+	const snapshots = new Map();
+	function snapshot(path) {
+		if (!snapshots.has(path)) snapshots.set(path, currentSnapshot(path));
+		return snapshots.get(path);
+	}
 	const [feeds, sentinels, circle, watch, blindWatch, blindOther, census, tapeCensus, tape, execution, digest,
 		decisions, positions, cofireHistory, replica, treasury, venue, clientCensus] =
 		await Promise.all([
-			Promise.all(DETECTOR_FEEDS.map((f) => fetchJSON(f.path))),
-			fetchJSON('data/deposit_sentinels/latest.json'),
-			fetchJSON('data/circle_flows/latest.json'),
-			fetchJSON('data/watchlist/latest.json'),
-			fetchJSON('data/feed_health/watch.json'),
-			fetchJSON('data/feed_health/other.json'),
-			fetchJSON('data/execution_program/census.json'),
-			fetchJSON('data/tape/census.json'),
-			fetchJSON('data/tape/latest.json'),
-			fetchJSON('data/execution_program/latest.json'),
-			fetchJSON('data/digest/latest.json'),
-			fetchJSON('data/decisions/latest.json'),
-			fetchJSON('data/watchlist/positions.json'),
-			fetchJSON('data/tape/cofire_history.json'),
-			fetchJSON('data/replica/latest.json'),
-			fetchJSON('data/replica/treasury_latest.json'),
-			fetchJSON('data/tape/venue_latest.json'),
-			fetchJSON('data/client_census/latest.json')
+			Promise.all(DETECTOR_FEEDS.map((f) => snapshot(f.path))),
+			snapshot('data/deposit_sentinels/latest.json'),
+			snapshot('data/circle_flows/latest.json'),
+			snapshot('data/watchlist/latest.json'),
+			snapshot('data/feed_health/watch.json'),
+			snapshot('data/feed_health/other.json'),
+			snapshot('data/execution_program/census.json'),
+			snapshot('data/tape/census.json'),
+			snapshot('data/tape/latest.json'),
+			snapshot('data/execution_program/latest.json'),
+			snapshot('data/digest/latest.json'),
+			snapshot('data/decisions/latest.json'),
+			snapshot('data/watchlist/positions.json'),
+			snapshot('data/tape/cofire_history.json'),
+			snapshot('data/replica/latest.json'),
+			snapshot('data/replica/treasury_latest.json'),
+			snapshot('data/tape/venue_latest.json'),
+			snapshot('data/client_census/latest.json')
 		]);
 	const blind = blindSince(blindWatch, blindOther);
+	const healthKnown = [blindWatch, blindOther].every(g => g?.blind_since
+		&& typeof g.blind_since === 'object' && !Array.isArray(g.blind_since));
+	const now = Date.now();
 	return {
-		feeds: DETECTOR_FEEDS.map((f, i) => ({ ...f, ...feedStatus(feeds[i], f, blind) })),
+		healthKnown,
+		feeds: DETECTOR_FEEDS.map((f, i) => ({ ...f, ...feedStatus(feeds[i], f, blind, now) })),
 		sentinels,
 		circle,
 		watch,

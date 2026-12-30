@@ -32,6 +32,10 @@
 	}
 
 	$: staleCount = (data?.feeds || []).filter((f) => f.status !== 'fresh').length;
+	$: orderedFeeds = [...(data?.feeds || [])].sort((a, b) => {
+		const priority = { missing: 0, stale: 1, blind: 2, partial: 3, fresh: 4 };
+		return priority[a.status] - priority[b.status];
+	});
 	$: sentinels = Object.entries(data?.sentinels?.sentinels || {});
 	$: sharers = data?.sentinels?.sharers || [];
 	$: circle = data?.circle;
@@ -84,10 +88,8 @@
 
 <h1>Tripwires</h1>
 <p class="lede">
-	The detectors that catch a move <strong>as it happens</strong>, and whether each is still
-	producing readings. A dead detector writes the same nothing as a quiet target, so its
-	freshness is shown first — and a detector that writes on time while every read fails is
-	shown as <strong>blind</strong>.
+	Feeds needing attention appear first. A recent report can still have gaps.
+	Partial means some data is missing. Blind means the background monitor flagged a coverage problem.
 </p>
 
 {#if loading}
@@ -99,21 +101,25 @@
 			Detector health
 			{#if staleCount > 0}
 				<span class="badge badge-red">{staleCount} feeds need attention</span>
-			{:else}
+			{:else if data.healthKnown}
 				<span class="badge badge-green">all fresh</span>
 			{/if}
 		</h2>
+		{#if !data.healthKnown}
+			<p class="text-muted">Some background health checks are unavailable. Readings below may have unreported gaps.</p>
+		{/if}
 		<table>
 			<thead><tr><th>Detector</th><th>Last reading</th><th>Limit</th><th>Status</th></tr></thead>
 			<tbody>
-				{#each data.feeds as f}
+				{#each orderedFeeds as f}
 					<tr>
 						<td>{f.name}</td>
 						<td>{age(f.ageMin)}</td>
 						<td>{age(f.limitMin)}</td>
 						<td>
 							<span class="badge {STATUS_BADGE[f.status]}">{f.status}</span>
-							{#if f.status === 'blind'}<span class="text-muted">reads failing for {age(f.blindMin)}</span>{/if}
+							{#if f.detail}<div class="text-muted">{f.detail}</div>{/if}
+							{#if f.status === 'blind'}<div class="text-muted">Flagged for {age(f.blindMin)}</div>{/if}
 						</td>
 					</tr>
 				{/each}

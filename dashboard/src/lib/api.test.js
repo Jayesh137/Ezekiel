@@ -200,3 +200,52 @@ test('a young tape census does not count and no census means closed', () => {
 	const p99 = { population: 40, ratio_p99: 0.3, attempted: 400, comparable_upper: 0.2 };
 	assert.equal(executionGate(p99, null).path, 'p99');
 });
+
+import { fetchTripwires } from './api.js';
+
+test('the dashboard lists every additional cross-chain health check once', () => {
+	const byName = new Map(DETECTOR_FEEDS.map(f => [f.name, f]));
+	for (const [name, path, minutes] of [
+		['Base tip', 'base', 360], ['Base history', 'base_history', 360],
+		['Relay tripwire', 'relays', 360], ['Solana wallet', 'solana', 360],
+		['Bridge destinations', 'bridge_destinations', 720], ['Hedge match', 'hedge_match', 720],
+		['GCR tripwire', 'gcr_wallets', 4320]
+	]) {
+		assert.equal(byName.get(name)?.path, 'data/' + path + '/latest.json');
+		assert.equal(byName.get(name)?.limitMin, minutes);
+	}
+	assert.equal(new Set(DETECTOR_FEEDS.map(f => f.path)).size, DETECTOR_FEEDS.length);
+});
+
+test('source readings surface gaps before the next background health check', () => {
+	const now = Date.parse('2026-12-30T08:00:00Z');
+	const status = (name, doc, blind = {}) => feedStatus({computed_at: now, ...doc},
+		DETECTOR_FEEDS.find(f => f.name === name), blind, now);
+	const graph = {health: {expansion: {activity_readings: {lookups: 30, failed: 2, partial: 15}}}};
+	assert.equal(status('Transfer graph', graph).status, 'partial');
+	assert.match(status('Transfer graph', graph).detail, /17 of 30/);
+	assert.equal(status('Transfer graph', graph, {'transfer graph': new Date(now).toISOString()}).status, 'blind');
+	assert.equal(status('Base tip', {read_ok: true}).status, 'fresh');
+	assert.equal(status('Base tip', {read_ok: false}).status, 'partial');
+	assert.equal(status('Base history', {read_ok: true, complete: false}).status, 'partial');
+	assert.equal(status('Base history', {read_ok: true, complete: true}).status, 'fresh');
+	assert.match(status('Base history', {read_ok: false, complete: false, blocks_read: 395}).detail, /395/);
+	assert.match(status('TWAP mirror', {status: 'partial', behind_blocks: 25}).detail, /25/);
+	assert.equal(status('Deposit-address sentinels', {substrate_files: {unreadable: ['a']}}).status, 'partial');
+	assert.equal(status('Base tip', {computed_at: now + 120000}).status, 'missing');
+});
+
+test('a health summary outage stays visible and repeated cards reuse one snapshot', async (t) => {
+	const paths = new Set();
+	let requests = 0;
+	t.mock.method(globalThis, 'fetch', async (url) => {
+		requests++;
+		paths.add(url);
+		if (url.endsWith('feed_health/other.json')) return {ok:false};
+		return {ok: true, json: async () => ({computed_at: Date.now(), blind_since: {}})};
+	});
+	const report = await fetchTripwires();
+	assert.equal(requests, paths.size);
+	assert.equal(report.healthKnown, false);
+	assert.ok(report.sentinels && report.watch && report.circle && report.execution && report.tape);
+});
