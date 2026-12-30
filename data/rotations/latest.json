@@ -3,24 +3,24 @@
     "invalid": 0,
     "conflicts": 0,
     "duplicates": 0,
-    "deposit_windows": 5724,
-    "amount_comparisons": 911,
+    "deposit_windows": 5735,
+    "amount_comparisons": 912,
     "matching_windows": 2,
     "deposit_overlap": {
       "routes": {
         "bridge": {
-          "events": 3119,
+          "events": 3126,
           "first_s": 1796021211,
-          "last_s": 1798651034
+          "last_s": 1798654467
         },
         "cctp": {
-          "events": 3033,
+          "events": 3036,
           "first_s": 1796020125,
-          "last_s": 1798650621
+          "last_s": 1798655121
         }
       },
       "start_s": 1796021211,
-      "end_s": 1798650621,
+      "end_s": 1798654467,
       "exits": 216,
       "inside": 9,
       "full_hour": 9,
@@ -28,33 +28,33 @@
       "material_full_hour": 8
     },
     "anchors": 10,
-    "recipients": 2117,
+    "recipients": 2119,
     "exit_windows": 262,
     "episodes": 0,
     "directed_pairs": 0,
     "sources": {
       "bridge": {
-        "updated_at": "2026-12-30T17:21:37.754640+00:00",
-        "events": 3071,
-        "cursor": 538112664
+        "updated_at": "2026-12-30T18:26:35.350525+00:00",
+        "events": 3075,
+        "cursor": 538126652
       },
       "cctp": {
-        "updated_at": "2026-12-30T17:26:49.614644+00:00",
-        "events": 2980,
-        "cursor": 1798651608714,
+        "updated_at": "2026-12-30T18:31:31.009396+00:00",
+        "events": 2977,
+        "cursor": 1798655489893,
         "forwarder": "0x6b9e773128f453f5c2c60935ee2de2cbc5390a24"
       }
     },
     "indexed": 17,
     "configured": 17,
-    "deposits": 6152,
+    "deposits": 6162,
     "replay_days": 180,
     "first_deposit_ts": 1796020125,
-    "last_deposit_ts": 1798651034,
+    "last_deposit_ts": 1798655121,
     "research_ledgers": 0,
     "research_pending": 1,
     "mirror_status": "partial",
-    "mirror_at": "2026-12-30T16:38:17.134571+00:00",
+    "mirror_at": "2026-12-30T18:00:51.625291+00:00",
     "verification": {
       "eligible": 0,
       "attempted": 0,
@@ -67,21 +67,21 @@
     },
     "bridge_history": {
       "attempted": 1,
-      "requests": 9,
+      "requests": 3,
       "already_matched": 0,
       "reused": 0,
-      "response_bytes": 3075,
+      "response_bytes": 489,
       "last_status": "unavailable",
       "circle_exits": 27,
       "eligible": 212,
       "complete": 3,
       "unresolved": 0,
-      "unavailable": 7,
-      "pending": 202
+      "unavailable": 8,
+      "pending": 201
     },
     "venue_relays": {
-      "accounts": 1706,
-      "contested": 18,
+      "accounts": 1708,
+      "contested": 19,
       "multiple_payments": 15,
       "single_payment": 65,
       "truncated": 0,
@@ -99,11 +99,13 @@
       }
     },
     "retained": 0,
-    "issues": []
+    "issues": [
+      "cctp feed stale or incomplete"
+    ]
   },
   "findings": [],
   "schema": "rotations/1",
-  "computed_at": "2026-12-30T17:26:50+00:00",
+  "computed_at": "2026-12-30T18:31:31+00:00",
   "venue_relays": [
     {
       "payment_count": 2,
@@ -330,7 +332,16 @@
       "available_ts": 1792559749,
       "research_only": true,
       "ownership": "unverified",
-      "status": "payer_ledger_pending"
+      "exit": {
+        "wallet": "0x10d7da9340e45a6ec6f93a495a7f9ae0e5075a34",
+        "ts": 1787157628,
+        "via": "system_send",
+        "hash": "0x46c39c9cdf2bc8dd483d0442857a4502068100827a2ee7afea8c47ef9e2fa2c7",
+        "amount": 1454248.769596,
+        "units": 1454248769596,
+        "nonce": 1787157614442
+      },
+      "status": "recipient_ledger_pending"
     },
     {
       "payment_count": 2,
@@ -438,12 +449,12 @@
   ],
   "research_pairs": [],
   "ledger_queue": [
-    "0x10d7da9340e45a6ec6f93a495a7f9ae0e5075a34"
+    "0xd582221ffd2c66380baed60cccdc5e24703765d8"
   ],
   "bridge_routes": [],
-  "status": "ok",
+  "status": "partial",
   "registered": 0,
   "suppressed": 0,
-  "seconds": 53.355,
+  "seconds": 21.527,
   "limitation": "Amount and time alone cannot trace custody. Another explanation is unrelated deposits or an intermediary."
 }
