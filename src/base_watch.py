@@ -88,6 +88,8 @@ def records(block: dict, his: set, stables: dict) -> list[dict]:
     his = {_low(a) for a in his}
     out = []
     for log in block.get("logs") or []:
+        if log.get("removed"):
+            continue
         topics = [_low(t) for t in log.get("topics") or []]
         if len(topics) != 3 or topics[0] != rw.TRANSFER:      # 4 topics is an NFT
             continue
@@ -131,7 +133,7 @@ def payments(rows: list[dict], his: set) -> list[dict]:
              "log_index": int(r["id"].rsplit(":", 1)[1] or 0)}
             for r in rows
             if (r.get("src") in his and r.get("kind") == "erc20" and not r.get("spam")
-                and r.get("value_basis") == "par_contract"
+                and r.get("value_basis") == "par_contract" and r.get("token_address") == rw.BASE_USDC
                 and float(r.get("amount_usd") or 0) >= rw.MIN_PAYMENT_USD)]
 
 
@@ -151,12 +153,12 @@ def open_windows(previous: dict, new_payments: list[dict], *, his: set, now_ts: 
 
 
 def judge(burn_logs: list[dict], his_payments: list[dict], *, index, cluster: set,
-          is_contract=None) -> list[dict]:
+          is_contract=None, allocations=None) -> list[dict]:
     """The relay tripwire's judgement on Base, on timestamps. `burn_logs` are
     raw DepositForBurn logs each carrying the `ts` of its block."""
     rows = []
     for log in burn_logs:
-        decoded = rw.burns([log])
+        decoded = rw.burns([log], usdc=rw.BASE_USDC)
         if decoded:
             rows.append({**decoded[0], "ts": log.get("ts")})
     deposits = rw.deposits([], [], rows)
@@ -164,5 +166,5 @@ def judge(burn_logs: list[dict], his_payments: list[dict], *, index, cluster: se
     for d in deposits:
         d["ts"] = by_tx[(d["tx_hash"], d["log_index"])]["ts"]
     judged = rw.judge(deposits, his_payments, index=index, cluster=cluster, is_contract=is_contract,
-                      axis="ts", per_second=1.0, lookback_blocks=LOOKBACK_SECONDS)
+                      axis="ts", per_second=1.0, lookback_blocks=LOOKBACK_SECONDS, allocations=allocations)
     return [{**r, "chain": CHAIN} for r in judged]

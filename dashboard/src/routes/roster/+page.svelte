@@ -5,12 +5,13 @@
 	import { rosterTierLabel } from '$lib/discovery.js';
 	// One label table for every page: each vector is a different way of being
 	// right, so the label says what was observed rather than repeating a score.
-	import { VECTOR_LABEL } from '$lib/review.js';
+	import { VECTOR_LABEL, styleRechecks } from '$lib/review.js';
 
 	let roster = null;
 	let loading = true;
 	let showInfrastructure = false;
 	let expanded = null;
+	$: rechecks = styleRechecks(roster?.behaviour_review);
 
 	onMount(async () => {
 		roster = await fetchRoster();
@@ -69,11 +70,32 @@
 
 	{#if roster.behavioural_counts_as_a_vector === false}
 		<p class="caveat">
-			The behavioural scorer has not passed its self-match backtest, so trading
-			style is shown as context but does <strong>not</strong> count as a vector.
-			A scorer that cannot pick the target out of a lineup is not evidence that
-			some other wallet is him.
+			The behavioural scorer lacks a validated threshold. Trading style carries no vote here.
 		</p>
+	{/if}
+
+	{#if rechecks.length}
+		<section class="card rechecks">
+			<h2>Trading style rechecks</h2>
+			<p>Each rank compares selected scans with the same measured fields over {roster.behaviour_review.window_days} days.
+				Shared markets or automated strategies can explain a match. These ranks only guide the next check.</p>
+			{#each rechecks as lead}
+				<details>
+					<summary>
+						<span class="mono">{lead.wallet.slice(0, 10)}…</span>
+						<strong>Rank {lead.rank} of {lead.peers + 1}</strong>
+						<span class="text-muted">Last read {lead.last_read_status}</span>
+					</summary>
+					<p><Addr address={lead.wallet} /> · Score before bonuses {lead.score_without_bonus.toFixed(4)} · {formatTime(lead.scored_at)}</p>
+					<p class="text-muted">Measured fields · {lead.measured.map((field) => field.replaceAll('_', ' ')).join(', ')}</p>
+					<p>Recheck by {formatTime(lead.expires_at)}. {#if lead.last_read_status !== 'ok'}The latest read did not establish a new score.{/if}</p>
+				</details>
+			{/each}
+		</section>
+	{:else if roster.behaviour_review?.status === 'controls_unavailable'}
+		<p class="text-muted">Trading style review paused because the control list is unavailable.</p>
+	{:else if roster.behaviour_review?.status === 'insufficient_peers'}
+		<p class="text-muted">Too few comparable order histories for a trading style review.</p>
 	{/if}
 
 	<label class="toggle">
@@ -81,6 +103,7 @@
 		Show infrastructure ({(roster.tier_counts || {}).INFRASTRUCTURE || 0})
 	</label>
 
+	<div class="table-wrap">
 	<table>
 		<thead>
 			<tr>
@@ -131,10 +154,13 @@
 							{/if}
 							{#if w.evidence?.correlation_confidence}
 								<p>
-									Amount correlation {(w.evidence.correlation_confidence * 100).toFixed(0)}%,
+									Amount similarity score {w.evidence.correlation_confidence.toFixed(3)},
 									gap {w.evidence.correlation_gap_hours}h,
 									competing deposits {w.evidence.competing_deposits ?? '?'}
 								</p>
+							{/if}
+							{#if w.evidence?.correlation_context?.length}
+								<p>Similar deposit and exit amounts. Review only, with no ownership vote.</p>
 							{/if}
 							{#if w.evidence?.behavioural_score}
 								<p>
@@ -150,8 +176,7 @@
 								</p>
 							{/if}
 							<p class="caveat">
-								A tier is a lead for review, not an identification. Only the target
-								wallet itself is known with certainty.
+								Only operator-enrolled wallets are trusted. Other tiers guide investigation.
 							</p>
 						</td>
 					</tr>
@@ -159,6 +184,7 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 
 	<p class="text-muted">
 		{roster.wallet_count} wallet(s) · built {formatTime(roster.computed_at)}
@@ -167,6 +193,12 @@
 
 <style>
 	.lede { max-width: 60rem; }
+	.table-wrap { overflow-x: auto; max-width: 100%; }
+	.rechecks { overflow-wrap: anywhere; }
+	.rechecks p { max-width: 70ch; font-size: .9rem; margin: .35rem 0; }
+	.rechecks details { border-top: 1px solid var(--border); }
+	.rechecks summary { cursor: pointer; padding: .5rem 0; }
+	.rechecks summary > * { display: inline-block; margin-right: .75rem; }
 	.tiers { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1rem 0; }
 	.toggle { display: block; margin: 0.75rem 0; font-size: 0.9rem; }
 	table { width: 100%; border-collapse: collapse; }

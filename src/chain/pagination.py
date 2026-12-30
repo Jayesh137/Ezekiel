@@ -17,6 +17,8 @@ single-block stall — is testable without a network.
 from collections.abc import Callable
 from typing import NamedTuple
 
+from src.chain.events import position
+
 
 class WalkResult(NamedTuple):
     rows: list[dict]
@@ -29,15 +31,19 @@ class WalkResult(NamedTuple):
 def default_row_key(row: dict) -> tuple:
     """Identity of an Etherscan row across the three record kinds.
 
-    tokentx is unique on (hash, logIndex); txlist on hash alone; txlistinternal
-    on (hash, traceId). Combining all three is unique for every kind without
-    needing to know which kind produced the row.
+    An unindexed tokentx response still distinguishes different transfers
+    in a single transaction. Identical unindexed payloads count once.
     """
-    return (
-        str(row.get("hash", "")),
-        str(row.get("logIndex", "")),
-        str(row.get("traceId", "")),
-    )
+    tx = str(row.get("hash", "")).lower()
+    index = position(row.get("logIndex"))
+    if index is not None:
+        return tx, "log", index
+    if row.get("traceId") not in (None, ""):
+        return tx, "trace", str(row["traceId"])
+    if "tokenDecimal" in row or "tokenSymbol" in row or row.get("contractAddress"):
+        return (tx, "erc20", *(str(row.get(k) or "").lower()
+                               for k in ("contractAddress", "from", "to", "value")))
+    return tx, "native"
 
 
 def _block_of(row: dict) -> int | None:

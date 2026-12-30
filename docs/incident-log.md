@@ -4492,3 +4492,62 @@ accounts and none failed, but 3 accounts filled the 200 s budget.
 - **Measured live:** `0xad8bf903` 81 → 48 s (RPC calls 48 → 22).
   `0xaeae3319` 45 s. Half the SQD requests still answer 529: that is the
   portal's load shedding, not ours.
+
+## 2026-12-18 — Rechecking the evidence for two rotations
+
+See the [dated replay and receipt links](wallet-intelligence-upgrade.md#reproducible-evidence).
+The Dec 5 opposing BTC instructions lasted 15, 15 and **10** minutes. The buyer
+led once and the seller led twice. The first two pairs suffice to retrieve this
+episode from the observed venue population. The sender entered the current
+configuration on Dec 16. Treating it as an anchor on Dec 5 leaks future
+information. Reconcile earlier notes on the receiver with the current
+configuration before attributing it.
+
+Four Arbitrum payments totalled 14,499,999.404288 USDC. Reusing the earlier
+payments at each extension deposit inflated the previous cumulative amount to
+24,799,999.007546. The revised allocation covers 14,499,999.40 once. Six
+bridge charges of 0.20 explain the gap between gross exits and final credits.
+The ledger also reports 1.005594 in sender fees. Do not count those twice.
+
+The Feb 5 Bridge2 relay included a 1,000 USDC transfer and a second payment
+of 6,998,999.009999. The subsequent deposit required one additional micro-USDC
+from the receiving wallet. A claim that the entire deposit came from the
+observed payout would overstate the evidence.
+
+Casebook model `casebook-model/2026-12-18.1` records the new evidence for
+review at zero weight. A funding path, its matching totals, and its related
+orders are dependent observations. Keep existing scoring weights and human
+rulings unchanged until there is independent validation.
+
+## 2026-12-22 · Historical wallet retrieval and payment verification
+
+The Dec 9 snapshot at `4452a881c84f` supplied three initial wallets. Nine
+material direct contacts included two of thirteen later enrollments. Repeated
+payments through two of those contacts surfaced `2bb7d1c7`. Including native
+ETH from the same snapshot also surfaced `793a3e8a`. Only the dollar-token
+explanation for the latter needed the later USDS label. All four were already
+in the roster or trace registry. Both proposals had a stale activity measurement.
+We checked five direct ETH transfers and 11 token calls. All 11 had real
+nonzero Ethereum log positions despite the old `:0` suffix. The current
+collector preserves distinct unindexed payloads and reports ambiguity.
+
+The deposited-funds search alone recovered zero of the thirteen from the
+earlier anchor set. Only seven of its 169 exits had the following hour
+inside both observed deposit spans. A separate replay found the Dec 5
+pair through opposing orders and then reconstructed its split funding.
+The isolated roster kept the receiver on WATCH, with zero ownership votes.
+No casebook weights, operator decisions or production state changed in
+these tests. See the [replays, limits and commands](wallet-intelligence-upgrade.md).
+
+## 2026-12-23 · Reverse tracing and review of historical labels
+
+The Dec 9 origin cache associated 91 accounts with sources that arrived
+after their deposits. The old watch report also showed a clean result
+with 11 unreadable checks. Resolver v5 checks event order, source identity
+and read gaps. Unapproved labels remain visible with zero casebook weight.
+Failed notices are checked again against the current evidence.
+
+The [joint replay](reverse-discovery.md) retrieved seven later operator
+additions across 29 addresses. Five of six unlinked proposals had verifiable
+payments. Only the February pair later had both endpoints enrolled. No
+operator decisions, live feeds or alert destinations changed in the replay.

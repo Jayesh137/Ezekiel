@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 import time
 
+from src.chain.events import failed_or_removed, position
+
 USDC = "0xb88339cb7199b77e23db6e890353e22632ba630f"
 DEPOSIT_WALLET = "0x6b9e773128f453f5c2c60935ee2de2cbc5390a24"
 CCTP_FORWARDER = "0xb21d281dedb17ae5b501f6aa8256fe38c4e45757"
@@ -86,24 +88,45 @@ def block_at(ts: int, *, call) -> int:
 def deposit_source(account: str, usd: float, ts: int, *, call) -> dict | None:
     """The payer behind one deposit-wallet credit, or None when not unique."""
     from src import circle_flows as cf
+    from src import core_routes
     from src.chain.bridges import CCTP_DOMAINS
 
     account = (account or "").lower()
     block = block_at(int(ts), call=call)
     logs = _call(call, "eth_getLogs", [{
         "fromBlock": hex(block - BEFORE), "toBlock": hex(block + AFTER), "address": USDC,
-        "topics": [TOPIC_TRANSFER, None, "0x" + "0" * 24 + DEPOSIT_WALLET[2:]]}]) or []
-    hits = [x for x in logs
-            if abs(_int(x.get("data") or "0x0") / 1e6 - float(usd)) <= max(0.01, float(usd) * 1e-6)]
+        "topics": [TOPIC_TRANSFER, None, "0x" + "0" * 24 + DEPOSIT_WALLET[2:]]}])
+    if not isinstance(logs, list):
+        raise EvmReadError("HyperEVM transfer logs unavailable")
+    units = round(float(usd) * 1_000_000)
+    hits = [x for x in logs if not x.get("removed") and x.get("transactionHash")
+            and str(x.get("address")).lower() == USDC and len(x.get("topics") or []) == 3
+            and x["topics"][0].lower() == TOPIC_TRANSFER
+            and x["topics"][2].lower() == "0x" + "0" * 24 + DEPOSIT_WALLET[2:]
+            and _int(x.get("data") or "0x0") == units > 0]
     if len(hits) != 1:
         return None
     payer = "0x" + hits[0]["topics"][1][-40:].lower()
+    tx = hits[0]["transactionHash"].lower()
+    if payer == account and payer != CCTP_FORWARDER:
+        return {"address": payer, "chain": "hyperevm", "kind": "hyperevm_payer", "tx_hash": tx,
+                "basis": "same_address_amount_window"}
+    receipt = _call(call, "eth_getTransactionReceipt", [tx])
+    if not isinstance(receipt, dict) or not isinstance(receipt.get("logs"), list):
+        raise EvmReadError("HyperEVM receipt unavailable")
+    if (_int(receipt.get("status", 1)) != 1
+            or str(receipt.get("transactionHash", tx)).lower() != tx):
+        return None
+    evidence = [x for x in receipt["logs"] if str(x.get("transactionHash")).lower() == tx
+                and _int(x.get("blockNumber")) == _int(hits[0]["blockNumber"]) and not x.get("removed")]
     if payer != CCTP_FORWARDER:
-        return {"address": payer, "chain": "hyperevm", "kind": "hyperevm_payer",
-                "tx_hash": (hits[0].get("transactionHash") or "").lower()}
-    receipt = _call(call, "eth_getTransactionReceipt", [hits[0]["transactionHash"]]) or {}
-    messages = [m for m in (cf.decode_received(x) for x in receipt.get("logs") or []) if m]
-    mine = [m for m in messages if m.get("hl_account") == account] or messages
+        ref = core_routes.direct_credit(evidence, account, units)
+        return ({"address": payer, "chain": "hyperevm", "kind": "hyperevm_payer",
+                 "tx_hash": tx, "core_event_id": ref} if ref else None)
+    messages = [m for m in (cf.decode_received(x) for x in evidence) if m]
+    mine = [m for m in core_routes.bind(messages, evidence)
+            if m.get("hl_account") == account and m.get("core_event_id")
+            and round(m["core_usd"] * 1_000_000) == units]
     if len(mine) != 1:
         return None
     m = mine[0]
@@ -111,6 +134,7 @@ def deposit_source(account: str, usd: float, ts: int, *, call) -> dict | None:
     return {"address": m["counterparty_raw"] if solana else m["message_sender"],
             "raw": m["counterparty_raw"], "chain": CCTP_DOMAINS.get(m["domain"], m["chain"]),
             "domain": m["domain"], "kind": "circle_message", "message_usd": m["amount_usd"],
+            "core_event_id": m["core_event_id"], "protocol_message_id": m["protocol_message_id"],
             "tx_hash": m["tx_hash"]}
 
 
@@ -127,7 +151,7 @@ def _retry_after(response) -> float:
 
 
 def sqd_read(query: dict, from_block: int, to_block: int, *, post=None, sleep=time.sleep,
-             clock=time.monotonic, deadline: float | None = None) -> list[dict]:
+             clock=time.monotonic, deadline: float | None = None, portal=SQD_PORTAL) -> list[dict]:
     """Every block SQD returns for `query` over [from_block, to_block], read in
     full or not at all. A page that cannot be read, a portal still short of
     `to_block` (204), an overload that outlasts its retries or the deadline
@@ -138,7 +162,7 @@ def sqd_read(query: dict, from_block: int, to_block: int, *, post=None, sleep=ti
         if deadline is not None and clock() >= deadline:
             raise EvmReadError(f"sqd read stopped at block {cur} of {to_block}: time budget spent")
         try:
-            r = post(f"{SQD_PORTAL}/stream",
+            r = post(f"{portal}/stream",
                      {"type": "evm", **query, "fromBlock": cur, "toBlock": int(to_block)})
         except Exception as exc:  # noqa: BLE001 - transport: unreadable
             raise EvmReadError(f"sqd: {type(exc).__name__}: {exc}") from exc
@@ -230,19 +254,24 @@ def _rows_of(blocks, address: str, topic: str, a: int, b: int) -> list[dict]:
             continue
         for log in blk.get("logs") or []:
             topics = log.get("topics") or []
-            if len(topics) != 3 or topics[2].lower() != topic:
+            if (len(topics) != 3 or topics[0].lower() != TOPIC_TRANSFER or topics[2].lower() != topic
+                    or failed_or_removed(log) or not log.get("transactionHash")):
                 continue                              # 4 topics: an NFT, not value
             token = (log.get("address") or "").lower()
             value = _int(log.get("data") or "0x0")
+            if not 0 < value < 2 ** 256 or not token:
+                continue
+            units = value / 1e6 if token == USDC else None
             out.append({"from": "0x" + topics[1][-40:].lower(),
-                        "usd": value / 1e6 if token == USDC else None, "ts": ts,
+                        "usd": units, "funding_usd": units, "ts": ts,
+                        "log_index": position(log.get("logIndex")),
                         "chain": "hyperevm", "token": token,
                         "symbol": "USDC" if token == USDC else None,
                         "tx_hash": (log.get("transactionHash") or "").lower(),
                         "from_is_contract": False, "from_is_scam": False})
         for tx in blk.get("transactions") or []:
             if ((tx.get("to") or "").lower() != address or tx.get("status") not in (1, "0x1")
-                    or not _int(tx.get("value") or "0x0")):
+                    or failed_or_removed(tx) or _int(tx.get("value") or "0x0") <= 0):
                 continue
             out.append({"from": (tx.get("from") or "").lower(), "usd": None, "ts": ts,
                         "chain": "hyperevm", "token": "native", "symbol": "HYPE",
@@ -290,7 +319,7 @@ def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=
     topic = "0x" + "0" * 24 + address[2:]
     query = {"fields": {"block": {"number": True, "timestamp": True},
                         "log": {"address": True, "topics": True, "data": True,
-                                "transactionHash": True},
+                                "transactionHash": True, "logIndex": True},
                         "transaction": {"from": True, "to": True, "value": True, "hash": True,
                                         "status": True}},
              "logs": [{"topic0": [TOPIC_TRANSFER], "topic2": [topic]}],
@@ -319,7 +348,7 @@ def inbound_transfers(address: str, *, since_ts: int, until_ts: int, call, post=
             if hi < a or lo > b:
                 continue
             for r in held:
-                key = (r["tx_hash"], r["from"], r["token"], r["usd"], r["ts"])
+                key = (r["tx_hash"], r.get("log_index"), r["from"], r["token"], r["usd"], r["ts"])
                 if a <= r["ts"] <= b and key not in seen:
                     seen.add(key)
                     rows.append(r)

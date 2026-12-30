@@ -21,12 +21,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src import utils  # noqa: E402
+from src.boundary.provenance import RESOLVER_VERSION  # noqa: E402
 
 FIRST_RUN_BLOCKS = 14 * 345_600      # 14 days of Arbitrum
 POOL_DAYS, POOL_MIN_USD = 30, 10_000.0
 QUEUE_MIN_USD = 100_000.0
 ACCOUNTS_PER_RUN = 30
 LEAD_EVERY = 3              # one slot in three goes to a lead when any is waiting
+RETRY_EVERY = 4             # spare slots return to other work when no retries are due
+RECENT_S = 6 * 3600
 # trace.yml gives this step 360s. One clock bounds every read: the deposit
 # walk, the account loop (no account starts with less than MIN_LEFT), the
 # Blockscout and HL budgets and the legacy log reads (2026-10-06 dry run: 216s
@@ -38,7 +41,6 @@ CACHE_TTL_S = 7 * 86400
 # resolved again now instead of keeping its verdict for the TTL. 2 (2026-10-06):
 # mints, system addresses and Circle's wallet are no funders; an empty hop is
 # unresolved; vault withdrawals are not funding.
-RESOLVER_VERSION = 3       # 3: an account paying in from its own address, on any chain
 KEEP_ACCOUNTS, KEEP_FINDINGS = 2000, 500
 # Hyperliquid's CCTP extension on Arbitrum: a Circle deposit through it is a
 # USDC transfer from the depositor's own address into this contract.
@@ -86,24 +88,44 @@ def make_label_of(config: dict, data: Path):
 def extension_payer(entry: dict, usd: float, budget, deadline: float | None = None):
     """Who paid Hyperliquid's Arbitrum CCTP extension `usd` in the 30 minutes
     before the credit: its own USDC transfer in (keyless Blockscout logs)."""
+    from src import relay_watch as rw
     from src.boundary import bridge2, logs
     from src.boundary.readers import ReadError
     ts = int(entry.get("ts") or 0)
-    if not budget.can(3):
+    if not budget.can(4):
         raise ReadError("read budget spent")
     budget.spend()
     try:
         lo = logs.block_at("arbitrum", ts - 1800, deadline=deadline)
+        budget.spend()
         hi = logs.block_at("arbitrum", ts + 120, closest="after", deadline=deadline)
+        budget.spend()
         rows = logs.read_logs("arbitrum", bridge2.USDC,
                               {0: bridge2.TOPIC_TRANSFER, 2: bridge2.topic_address(EXTENSION)},
                               lo, hi, deadline=deadline)
+        budget.spend()
+        burns = logs.read_logs("arbitrum", rw.TOKEN_MESSENGER_V2,
+                               {0: rw.DEPOSIT_FOR_BURN_V2, 2: bridge2.topic_address(EXTENSION)},
+                               lo, hi, deadline=deadline)
     except logs.LogReadError as exc:
         raise ReadError(str(exc)) from exc           # this run's problem: retried
-    hits = [r for r in rows if abs(logs.to_int(r["data"]) / 1e6 - usd) <= max(1.0, usd * 0.002)]
+    if max(len(rows), len(burns)) >= logs.PAGE:
+        raise ReadError("extension log window may be truncated")
+    # Exact payment + burn in the same transaction and an account-specific
+    # hook. Full message reconciliation is reported separately by settlement.
+    times = {(str(r.get("transactionHash")).lower(), logs.to_int(r.get("logIndex"))):
+             logs.to_int(r.get("timeStamp")) for r in rows}
+    hits = [r for r in rw.deposits(rw.transfers(rows), [], rw.burns(burns, usdc=rw.USDC))
+            if r["route"] == rw.ROUTE_EXTENSION and r["hl_account"]
+            and r["hl_account"] == (entry.get("account") or "").lower()
+            and ts - 1800 <= times.get((r["tx_hash"], r["log_index"]), 0) <= ts
+            and round(r["amount_usd"] * 1_000_000) == round(usd * 1_000_000)]
     if len(hits) != 1:
         return None
-    return {"address": "0x" + hits[0]["topics"][1][-40:].lower(), "chain": "arbitrum"}
+    return {"address": hits[0]["depositor"], "chain": "arbitrum",
+            "ts": times[(hits[0]["tx_hash"], hits[0]["log_index"])], "paid_usd": usd,
+            "tx_hash": hits[0]["tx_hash"], "log_index": hits[0]["log_index"],
+            "burn_index": hits[0]["burn_index"], "basis": "extension_payment_and_hook"}
 
 
 def circle_source_reader(budget, deadline: float | None = None, *, source=None, extension=None,
@@ -140,7 +162,7 @@ def circle_source_reader(budget, deadline: float | None = None, *, source=None, 
         except hyperevm.EvmReadError as exc:
             raise ReadError(str(exc)) from exc
         if src and src["chain"] == "arbitrum" and src["address"] == EXTENSION:
-            return extension(entry, src.get("message_usd") or usd)
+            return extension({**entry, "account": account}, src.get("message_usd") or usd)
         return src
     return resolve
 
@@ -173,9 +195,8 @@ def hyperevm_call(deadline: float | None = None):
 
 def make_inbound(budget, *, deadline: float | None = None, call=None, post=None):
     """Value into an address before a deposit: Blockscout v2 (keyless) for the
-    L1s it serves; HyperEVM from SQD's keyless portal, nearest funding first
-    (`hyperevm.inbound_transfers`), each read stopping at the first window that
-    holds a funder provenance keeps (`aggregate`)."""
+    L1s it serves. On HyperEVM one interval covers the entire eligible payment
+    window. Do not spend 14 days of calls on contacts ineligible for funding."""
     from src.boundary import hyperevm, provenance, readers
     call = call or hyperevm_call(deadline)       # one per run: its block times are cached
     spans: dict = {}                             # every HyperEVM span read in full, per address
@@ -187,34 +208,59 @@ def make_inbound(budget, *, deadline: float | None = None, call=None, post=None)
         budget.spend()
         try:
             return hyperevm.inbound_transfers(
-                address, since_ts=since_ts, until_ts=until_ts, call=call, post=post,
-                deadline=deadline, found=lambda rows: bool(provenance.aggregate(rows)),
-                cache=spans)
+                address, since_ts=max(since_ts, until_ts - provenance.FUNDING_WINDOW_S),
+                until_ts=until_ts, call=call, post=post, deadline=deadline, cache=spans)
         except hyperevm.EvmReadError as exc:
             raise readers.ReadError(str(exc)) from exc
     return inbound
 
 
+def focused_ledger(account, post, focus_ts):
+    """Two reads at most. Keep the prefix, then seek to a known deposit if
+    the first page stopped before it. Never certify the skipped interval."""
+    from src.boundary import provenance, readers
+    from src.trace import hl_ledger
+
+    rows, error, complete = hl_ledger.read(account, post, start_ms=0, max_pages=1)
+    if complete:
+        return rows
+    if error or not rows:
+        if not rows:
+            raise readers.ReadError(error or "unusable ledger prefix")
+        return provenance.LedgerRows(rows, error=error)
+    # On a full page read() withheld ALL rows at its final millisecond.
+    # Start immediately after the last retained millisecond when contiguous.
+    resume = max(r["time"] for r in rows) + 1
+    start = max(resume, (focus_ts - provenance.FOCUS_WINDOW_S) * 1000)
+    more, error, complete = hl_ledger.read(account, post, start_ms=start, max_pages=1)
+    rows.extend(more)
+    if complete and start == resume:
+        return rows
+    gap = (resume, start) if start > resume else None
+    return provenance.LedgerRows(rows, error=error, gap=gap)
+
+
 def default_readers(config: dict, data: Path, hl_budget, deadline: float) -> dict:
     """The network readers, every one bounded by the run's `deadline` (monotonic)."""
     from scripts.run_trace_engine import paced_post
-    from src.boundary import bridge2, logs, readers, unit
+    from src.boundary import bridge2, logs, provenance, readers, unit
     from src.trace import hl_ledger
     budget = readers.Budget(120, seconds=max(0.0, deadline - time.monotonic()))
     post = paced_post(hl_budget)
     evm = hyperevm_call(deadline)    # one HyperEVM caller a run, so block times are read once
 
     def ledger(account):
-        rows, error, _complete = hl_ledger.read(account, post, start_ms=0, max_pages=2)
+        rows, error, complete = hl_ledger.read(account, post, start_ms=0, max_pages=2)
         if error and not rows:
             raise readers.ReadError(error)
-        return rows
+        return rows if complete else provenance.LedgerRows(rows, error=error)
     return {
         "head": lambda: logs.head_block("arbitrum", deadline=deadline),
         "deposits": lambda lo, hi: logs.read_logs("arbitrum", bridge2.USDC,
                                                   bridge2.deposit_topics(), lo, hi,
                                                   deadline=deadline),
         "ledger": ledger,
+        "focused_ledger": lambda a, ts: focused_ledger(a, post, ts),
         "unit": lambda a: unit.read_operations(a),
         "inbound": make_inbound(budget, deadline=deadline, call=evm),
         "first_gas": lambda chain, a: readers.first_gas(chain, a, budget=budget),
@@ -223,7 +269,7 @@ def default_readers(config: dict, data: Path, hl_budget, deadline: float) -> dic
     }
 
 
-def queue(data: Path, deposits: list, previous: dict, core: set) -> list[tuple]:
+def queue(data: Path, deposits: list, previous: dict, core: set, *, circle=None, read=None) -> list[tuple]:
     """(rank, -usd, account, reason) — new money first, then the leads.
 
     Built from the persisted pools (Bridge2 30 days, Circle the correlator's
@@ -240,20 +286,32 @@ def queue(data: Path, deposits: list, previous: dict, core: set) -> list[tuple]:
         key = (rank, -float(usd or 0))
         if a not in items or key < items[a][:2]:
             items[a] = (*key, a, reason)
+    read = read or _read
+    rotations = read(data / "rotations" / "latest.json")
+    for match in rotations.get("findings") or []:
+        if (match.get("priority") == "review" and not match.get("retained_since")
+                and match.get("anchor") in core):
+            add(match.get("wallet"), -1, match.get("deposit_usd"), "split funding")
+    for route in rotations.get("bridge_routes") or []:
+        if route.get("credit_status") == "credited" and route.get("anchor") in core:
+            reason = "Circle payment history" if route["deposit"].get("via") == "cctp" else "Bridge2 payment history"
+            add(route.get("wallet"), -1, route["deposit"]["amount"], reason)
     for d in deposits:
         if float(d.get("amount") or 0) >= QUEUE_MIN_USD:
             add(d.get("wallet"), 0, d.get("amount"), "bridge2 deposit")
-    for d in _read(data / "correlations" / "cctp_pool.json").get("deposits") or []:
+    if circle is None:
+        circle = read(data / "correlations" / "cctp_pool.json").get("deposits") or []
+    for d in circle:
         if float(d.get("amount") or 0) >= QUEUE_MIN_USD:
             add(d.get("wallet"), 0, d.get("amount"), "circle deposit")
-    for n in _read(data / "newborn" / "latest.json").get("newborn") or []:
+    for n in read(data / "newborn" / "latest.json").get("newborn") or []:
         add(n.get("wallet"), 1, n.get("account_value"), "newborn")
-    for w in _read(data / "roster" / "latest.json").get("wallets") or []:
+    for w in read(data / "roster" / "latest.json").get("wallets") or []:
         if w.get("tier") in ("POSSIBLE", "PROBABLE"):
             add(w.get("wallet"), 2, 0, f"roster {w.get('tier')}")
-    for a in (_read(data / "dormancy" / "latest.json").get("handoffs") or {}):
+    for a in (read(data / "dormancy" / "latest.json").get("handoffs") or {}):
         add(a, 3, 0, "dormancy handoff")
-    for m in _read(data / "correlations" / "latest.json").get("matches") or []:
+    for m in read(data / "correlations" / "latest.json").get("matches") or []:
         if m.get("route") == "route_unknown":
             add(m.get("wallet"), 4, m.get("deposit_amount_usd"), "correlation route unknown")
     return sorted(items.values())
@@ -272,6 +330,67 @@ def interleave(money: list, leads: list, every: int = LEAD_EVERY) -> list:
             out.append(leads[n])
             n += 1
     return out
+
+
+def deposit_inputs(bridge, circle):
+    """Persist identities per account, so a late event or a missed run
+    cannot be masked by a newer global timestamp. Pools bound retention."""
+    out = {}
+    for route, items in (("bridge2", bridge), ("circle", circle)):
+        for item in items:
+            wallet = str(item.get("wallet") or "").lower()
+            amount = float(item.get("amount") or 0)
+            ts = int(item.get("ts") or 0)
+            if not wallet or amount < QUEUE_MIN_USD or ts <= 0:
+                continue
+            key = f"{route}:{item.get('hash') or ''}:{item.get('log_index', '')}:{ts}:{amount}"
+            out.setdefault(wallet, {})[key] = {"ts": ts, "route": route, "usd": amount,
+                                               "ref": str(item.get("hash") or "").lower()}
+    return out
+
+
+def schedule(work, cache, triggers, retries, now_ts):
+    """One retry per four slots while first reads remain. Reuse spare slots.
+    Return the focus per account and keep only retries still in scope."""
+    money, leads, waiting, retry_work = [], [], {}, []
+    focus = {}
+    for item in work:
+        rank, _, wallet, _ = item
+        rec = cache.get(wallet, {})
+        inputs = triggers.get(wallet, {})
+        changed = inputs.keys() - set(rec.get("checked_deposits", []))
+        failed = retries.get(wallet)
+        if failed and not (inputs.keys() - set(failed.get("inputs", []))):
+            waiting[wallet] = failed
+            if failed["next"] > now_ts:
+                continue
+            retry_work.append(item)
+        elif (failed or changed or rec.get("retry") or rec.get("resolver") != RESOLVER_VERSION
+              or now_ts - int(rec.get("resolved_at") or 0) >= CACHE_TTL_S):
+            (money if rank == 0 else leads).append(item)
+        else:
+            continue
+        if inputs:
+            keys = changed or inputs.keys()
+            chosen = max(keys, key=lambda k: (inputs[k]["ts"], inputs[k]["usd"], k))
+            focus[wallet] = inputs[chosen]
+    # Preserve existing value order within a cohort. Fresh deposits should not
+    # have to wait for a historical backfill of every larger payment.
+    money.sort(key=lambda item: focus.get(item[2], {}).get("ts", 0) < now_ts - RECENT_S)
+    retry_work.sort(key=lambda item: waiting[item[2]]["last"])
+    first = interleave(money, leads)
+    if leads and leads[0][0] < 0:
+        first.remove(leads[0])
+        first.insert(0, leads[0])
+    return interleave(first, retry_work, RETRY_EVERY), focus, waiting
+
+
+def reschedule(waiting, wallet, inputs, now_ts):
+    previous = waiting.get(wallet, {})
+    attempts = int(previous.get("attempts", 0)) + 1
+    delay = min(6 * 3600, 1800 * (2 ** min(attempts - 1, 4)))
+    waiting[wallet] = {"attempts": attempts, "last": now_ts, "next": now_ts + delay,
+                       "inputs": sorted(inputs)}
 
 
 def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
@@ -321,6 +440,7 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
         kept = {(d["hash"], d["wallet"]): d for d in (pool.get("deposits") or []) + fresh
                 if d["amount"] >= POOL_MIN_USD and int(d["ts"]) >= horizon}
         pool = {"cursor": walk["last_block"], "updated_at": now_iso,
+                "read_error": walk.get("error"),
                 "deposits": sorted(kept.values(), key=lambda d: d["ts"])}
 
         # 2. A perimeter member opening its own HL account. Kept across runs by
@@ -328,7 +448,9 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
         member_found = at.classify_all([at.from_bridge2_deposit(
             {"depositor": d["wallet"], "usd": d["amount"], "ts": d["ts"], "tx_hash": d["hash"],
              "log_index": 0}) for d in fresh], index)
-        member_kept = {f["key"]: f for f in previous.get("member_findings") or []}
+        old_members = (previous.get("member_findings") or []) + (previous.get("held_members") or [])
+        held_members = [] if doc.get("members") else old_members
+        member_kept = {f["key"]: f for f in at.classify_all(old_members, index)} if doc.get("members") else {}
         member_kept.update({f["key"]: f for f in member_found})
 
         # 3. Queue, skipping accounts resolved inside the cache's lifetime.
@@ -340,15 +462,12 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
         # New money re-resolves an account already cached; the rest waits for
         # its TTL unless its last read was cut short.
         seen_ts = int(previous.get("cctp_seen_ts") or 0)
-        new_money = {d["wallet"] for d in fresh if d["amount"] >= QUEUE_MIN_USD} | {
-            (d.get("wallet") or "").lower()
-            for d in _read(data / "correlations" / "cctp_pool.json").get("deposits") or []
-            if int(d.get("ts") or 0) > seen_ts and float(d.get("amount") or 0) >= QUEUE_MIN_USD}
-        due = [q for q in queue(data, pool["deposits"], previous, index.core)
-               if q[2] in new_money or q[2] not in cache or (cache.get(q[2]) or {}).get("retry")
-               or (cache.get(q[2]) or {}).get("resolver") != RESOLVER_VERSION
-               or now_ts - int((cache.get(q[2]) or {}).get("resolved_at") or 0) >= CACHE_TTL_S]
-        todo = interleave([q for q in due if q[0] == 0], [q for q in due if q[0] > 0])
+        circle = _read(data / "correlations" / "cctp_pool.json").get("deposits") or []
+        inputs = deposit_inputs(pool["deposits"], circle)
+        work = queue(data, pool["deposits"], previous, index.core, circle=circle)
+        todo, focus, retries = schedule(work, cache, inputs, previous.get("retries") or {}, now_ts)
+        retry_attempts = 0
+        cooling = sum(f["next"] > now_ts for f in retries.values())
 
         # 4. Resolve, one account never stopping the run.
         attempted, unreadable, retrying = 0, [], 0
@@ -356,8 +475,14 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
             if attempted >= ACCOUNTS_PER_RUN or left() < MIN_LEFT:
                 break
             attempted += 1
+            retry_attempts += int(account in retries)
+            target = focus.get(account)
+            refs = sorted(inputs.get(account, {}))
             try:
-                ledger = readers["ledger"](account)
+                if target and readers.get("focused_ledger"):
+                    ledger = readers["focused_ledger"](account, target["ts"])
+                else:
+                    ledger = readers["ledger"](account)
                 unit_events, unit_error = [], None
                 if provenance.needs_unit(ledger):
                     # A Unit read that fails costs only the account's Unit credits:
@@ -371,19 +496,43 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
                     account, ledger=ledger, unit_events=unit_events, index=index,
                     label_of=readers["label_of"], read_inbound=readers["inbound"],
                     read_first_gas=readers["first_gas"], read_ledger=readers["ledger"],
-                    circle_source=readers["circle_source"], now_ts=now_ts, unit_error=unit_error)
+                    circle_source=readers["circle_source"], now_ts=now_ts, unit_error=unit_error, focus=target,
+                    payments=inputs.get(account, {}).values())
             except Exception as exc:  # noqa: BLE001
                 unreadable.append({"account": account, "error": f"{type(exc).__name__}: {exc}"[:200]})
+                reschedule(retries, account, refs, now_ts)
                 continue
             record["reason"], record["resolver"] = reason, RESOLVER_VERSION
+            record["checked_deposits"] = refs
             cache[account] = record
-            retrying += bool(record.get("retry"))
+            if record.get("retry"):
+                retrying += 1
+                reschedule(retries, account, refs, now_ts)
+            else:
+                retries.pop(account, None)
 
-    # 5. Findings and alerts.
-    found = [f for rec in cache.values() for f in provenance.findings(rec)]
+    # 5. Keep old records for incremental refresh, never for votes. Regenerate
+    # retries from the current evidence, including any changed or lost severity.
+    keep = dict(sorted(cache.items(), key=lambda kv: -int(kv[1].get("resolved_at") or 0))
+                [:KEEP_ACCOUNTS])
+    active = {a: r for a, r in keep.items() if r.get("resolver") == RESOLVER_VERSION}
+    reclassified = sum(provenance.reclassify(r, index, readers["label_of"], now_ts)
+                       for r in active.values() if r.get("resolved_at") != now_ts)
+    found = [f for a, rec in active.items() if a not in index.core for f in provenance.findings(rec)]
     alerted = list(previous.get("alerted") or [])
     undelivered = []
-    queue_rows = [r for r in previous.get("undelivered") or [] if r.get("key") not in alerted]
+    queue_rows = []
+    for row in previous.get("undelivered") or []:
+        if row.get("key") in alerted or row.get("kind") == "provenance_touches_his_world":
+            continue  # Provenance notices are regenerated from the current resolver below.
+        if row.get("kind") == at.KIND_MEMBER_ACTIVE:
+            if not doc.get("members"):
+                undelivered.append(row)
+                continue
+            row = at.classify(row, index)
+            if not row or row.get("severity") not in at.SEVERITIES or row["key"] in alerted:
+                continue
+        queue_rows.append(row)
     queue_rows += [f for f in found + member_found
                    if f.get("severity") in at.SEVERITIES and f["key"] not in alerted
                    and f["key"] not in {r.get("key") for r in queue_rows}]
@@ -398,35 +547,38 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
             undelivered.append(row)
 
     # 6. Persist.
-    keep = dict(sorted(cache.items(), key=lambda kv: -int(kv[1].get("resolved_at") or 0))
-                [:KEEP_ACCOUNTS])
-    recent = sorted(keep.values(), key=lambda r: -int(r.get("resolved_at") or 0))[:50]
+    recent = list(active.values())[:50]
     blocks_read = (walk["last_block"] - start + 1
                    if start is not None and walk["last_block"] is not None else 0)
-    cctp_ts = [int(d.get("ts") or 0) for d in
-               _read(data / "correlations" / "cctp_pool.json").get("deposits") or []]
+    cctp_ts = [int(d.get("ts") or 0) for d in circle]
     report = {
         "computed_at": now_iso, "deposit_cursor": walk["last_block"],
         "blocks_read": max(0, blocks_read), "deposits_read": len(fresh),
         "read_error": walk.get("error"), "queue": len(todo), "attempted": attempted,
         "deferred_accounts": len(todo) - attempted, "elapsed_s": round(clock() - started, 1),
         "resolved": attempted - len(unreadable), "unreadable_accounts": unreadable[:50],
-        "retrying": retrying,
+        "retrying": retrying, "retry_attempts": retry_attempts, "cooling": cooling, "retries": retries,
+        "attempted_accounts": [q[2] for q in todo[:attempted]], "reclassified_accounts": reclassified,
         "findings": sorted(found, key=lambda f: -int(f.get("ts") or 0))[:KEEP_FINDINGS],
+        "held_members": held_members[:100],
         "member_findings": sorted(member_kept.values(),
                                   key=lambda f: -int(f.get("ts") or 0))[:100],
         "alerted": sorted(set(alerted)), "undelivered": undelivered,
-        "shared_funders": provenance.shared_funders(keep)[:200],
-        "cctp_seen_ts": max([int(previous.get("cctp_seen_ts") or 0)] + cctp_ts),
+        "resolver": RESOLVER_VERSION, "shared_funders": provenance.shared_funders(active)[:200],
+        "cctp_seen_ts": max([seen_ts] + cctp_ts),
         "recent": [{"account": r["account"], "verdict": r.get("verdict"), "reason": r.get("reason"),
                     "routes": sorted({e["route"] for e in r.get("entries") or []}),
                     "usd": round(sum(e["usd"] or 0 for e in r.get("entries") or []), 2),
                     "hop1": [{k: s.get(k) for k in ("address", "class", "role", "family", "usd",
-                                                    "chain")}
+                                                    "chain", "context_only", "funding_usd", "source_refs")}
                              for s in r.get("sources") or [] if s.get("hop") == 1][:4],
-                    "resolved_at": r.get("resolved_at")} for r in recent],
+                    "resolved_at": r.get("resolved_at"), "complete": r.get("complete")} for r in recent],
         "counts": {"accounts_cached": len(keep), "findings": len(found),
-                   "verdicts": {v: sum(r.get("verdict") == v for r in keep.values())
+                   "legacy_pending": len(keep) - len(active), "current": len(active),
+                   "partial": sum(not r.get("complete") for r in active.values()),
+                   "context_only": sum(bool(s.get("context_only")) for r in active.values()
+                                       for s in r.get("sources") or []),
+                   "verdicts": {v: sum(r.get("verdict") == v for r in active.values())
                                 for v in ("touches_his_world", "same_exchange", "exchange",
                                           "unresolved", "unrelated")}},
     }

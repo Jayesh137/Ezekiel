@@ -47,15 +47,10 @@ MAX_DEPOSIT_SEEDS = 60_000
 # they held 97,915 of the 100,000 protected fill rows while the five backfills
 # being worked that day held none.
 BACKFILL_EXPIRY_DAYS = 42
-# A Circle-deposit observation does its work when it is ingested: it seeds
-# `deposit_seeds`, which keeps its own first/last-seen times. Nothing reads the
-# raw row again (`observations('cctp_deposits')` has no caller), yet trace
-# ships ~19,000 a run and on 2026-11-13 they were 70,006 of 72,285
-# observations, pushing the checkpoint back to 46.9 of 50.3 MB a day after the
-# seed bound. Bounded by ROWS, not days: `observed_at_ms` is when a shard was
-# imported, so every one of those 70,006 rows was under a day old (a 3-day
-# bound was tried on that checkpoint and dropped nothing). The newest few
-# thousand are kept for diagnosis.
+# Raw Circle sends can now confirm credits in the route index. Retain a
+# recent tail of all sizes and prefer material sends in the older half.
+# The previous all-recent policy could evict the first of two sends a day
+# apart. Deposit seeds have independent retention and a separate read clock.
 CCTP_OBSERVATION_ROWS = 5_000
 
 
@@ -315,6 +310,29 @@ def prune_deposit_seeds(db, tables, now_ms, *, days=SEED_DAYS, keep=MAX_DEPOSIT_
     return before - db.execute('SELECT count(*) FROM deposit_seeds').fetchone()[0]
 
 
+def _retain_circle_sends(db, limit):
+    from src.cctp_feed import STORE_FLOOR_USD
+
+    # Use the same ordering as the former cap for the recent tail and for
+    # fallback rows. Pages from one walk can share an observation timestamp.
+    cursor = db.execute("""
+        WITH ranked AS (
+          SELECT rowid AS id,
+                 row_number() OVER (ORDER BY observed_at_ms DESC, rowid DESC) AS position,
+                 CASE WHEN json_valid(data) THEN
+                     json_type(data, '$.time_ms') = 'integer'
+                     AND json_type(data, '$.amount') IN ('integer','real')
+                     AND json_extract(data, '$.amount') >= ?
+                 ELSE 0 END AS material
+          FROM discovery_observations WHERE source='cctp_deposits'
+        )
+        DELETE FROM discovery_observations WHERE source='cctp_deposits' AND rowid NOT IN (
+          SELECT id FROM ranked ORDER BY
+              CASE WHEN position <= ? THEN 0 WHEN material THEN 1 ELSE 2 END, position LIMIT ?
+        )""", (STORE_FLOOR_USD, (limit + 1) // 2, limit))
+    return cursor.execute("SELECT changes()").fetchone()[0]
+
+
 def compact(db_path, now_ms=None):
     """Global storage bounds, with explicit retention metadata and cache reset."""
     now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
@@ -355,13 +373,12 @@ def compact(db_path, now_ms=None):
             if 'fill_progress' in tables:
                 store.db.executemany('DELETE FROM fill_progress WHERE wallet=?',
                                      [(w,) for w, count in before.items() if after.get(w, 0) != count])
+        # Prune the large send feed before applying the shared row cap so a
+        # backfill cannot needlessly displace the corresponding executions.
+        cctp_dropped = _retain_circle_sends(store.db, CCTP_OBSERVATION_ROWS)
         store.db.execute('DELETE FROM discovery_observations WHERE rowid NOT IN '
                          '(SELECT rowid FROM discovery_observations ORDER BY observed_at_ms DESC LIMIT 100000)')
         seeds_dropped = prune_deposit_seeds(store.db, tables, now_ms)
-        cctp_dropped = store.db.execute(
-            "DELETE FROM discovery_observations WHERE source='cctp_deposits' AND rowid NOT IN "
-            "(SELECT rowid FROM discovery_observations WHERE source='cctp_deposits' "
-            "ORDER BY observed_at_ms DESC, rowid DESC LIMIT ?)", (CCTP_OBSERVATION_ROWS,)).rowcount
         store.db.commit()
         store.set_meta('storage_retention', {'at_ms': now_ms, 'market_events': 100000, 'market_days': 30,
             'fill_rows': MAX_FILL_ROWS, 'fill_days': 90, 'generic_observations': 100000,

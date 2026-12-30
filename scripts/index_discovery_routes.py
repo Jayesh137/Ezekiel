@@ -26,6 +26,7 @@ def read(path, default):
 def run(config, data_dir=DATA_DIR, *, actions=None, route_input=None, output_dir=None, db_path=None,
         resolve_sources=False):
     from src.chain.collect import decode_records, substrate_files
+    from src.chain.events import prefer_indexed, storage_key
     data_dir = Path(data_dir)
     cluster = {config["target_wallet"].lower(), *(w.lower() for w in config.get("known_self_wallets", []))}
     if route_input is None:
@@ -39,7 +40,7 @@ def run(config, data_dir=DATA_DIR, *, actions=None, route_input=None, output_dir
                     for row in decode_records(path):
                         if isinstance(row, dict) and row.get("id") and not row.get("spam"):
                             if row.get("src", "").lower() in cluster or row.get("dst", "").lower() in cluster:
-                                records[row["id"]] = row
+                                records[storage_key(row)] = row
                 except (OSError, ValueError, EOFError) as exc:
                     read_errors.append(f"{path.name}: {exc}")
         decodes = read(data_dir / "labels" / "bridge_decodes.json", {})
@@ -59,6 +60,8 @@ def run(config, data_dir=DATA_DIR, *, actions=None, route_input=None, output_dir
             store.ingest_observations('authority_actions', pending, now_ms)
         authority = index_authority(store.observations("authority_actions"), as_of_ms=now_ms)
         transfers = list(records.values())
+        if route_input is None:
+            transfers = prefer_indexed(transfers)
         source_reads = {"queries": 0, "errors": [], "enabled": resolve_sources}
         if resolve_sources:
             transfers, decodes, source_reads = resolve_source_routes(transfers, decodes, store)
@@ -70,7 +73,17 @@ def run(config, data_dir=DATA_DIR, *, actions=None, route_input=None, output_dir
             bindings = read(data_dir / 'routes' / 'bindings.json', {})
             transfers = [{**row, 'route_decode': row.get('route_decode') or bindings.get(row.get('id'))}
                          for row in transfers]
-        routes = index_routes(transfers, decodes, circle_events, cluster)
+        sends = store.observations("cctp_deposits")
+        excluded = {w.lower() for k in ("excluded_addresses", "known_service_addresses")
+                    for w in config.get(k, [])}
+        excluded.update(w.lower() for w in config.get("discovery", {}).get("excluded_wallets", []))
+        excluded.update(w.lower() for w, r in config.get("casebook_rulings", {}).items()
+                        if r.get("verdict") == "not_him")
+        excluded.update(read(data_dir / "labels" / "inferred_deposits.json", {}).get("addresses", {}))
+        excluded.update(read(data_dir / "deposit_sentinels" / "latest.json", {}).get("sentinels", {}))
+        routes = index_routes(transfers, decodes, circle_events, cluster,
+                              ledger_sends=sends, now_ms=now_ms, blocked=excluded,
+                              activity=read(data_dir / "labels" / "address_activity.json", {}))
         for row in routes["discoveries"]:
             observe_candidate(row["wallet"], {**row, "status": "ok"}, data_dir)
         for row in authority["shared_authority"]:
@@ -81,7 +94,9 @@ def run(config, data_dir=DATA_DIR, *, actions=None, route_input=None, output_dir
         report = {**routes, "computed_at_ms": now_ms, "authority": authority,
                   "read_errors": read_errors,
                   "source_message_reads": source_reads,
-                  "retention": {"circle_rows_read": len(circle_events), "store_read_limit": 100_000}}
+                  "retention": {"circle_rows_read": len(circle_events), "ledger_rows_read": len(sends),
+                                "possibly_truncated": len(sends) >= 100_000 or len(circle_events) >= 100_000,
+                                "store_read_limit": 100_000}}
         for key in ("routes", "unresolved", "discoveries"):
             report[key] = sorted(report[key], key=lambda r: r.get('ts_ms') or 0, reverse=True)[:1000]
         report["authority"] = {**authority, "intervals": authority["intervals"][:1000],

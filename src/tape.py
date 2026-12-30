@@ -24,12 +24,13 @@ def _num(value):
 
 
 def taker_orders(trades: list[dict]) -> list[dict]:
-    """Group tape trades into the aggressor's orders (one taker action = one hash).
+    """Approximate the aggressor's orders where the websocket has no order ID.
 
     Observed convention (validated against his live NEAR program): `users` is
     [buyer, seller] and `side` is the aggressor's side, so the taker is the buyer
     when side is "B" and the seller when side is "A". Fills of one taker order
-    share its L1 `hash`.
+    share its L1 `hash`, but a batch can contain multiple orders. Discard
+    unidentified and zero-hash trades instead of combining unrelated slices.
     """
     groups: dict = {}
     for trade in trades or []:
@@ -43,7 +44,10 @@ def taker_orders(trades: list[dict]) -> list[dict]:
         size, price, ts = _num(trade.get("sz")), _num(trade.get("px")), _num(trade.get("time"))
         if size is None or price is None or ts is None or size <= 0:
             continue
-        key = (trade.get("hash"), taker, trade.get("coin"))
+        tx = trade.get("hash")
+        if tx in (None, "", "0x" + "0" * 64):
+            continue
+        key = (tx, taker, trade.get("coin"), side)
         order = groups.setdefault(key, {"wallet": taker, "coin": trade.get("coin"), "side": side,
                                         "base_size": 0.0, "t": ts, "first_px": price, "taker": True})
         order["base_size"] += size

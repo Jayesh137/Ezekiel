@@ -164,6 +164,36 @@ def counterpart(entry: dict) -> str | None:
     return value.lower() if isinstance(value, str) else None
 
 
+WATCH_REASON = "Every saved witness for this item depends on an unverified watchlist label."
+
+
+def rejudge_watchlist(case: dict, review: set, *, at_ms: int, origin: str) -> list:
+    """Retire inherited votes immediately, including lapsed and historical items.
+
+    A later, explicitly rechecked witness can restore the item. Missing files or
+    aging off the watchlist alone cannot. Never change another filter's ruling.
+    """
+    events = []
+    for key, entry in (case.get("evidence") or {}).items():
+        if key not in ("boundary_transfer", "boundary_member", "boundary_deposit_address"):
+            continue
+        rows = (entry.get("facts") or {}).get("rows") or []
+        if not rows or not all(isinstance(r, dict) for r in rows):
+            continue
+        reason = entry.get("invalid_reason")
+        independent = [r for r in rows if not r.get("research_only")
+                       and str(r.get("member") or "").lower() not in review]
+        if not independent and not reason:
+            entry["invalid_reason"] = WATCH_REASON
+            events.append(event(at_ms, case["address"], "evidence_invalidated", origin,
+                                key=key, reason=WATCH_REASON))
+        elif reason == WATCH_REASON and any(r.get("member") and r.get("research_only") is False
+                                            for r in independent):
+            entry.pop("invalid_reason")
+            events.append(event(at_ms, case["address"], "evidence_revalidated", origin, key=key))
+    return events
+
+
 def rejudge(case: dict, verdicts: dict, *, at_ms: int, origin: str) -> list:
     """Re-judge the items that rest on another address against today's measurements
     (spec §6.3 `invalidated`): a quiet funder since measured busy, a payee since shown

@@ -125,7 +125,8 @@ def resolve_forwarder(post, fallback: str = FORWARDER_FALLBACK) -> tuple[str, st
         return fallback.lower(), f"spotMeta unreadable ({type(exc).__name__}); using the stored address"
 
 
-def parse_page(rows: list, forwarder: str, excluded, floor_usd: float = STORE_FLOOR_USD) -> list[dict]:
+def parse_page(rows: list, forwarder: str, excluded, floor_usd: float = STORE_FLOOR_USD,
+               *, evidence=False) -> list[dict]:
     """The Circle deposits in one ledger page. Pure.
 
     A deposit is a spot `send` BY the forwarder, in USDC, to an account that
@@ -155,8 +156,13 @@ def parse_page(rows: list, forwarder: str, excluded, floor_usd: float = STORE_FL
             continue
         if not math.isfinite(amount) or amount <= 0 or amount < floor_usd or not ts:
             continue
-        out.append({"wallet": dest, "amount": amount, "ts": ts,
-                    "hash": e.get("hash"), "via": "cctp"})
+        row = {"wallet": dest, "amount": amount, "ts": ts, "hash": e.get("hash"), "via": "cctp"}
+        if evidence:
+            # Keep original precision only in the discovery checkpoint. The
+            # published pool is a search hint and cannot prove a net credit.
+            row.update(forwarder=f, time_ms=e.get("time"), raw_amount=d.get("amount"),
+                       raw_value=d.get("usdcValue", d.get("amount")))
+        out.append(row)
     return out
 
 
@@ -191,7 +197,7 @@ def walk(post, forwarder: str, start_ms: int, end_ms: int, *, excluded, max_call
         if not isinstance(rows, list):
             return deposits, cursor, f"unreadable at {cursor}: unexpected payload"
         if observe:
-            observe(parse_page(rows, forwarder, set(), floor_usd=0))
+            observe(parse_page(rows, forwarder, set(), floor_usd=0, evidence=True))
         for deposit in parse_page(rows, forwarder, excluded, floor_usd):
             identity = (deposit.get("hash"), deposit["wallet"], deposit["ts"], deposit["amount"])
             if identity not in seen:

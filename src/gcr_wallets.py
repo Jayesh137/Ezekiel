@@ -50,6 +50,7 @@ Pure: the network lives in scripts/check_gcr_wallets.py.
 """
 
 import json
+import math
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,15 +64,15 @@ WATCH_DIR = DATA_DIR / "gcr_wallets"
 
 # Tiers whose appearance anywhere near the target is worth waking someone for.
 #
-# 'exchange_deposit' is included deliberately: a CEX deposit address belongs to
-# ONE account, so the target sending to GCR's deposit address would be a direct
-# link between the tracked wallet and GCR's exchange account.
+# A payment to a labelled exchange destination can start an inquiry.
+# A broker, third-party payer or customer can also use that destination.
 #
 # 'lead' is included too. These are weaker attributions and the alert says so,
 # but the cost of watching four more addresses is a few API calls, while the
 # cost of not watching the one he actually reuses is the whole project. The tier
 # travels with every hit so a human can weigh it.
 ACTIONABLE_TIERS = {"confirmed", "linked", "exchange_deposit", "lead"}
+HL_ROLES = frozenset(("user", "subAccount", "agent", "vault", "missing"))
 
 # Hyperliquid deposits arrive through this Arbitrum contract. Its depositors are
 # read from the Bridge2 deposit pool funding provenance owns
@@ -321,6 +322,8 @@ def pool_reading(pool: dict | None, now: datetime | None = None) -> tuple[list, 
     if updated.tzinfo is None:
         updated = updated.replace(tzinfo=UTC)
     age = (now - updated).total_seconds() / 3600
+    if age < 0:
+        return [], "Bridge2 deposit pool update is in the future"
     if age > POOL_MAX_AGE_HOURS:
         return [], f"Bridge2 deposit pool is {age:.0f}h old"
     return pool["deposits"], None
@@ -351,47 +354,47 @@ def check_bridge(deposits: list, data: dict | None = None,
 
 
 def deposit_sharers(inflows: dict, data: dict | None = None) -> list[dict]:
-    """Every outside sender of measured value to one of GCR's exchange deposit addresses.
+    """Group valued payments by sender and destination for review.
 
-    `inflows` maps deposit address -> list of {"src", "usd", "eth", "ts",
-    "chain", "tx_hash"}: `usd` for a stablecoin valued by contract (None when
-    the token is anything else), `eth` for a native payment. A deposit address
-    belongs to one exchange account, so a sender that moved real money into it
-    is GCR's — unless it is a known GCR address already or shared
-    infrastructure. Pure and serialisable.
+    A payment into custody is observable. Who controlled the credited
+    account, and what happened after deposit, can remain unknown.
     """
     data = data if data is not None else load_addresses()
     known = set(watched(data, tiers=set(ACTIONABLE_TIERS) | {"historical"})) | infrastructure(data)
     out = []
     for deposit, rows in sorted((inflows or {}).items()):
-        agg: dict[str, dict] = {}
+        agg, seen = {}, set()
         for row in rows or []:
             src = str(row.get("src") or "").lower()
             if not src or src in known or src == deposit or src == "0x" + "0" * 40:
                 continue
-            usd = row.get("usd")
-            entry = agg.setdefault(src, {"usd": 0.0, "eth": 0.0, "count": 0, "unvalued": 0,
-                                         "first_ts": None, "last_ts": None,
-                                         "chains": set(), "tx_hash": None})
+            unit = "eth" if row.get("eth") is not None else "usd"
+            value, ts = row.get(unit), row.get("ts")
+            if (type(value) not in (int, float) or not 0 < value < 10**18 or not math.isfinite(value)
+                    or type(ts) not in (int, float) or not 0 < ts < 10**11):
+                continue
+            tx = str(row.get("tx_hash") or "").lower()
+            chain = row.get("chain")
+            # Identical explorer rows without a log position cannot
+            # establish multiple payments within a transaction.
+            key = (src, chain, tx, unit, row.get("asset"), row.get("log_index"), value)
+            if tx and key in seen:
+                continue
+            seen.add(key)
+            entry = agg.setdefault(src, {"usd": 0.0, "eth": 0.0, "count": 0, "first_ts": None,
+                                         "last_ts": None, "chains": set(), "tx_hash": None})
             entry["count"] += 1
-            if row.get("chain"):
-                entry["chains"].add(row["chain"])
-            ts = row.get("ts")
-            if isinstance(ts, (int, float)):
-                if entry["first_ts"] is None or ts < entry["first_ts"]:
-                    entry["first_ts"], entry["tx_hash"] = int(ts), row.get("tx_hash")
-                entry["last_ts"] = max(entry["last_ts"] or 0, int(ts))
-            if row.get("eth") is not None:
-                entry["eth"] += float(row["eth"])
-            elif usd is None:
-                entry["unvalued"] += 1
-            else:
-                entry["usd"] += float(usd)
+            if chain:
+                entry["chains"].add(chain)
+            if entry["first_ts"] is None or ts < entry["first_ts"]:
+                entry["first_ts"], entry["tx_hash"] = int(ts), tx or None
+            entry["last_ts"] = max(entry["last_ts"] or 0, int(ts))
+            entry[unit] += value
         for src, e in sorted(agg.items()):
             if e["usd"] < MIN_SHARER_USD and e["eth"] < MIN_SHARER_ETH:
                 continue
             out.append({"deposit": deposit, "address": src, "usd": round(e["usd"], 2),
-                        "eth": round(e["eth"], 6),
+                        "eth": round(e["eth"], 6), "ownership": "unverified", "research_only": True,
                         "count": e["count"], "first_ts": e["first_ts"],
                         "last_ts": e["last_ts"], "chains": sorted(e["chains"]),
                         "tx_hash": e["tx_hash"]})
@@ -412,28 +415,27 @@ def ruled_his(config: dict, data: dict | None = None) -> set:
 
 
 def perimeter_rows(config: dict, data: dict | None = None) -> dict:
-    """GCR's world as perimeter roles, once the operator ruled the target GCR.
-
-    His own wallets (confirmed, linked) become `identity`, his exchange deposit
-    addresses `deposit` (a HyperCore one is HL by nature, `hl_native`). Before
-    a ruling, nothing: GCR's world was measured separate from the target's, and
-    joining them on a hypothesis would manufacture the links (rule: never
-    circular). Leads stay out either way."""
+    """Preserve the label's role separately from address-specific approval."""
     data = data if data is not None else load_addresses()
-    if not ruled_his(config, data):
+    approved = ruled_his(config, data)
+    if not approved:
         return {}
+    excluded = {a.lower() for a, r in (config.get("casebook_rulings") or {}).items()
+                if isinstance(r, dict) and r.get("verdict") == "not_him"}
     out = {}
     for address, rec in (data.get("addresses") or {}).items():
+        a = address.lower()
         tier = rec.get("tier")
-        if tier in ("confirmed", "linked"):
-            out[address.lower()] = {"role": "identity",
-                                    "why": f"GCR's wallet ({tier}); the target was ruled GCR"}
-        elif tier == "exchange_deposit":
-            row = {"role": "deposit", "why": "GCR's exchange deposit address; the target was "
-                                             "ruled GCR"}
-            if rec.get("venue") == "hyperliquid":
-                row["hl_native"] = True
-            out[address.lower()] = row
+        if a in excluded or tier not in ("confirmed", "linked", "exchange_deposit"):
+            continue
+        deposit = tier == "exchange_deposit"
+        individual = a in approved and not deposit
+        out[a] = {"role": "deposit" if deposit else "identity", "research_only": not individual,
+                  "individually_ruled": individual,
+                  "why": ("Individual operator ruling" if individual else
+                          f"GCR watchlist ({tier}). Ownership unverified.")}
+        if deposit and rec.get("venue") == "hyperliquid":
+            out[a]["hl_native"] = True
     return out
 
 
@@ -442,12 +444,7 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
                  sharers: list | None = None, sharer_reads: dict | None = None,
                  sharers_unreadable: list | None = None,
                  now: datetime | None = None, ruled: set | None = None) -> dict:
-    """The reading. `sharer_reads` maps a sharer address to its measured class
-    and Hyperliquid role: {"class": quiet|busy|contract|unmeasured,
-    "hl_role": str|None}. `ruled` holds GCR's addresses the operator made his
-    (`ruled_his`); with any, GCR's wallets are in the target's cluster, so a
-    graph hit is the cluster itself (recorded, never paged) and a known account
-    of his acting is the close watch's to report."""
+    """A watched label may explain a search. A ruling applies to that address only."""
     ruled = {str(a).lower() for a in ruled or ()}
     data = data if data is not None else load_addresses()
     now = now or datetime.now(UTC)
@@ -458,6 +455,8 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
     br_hits = [] if pool_unreadable else check_bridge(deposits, data, previous)
     live = ([h for h in hl_hits if h["status"] == "ACTIVE"] + br_hits)
     unknown = [h for h in hl_hits if h["status"] == "unknown"]
+    if not watched(data):
+        unknown.append({"address": None, "status": "unknown", "why": "watch labels unavailable"})
     if pool_unreadable:
         unknown.append({"address": None, "status": "unknown", "why": pool_unreadable})
     unknown.extend({"address": deposit, "status": "unknown",
@@ -466,18 +465,26 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
 
     reads = sharer_reads or {}
     sharers = [{**s, "class": (reads.get(s["address"]) or {}).get("class", "unmeasured"),
-                "hl_role": (reads.get(s["address"]) or {}).get("hl_role")}
+                "hl_role": (reads.get(s["address"]) or {}).get("hl_role"),
+                "research_only": True, "ownership": "unverified"}
                for s in sharers or []]
-    hl_sharers = [s for s in sharers
-                  if s["class"] == "quiet" and s["hl_role"] not in (None, "missing")]
-    # A quiet wallet behind one of GCR's exchange accounts in the target's
-    # world is the same news as a labelled GCR address there. Never a busy one:
-    # an exchange sweeper touches everyone (rule 9).
-    graph_hits += [{"address": s["address"], "tier": "sharer",
-                    "role": f"paid GCR's deposit address {s['deposit']}",
-                    "why": "a wallet behind GCR's exchange account appears in the target's transfer graph"}
-                   for s in sharers if s["class"] == "quiet" and s["address"] in graph
-                   and s["address"] not in {h["address"] for h in graph_hits}]
+    # Preserve every payment relationship, but investigate a sender once.
+    accounts, overlap, incomplete = {}, {}, set()
+    for s in sorted(sharers, key=lambda r: -(r.get("last_ts") or 0)):
+        addr, role = s["address"], s["hl_role"]
+        if s["class"] == "unmeasured" or (s["class"] == "quiet" and role not in HL_ROLES):
+            incomplete.add(addr)
+        if s["class"] != "quiet":
+            continue
+        if role in ("user", "subAccount"):
+            accounts.setdefault(addr, s)
+        if addr in graph:
+            overlap.setdefault(addr, {**s, "tier": "sharer", "role": "payment to a watched destination",
+                                      "why": "A sender also appears in the transfer graph. Control is unknown."})
+    hl_sharers = list(accounts.values())
+    graph_hits += [s for addr, s in overlap.items() if addr not in {h["address"] for h in graph_hits}]
+    unknown.extend({"address": a, "status": "unknown", "why": "sender activity or role unavailable"}
+                   for a in sorted(incomplete))
     # A quiet sharer with a Hyperliquid role that no earlier reading reported:
     # new to the deposit address, or seen before without an account and now
     # holding one. The first reading is a baseline, never a page.
@@ -518,8 +525,8 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
         "hl_active_seen": sorted(hl_before | {h["address"] for h in active
                                                if not h.get("woke")}),
         "unreadable": unknown,
-        "clean": (not any(due.values()) if ruled
-                  else not graph_hits and not live and not new_hl),
+        "clean": not unknown and (not any(due.values()) if ruled else not graph_hits and not live and not new_hl),
+        "coverage": "partial" if unknown else "complete",
         "reading": _reading(graph_hits, live, unknown, new_hl, ruled=ruled, due=due),
         "ruled": sorted(ruled),
         "hl_accounts": hl_accounts(data, baselines),
@@ -534,38 +541,21 @@ def build_report(graph_addresses=None, hl_states=None, bridge_pool=None,
 
 
 def _reading(graph_hits, live, unknown, new_hl=None, ruled=None, due=None) -> str:
+    caveat = (f" {len(unknown)} incomplete checks. This is not a clean result." if unknown else "")
     if ruled:
+        note = f"The operator ruled on {len(ruled)} individual watchlist addresses."
         if any((due or {}).values()):
-            return ("A wallet of his moved on GCR's side: a GCR address not yet known "
-                    "appeared on Hyperliquid or deposited, or a new wallet behind his "
-                    "exchange account trades there. The operator ruled the target GCR "
-                    "(2026-12-12), so each is a Hyperliquid wallet of his to follow.")
-        if unknown:
-            return (f"Nothing new, but {len(unknown)} reading(s) failed — this is "
-                    f"not a clean result.")
-        return (f"Quiet. The operator ruled the target GCR (2026-12-12): {len(ruled)} "
-                f"of GCR's addresses are his and the close watch follows them. No other "
-                f"GCR address appeared on Hyperliquid or deposited, and no new wallet "
-                f"behind his exchange accounts trades there.")
+            return f"{note} New activity merits review. Ownership of the other wallets is unverified.{caveat}"
+        return f"{note} No new alert from the completed checks.{caveat}"
     if graph_hits:
-        return ("A GCR-controlled address has moved into range of the target. "
-                "This is flow, not style — treat it as the strongest evidence "
-                "the project has produced and verify it by hand.")
+        return ("A watchlist address appears in the transfer graph. Check the transaction and both "
+                "parties. A common service or a third-party payment can explain the overlap." + caveat)
     if live or new_hl:
-        return ("GCR moved on Hyperliquid: a known account acted again, a GCR "
-                "address deposited, or a new wallet paid his exchange account "
-                "and trades there. That is GCR, not yet the target — only a "
-                "transfer, a shared deposit address or a shared agent with the "
-                "target's world would join the two.")
+        return ("A watched address showed Hyperliquid activity or a payer has a Hyperliquid account. "
+                "Ownership remains unverified. A third party may have sent the payment." + caveat)
     if unknown:
-        return (f"Nothing found, but {len(unknown)} reading(s) failed — this is "
-                f"not a clean result.")
-    return ("Quiet: no GCR address touched the target, no known GCR account "
-            "acted on Hyperliquid after its baseline, none deposited through the "
-            "bridge, and no new wallet paid his exchange deposit addresses. A "
-            "quiet day is not evidence for or against the hypothesis; the "
-            "measured separation of GCR's Hyperliquid accounts from the target's "
-            "world is recorded in data/labels/gcr_addresses.json.")
+        return "No hit from the completed checks." + caveat
+    return "Quiet. This is not evidence for or against the GCR hypothesis."
 
 
 def save(report: dict) -> None:

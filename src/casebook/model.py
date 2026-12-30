@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-MODEL_VERSION = "casebook-model/2026-12-16.3"
+MODEL_VERSION = "casebook-model/2026-12-18.1"
 
 # 1 : 1,000 for a wallet in the casebook before its own evidence is read: the
 # casebook holds O(10^3) suspects and he plausibly has O(1) unknown wallets
@@ -103,18 +103,18 @@ KINDS = {
                            "himself."),
     "boundary_member": _k("money", "Holds money that passed through his world", (0.0, 0.3, 0.7),
                           "assumed", "Weak: an address holding his money, active on Hyperliquid."),
-    "trace_reach": _k("money", "His money reached it through quiet hops", (0.0, 0.3, 0.7), "assumed",
-                      "Reach is evidence, never a vote."),
+    "trace_reach": _k("money", "Estimated flow through observed transfers", (0.0, 0.3, 0.7), "assumed",
+                      "The estimate depends on observed balances. The destination may be a payee."),
     # Shared private infrastructure
-    "private_deposit_address": _k("infrastructure", "Paid his private deposit address", (0.7, 1.5, 2.0),
-                                  "assumed", "A CEX deposit address belongs to one exchange account "
-                                  "(address reuse is the strongest single linkage signal); an OTC "
-                                  "payer is the alternative."),
-    "boundary_deposit_address": _k("infrastructure", "Paid his deposit address (protocol record)",
-                                   (0.7, 1.3, 2.0), "assumed", "The same argument, read from Bridge2 "
-                                   "or Circle's own record."),
-    "hl_deposit_address": _k("infrastructure", "Paid his Hyperliquid deposit address", (0.7, 1.3, 2.0),
-                             "assumed", "The deposit-address argument inside Hyperliquid."),
+    "private_deposit_address": _k("infrastructure", "Paid a monitored exchange destination",
+                                  (0.7, 1.5, 2.0), "assumed",
+                                  "A shared destination may belong to a merchant, broker or exchange. "
+                                  "Payments can come from different owners."),
+    "boundary_deposit_address": _k("infrastructure", "Paid a monitored deposit address (protocol record)",
+                                   (0.7, 1.3, 2.0), "assumed",
+                                   "Bridge2 or Circle records a payment. Control remains unverified."),
+    "hl_deposit_address": _k("infrastructure", "Shared a Hyperliquid forwarding address", (0.7, 1.3, 2.0),
+                             "assumed", "Multiple customers can pay one merchant or broker."),
     "quiet_payee": _k("infrastructure", "Paid a quiet wallet he also paid", (0.3, 0.7, 1.3), "assumed",
                       "Shared quiet infrastructure; rule 9 already applied upstream."),
     "quiet_first_funder": _k("infrastructure", "Shares his first funder", (0.3, 0.7, 1.3), "assumed",
@@ -123,7 +123,7 @@ KINDS = {
     "linkage_graph": _k("infrastructure", "Shares a deposit address or funder with him",
                         (0.3, 0.7, 1.3), "assumed", "Shared infrastructure in the transfer graph."),
     # Custody gap
-    "amount_correlation": _k("gap", "His exit re-appeared as its deposit", "confidence", "assumed",
+    "amount_correlation": _k("gap", "An exit and deposit had similar amounts", "confidence", "assumed",
                              "Every correlation lead so far was a bot or a coincidence, so the band "
                              "is wide and scales with the correlator's confidence."),
     # Lifecycle
@@ -138,14 +138,10 @@ KINDS = {
                             "account (0x64b766b0, three vectors) and one a stranger, so about 1 "
                             "stranger in 72 against 1 successor in 1. A successor reading, like "
                             "dormancy: the two share a category and never sum."),
-    "twap_mirror": _k("handover", "Took the other side of a TWAP of his, mirrored", (0.8, 1.5, 2.3),
+    "twap_mirror": _k("handover", "Opposing TWAP near an anchor order", (0.8, 1.5, 2.3),
                       "estimated",
-                      "A wallet of his placed a native TWAP and this account the opposite one, "
-                      "same coin and duration, within 2% of his size and a minute. Measured "
-                      "2026-12-16: over 14 days of venue BTC/ETH TWAPs, 0 of 900 stranger TWAPs "
-                      ">= $100K had such a mirror (ceiling 0.43%), and GCR moved his BTC book "
-                      "into 0x5d2822d7 this way. The same successor family as a handover: they "
-                      "never sum."),
+                      "The historical comparison covered large main-market BTC and ETH orders. "
+                      "A matched instruction can reflect hedging. Execution and ownership are unverified."),
     # Capital
     "capital": _k("capital", "Capital it has held on Hyperliquid", "capital", "estimated",
                   "The most the account has ever held. Of the 310 casebook suspects on "
@@ -192,6 +188,24 @@ KINDS = {
     "operator_not_him": _k("ruling", "Operator ruling: not him", (-3.0, -3.0, -2.0), "operator",
                            "config.casebook_rulings."),
     # Context: recorded for the reader, never scored
+    "correlation_context": _k("context", "Amount overlap under review", (0.0, 0.0, 0.0), "context",
+                              "Competing payments, a shared service or incomplete observations."),
+    "watchlist_contact": _k("context", "Payment involving a watchlist address",
+                            (0.0, 0.0, 0.0), "context",
+                            "The address label has no independent confirmation of control."),
+    "research_pair": _k("context", "Two unlinked accounts with coordinated activity",
+                        (0.0, 0.0, 0.0), "context",
+                        "An order and funding pattern selected two accounts. Their link to the trader is unknown."),
+    "mirror_context": _k("context", "Opposing instructions for review",
+                         (0.0, 0.0, 0.0), "context",
+                         "Unpriced, unclosed, ambiguous or outside the historical comparison."),
+    "bridge_history": _k("context", "Historical bridge payment and deposit",
+                         (0.0, 0.0, 0.0), "context",
+                         "Named payment and a matching ledger credit. Counterparties may be independent."),
+    "split_funding": _k("context", "Split funding under review",
+                        (0.0, 0.0, 0.0), "context",
+                        "Time and amount can coincide. Check transaction paths and the trader's "
+                        "actions separately. The split itself casts no vote."),
     "portfolio_overlap": _k("context", "Holds his basket", (0.0, 0.0, 0.0), "context",
                             "A copier holds the same basket by definition."),
     "graph_reach": _k("context", "Reached by the transfer graph", (0.0, 0.0, 0.0), "context",

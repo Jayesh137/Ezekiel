@@ -164,8 +164,14 @@ def main(argv=None) -> int:
         return page
 
     queue = list(previous.get("pending") or []) + work
+    seen = {ho.pending_key(r.get("wallet"), r) for r in previous.get("findings") or []}
     pending, found = [], []
     for item in queue:
+        key = ho.pending_key(item["wallet"], item["fill"])
+        if item["wallet"] not in wallets or key in seen:
+            continue
+        seen.add(key)
+        item = {**item, "key": key}
         if time.monotonic() - started > args.time_budget:
             pending.append(item)
             continue
@@ -194,7 +200,7 @@ def main(argv=None) -> int:
             found.append(row)
             observe_candidate(row["counterparty"], {
                 "source": "position_handover", "positive": True,
-                "event_id": f"handover:{row['tid']}", "detail": row})
+                "event_id": f"handover:{row['key']}", "detail": row})
             if not row["baseline"]:
                 alert_position_handover(row)
             print(f"[handover] {row['wallet'][:12]}... closed {row['coin']} ${row['usd']:,.0f}; "

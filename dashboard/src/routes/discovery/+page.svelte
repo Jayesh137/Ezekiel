@@ -4,6 +4,7 @@
 	import { fetchDiscovery, formatUSD, formatTime } from '$lib/api.js';
 	import { discoveryView } from '$lib/discovery.js';
 	import Addr from '$lib/Addr.svelte';
+	import ReviewSignals from '$lib/ReviewSignals.svelte';
 
 	let reports = {};
 	let loading = true;
@@ -49,6 +50,7 @@
 		{/if}
 	</div>
 
+	<ReviewSignals reports={reports.signals} {now} />
 	<div class="queue-heading"><h2>Next investigations</h2><a href="{base}/roster">Open full roster →</a></div>
 	<p class="text-muted">Ordered by investigation priority, not probability of ownership. Built {date(reports.investigations?.computed_at_ms)}.</p>
 	<div class="filters">

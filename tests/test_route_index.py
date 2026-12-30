@@ -73,6 +73,23 @@ def test_conflicting_recipients_stay_unresolved():
     assert result["unresolved"][0]["reason"] == "conflicting_recipients"
 
 
+def test_protocol_id_cannot_override_a_contradictory_message_or_execution():
+    protocol = {"protocol_message_id": "6:n", "protocol_id_verified": True,
+                "message_body_sha256": "a" * 64, "protocol_sender_raw": "0x" + "2" * 64}
+    source = bound_record({"id": "burn", "chain": "base", "tx_hash": "tx", "src": A, "dst": ROUTER},
+                          {**protocol, "hl_account": B, "destination_tx": "mint", "destination_domain": 19})
+    good = {**protocol, "direction": "in", "hl_account": B, "event_id": "dest", "tx_hash": "mint"}
+    assert index_routes([source], {}, [good], {A})["routes"][0]["assertion"] == "protocol_route"
+    for change in ({"message_body_sha256": "c" * 64}, {"protocol_sender_raw": "0x" + "3" * 64},
+                   {"tx_hash": "other"}, {"hl_account_basis": "core_conflict", "hl_account": None}):
+        for receipts in ([{**good, **change}], [good, {**good, **change}]):
+            result = index_routes([source], {}, receipts, {A})
+            assert not result["routes"] and not result["discoveries"]
+            assert result["unresolved"][0]["reason"] == "conflicting_message"
+    source["route_decode"]["destination_domain"] = 3
+    assert not index_routes([source], {}, [good], {A})["routes"]
+
+
 def test_cctp_hook_preserves_zero_bytes_and_validates_framing():
     from src.chain.bridges import _hook_account
     recipient = "12" * 18 + "0000"

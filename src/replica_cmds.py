@@ -173,7 +173,7 @@ def as_explorer_row(row: dict) -> dict:
             "nonce": row.get("nonce"), "vaultAddress": row.get("vault_address")}
 
 
-def parse_lines(text: str) -> tuple[list[dict], int | None, int | None]:
+def parse_lines(text: str, *, strict_range=None) -> tuple[list[dict], int | None, int | None]:
     """(actions, last block number, last block timestamp ms) from a JSON-lines body."""
     rows: list[dict] = []
     last_block = last_ts = None
@@ -182,10 +182,19 @@ def parse_lines(text: str) -> tuple[list[dict], int | None, int | None]:
         if not line:
             continue
         doc = json.loads(line)
+        if not isinstance(doc, dict):
+            raise FeedError("invalid replica block")
         if "error" in doc and "header" not in doc:
             raise FeedError(f"portal error in body: {str(doc.get('error'))[:160]}")
         header = doc.get("header") or {}
         number = header.get("number")
+        if strict_range is not None:
+            lo, hi = strict_range
+            if (type(number) is not int or not lo <= number <= hi
+                    or (last_block is not None and number <= last_block)
+                    or type(header.get("timestamp")) is not int
+                    or not isinstance(doc.get("actions", []), list)):
+                raise FeedError("malformed or out-of-range replica block")
         if isinstance(number, int):
             last_block = number
             last_ts = header.get("timestamp")
@@ -194,6 +203,8 @@ def parse_lines(text: str) -> tuple[list[dict], int | None, int | None]:
                                    last_ts if isinstance(last_ts, int) else None)
             if row:
                 rows.append(row)
+            elif strict_range is not None:
+                raise FeedError("unreadable action in a filtered replica page")
     return rows, last_block, last_ts
 
 
@@ -266,7 +277,16 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
         consecutive = 0
         text = r.text
         total_bytes += len(text)
-        page, page_last, page_ts = parse_lines(text)
+        strict_twaps = list(action_types or []) == ["twapOrder"]
+        try:
+            page, page_last, page_ts = parse_lines(text, strict_range=(cursor, to_block) if strict_twaps else None)
+            if strict_twaps:
+                from src.twap_history import checked_orders
+                checked_orders(page, cursor, to_block)
+        except (AttributeError, ValueError, TypeError, OverflowError) as exc:
+            raise FeedError(f"invalid replica page: {exc}") from exc
+        if strict_twaps and page_last is None:
+            raise FeedError("empty replica page before requested end")
         if page_last is None:
             complete = True
             break

@@ -8,8 +8,9 @@ and his silences, so that all of him can be copy-traded, not one address.
 The problem it solves: the owner copy-trades this wallet manually. A wallet of
 his the owner does not know about is money the owner is not following, and if
 the trader migrates without being detected the owner follows a dead wallet.
-Hyperliquid's API only serves roughly the last 2,000 records per endpoint, so
-history that isn't captured is gone for good. Everything runs on free tiers.
+History depends on the endpoint. For example, [Hyperliquid's Info API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
+limits a time-based fill response to 2,000 fills and exposes a recent window
+of 10,000. Preserve observations locally. Other archives can cover some gaps.
 
 The current answer lives in the roster (`data/roster/latest.json`, tiers by how
 many independent vectors agree), the casebook (`python scripts/casebook.py top`,
@@ -21,6 +22,47 @@ the daily digest on the phone (the set, every morning).
 > share his tape), his book now reaches the phone as position notices, and the
 > questions only the operator can settle are listed in `data/decisions/latest.json`
 > and ruled with `python scripts/casebook.py rule`.
+
+## Wallet discovery and verification
+
+Start with the [December 27 assessment and replay guide](docs/discovery-validation.md).
+The [December 29 validation](docs/credit-and-control-review.md) covers verified
+Circle credits, [payees after bridge mints](docs/credit-and-control-review.md#discovering-the-payee-after-a-bridge-mint),
+Ethereum conversions, historical authority, market searches
+and prospective investigation outcomes.
+The latest frozen comparison surfaced eight of thirteen later operator
+additions in 32 review addresses. The additional one was already in the
+trace registry. No common owner has been established by the replay.
+See [changing order sizes](docs/adaptive-tape.md) and
+[account roles](docs/role-discovery.md) for the live search and its limits.
+
+Read the [technical assessment, replay results and ranked roadmap](docs/wallet-intelligence-upgrade.md).
+The [reverse search and joint replay](docs/reverse-discovery.md) show how
+the system retrieved seven of thirteen later additions in a 29-address
+review list and checked five payment paths. Ownership remains unverified.
+The Trace page separates anchored funding leads from unlinked pairs of
+accounts. The latter can be investigated before either wallet is known.
+The recurring counterparty review shows supporting transactions and
+stale measurements separately from estimates of funds moving along a path.
+Payment evidence and matched orders alone cannot establish ownership.
+
+Reproduce the historical controls offline from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/replay_wallet_discovery.py --details --schedule-trials 500
+.\.venv\Scripts\python.exe scripts/replay_counterparties.py --compare-current-tokens --receipts tests/fixtures/rotation/ethereum_payments.json
+.\.venv\Scripts\python.exe scripts/audit_transfer_identity.py
+.\.venv\Scripts\python.exe scripts/replay_behaviour_review.py --all-cuts
+.\.venv\Scripts\python.exe scripts/replay_venue_relays.py
+.\.venv\Scripts\python.exe scripts/audit_provenance.py
+.\.venv\Scripts\python.exe scripts/replay_provenance_queue.py
+```
+
+The second command requires the local Dec 9 Git snapshot and about a gigabyte
+of temporary space. It scores retrieval against later decisions and keeps the
+later token registry comparison separate. The transfer audit reads local
+Base and Optimism archives. The queue replay uses five Dec 9 Git revisions.
+None of these commands sends alerts.
 
 ## How it works
 

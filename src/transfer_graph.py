@@ -1711,6 +1711,8 @@ def _load_correlations() -> dict:
         try:
             with open(path) as f:
                 for m in json.load(f).get("matches", []):
+                    if m.get("research_only") or m.get("ambiguous") or m.get("partial"):
+                        continue
                     w = (m.get("wallet") or "").lower()
                     if w:
                         # Keep the strongest match per wallet: a wallet can
@@ -3138,6 +3140,46 @@ def value_ranked_unmeasured(edges: list[dict], known_services: set,
     return sorted(totals, key=lambda a: -totals[a])[:VALUE_READINGS_PER_RUN]
 
 
+def _activity_order(fan, best, cache, slot, valuable=()):
+    """Interleave readers so one refusing host cannot monopolise the budget.
+
+    Rotate the starting address each half-hour even when every lookup fails.
+    Cached and unsupported entries have no network cost. Keep them out of
+    the rotation so they cannot absorb a turn.
+    """
+    due = {}
+    priority = set(valuable)
+    needs_lookup = getattr(cache, "needs_lookup", None)
+    for addr in fan:
+        if addr not in best:
+            continue
+        chain = best[addr][1]
+        if needs_lookup and not needs_lookup(addr, chain):
+            yield addr
+        else:
+            due.setdefault((chain, addr in priority), []).append(addr)
+    queues = []
+    for _, wallets in sorted(due.items()):
+        wallets.sort()
+        # Move about a batch each run, with a one-place shift on a
+        # completed cycle so a slow endpoint cannot hide a fixed suffix.
+        stride = max(1, ACTIVITY_LOOKUPS_PER_RUN // len(due))
+        wraps, offset = divmod(slot * stride, len(wallets))
+        start = (offset + wraps) % len(wallets)
+        queues.append(iter(wallets[start:] + wallets[:start]))
+    if queues:
+        start = slot % len(queues)
+        queues = queues[start:] + queues[:start]
+    while queues:
+        remaining = []
+        for queue in queues:
+            addr = next(queue, None)
+            if addr is not None:
+                yield addr
+                remaining.append(queue)
+        queues = remaining
+
+
 def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
                         cache=None, skip=None, stats=None) -> tuple[dict, set]:
     """Measure every fan-detected service against the chain it was seen on.
@@ -3182,7 +3224,8 @@ def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
     cache = cache or ActivityCache(DATA_DIR / "labels" / "address_activity.json",
                                    max_lookups=ACTIVITY_LOOKUPS_PER_RUN,
                                    seconds=ACTIVITY_SECONDS_PER_RUN)
-    readings = {a: cache.get(a, best[a][1]) for a in fan if a in best}
+    order = _activity_order(fan, best, cache, int(time.time() // 1800), valuable)
+    readings = {a: cache.get(a, best[a][1]) for a in order}
     busy, persons = fan_verdicts(fan, readings)
     unmeasured = [a for a in fan if readings.get(a) is None]
     if stats is not None:
@@ -3195,6 +3238,8 @@ def verify_fan_services(edges: list[dict], known_services: set, cfg: dict,
                      lookups=int(getattr(cache, "lookups", 0) or 0),
                      failed=int(getattr(cache, "failed", 0) or 0),
                      failed_sample=list(getattr(cache, "failed_keys", None) or [])[:12],
+                     partial=int(getattr(cache, "partial", 0) or 0),
+                     partial_sample=list(getattr(cache, "partial_keys", None) or [])[:12],
                      out_of_time=bool(getattr(cache, "out_of_time", False)))
     if busy:
         print(f"[graph] {len(busy)} fan-detected address(es) confirmed busy on-chain")

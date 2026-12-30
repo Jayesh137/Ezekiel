@@ -220,6 +220,16 @@ def test_failed_activity_readings_are_blind_even_with_the_walk_disabled():
     assert "30 of 30" in fh.BLIND_CHECKS["transfer graph"](gated)
 
 
+def test_gated_activity_without_a_safe_verdict_keeps_the_alarm():
+    activity = {"lookups": 30, "failed": 2, "partial": 13, "partial_sample": ["ethereum:0xabc"]}
+    doc = {"health": {"expansion": {"status": "partial", "activity_readings": activity}}}
+    check = fh.BLIND_CHECKS["transfer graph"]
+    reason = check(doc)
+    assert "15 of 30" in reason and "13 inconclusive" in reason and "ethereum:0xabc" in reason
+    activity["partial"] -= 1
+    assert check(doc) is None
+
+
 def test_bridge_destinations_are_blind_when_their_reads_fail():
     """2026-12-09: arbitrum.blockscout.com refused every read and Monad has no
     host, so his 15 newest Circle burns sat unreadable for two months while

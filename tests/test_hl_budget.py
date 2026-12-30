@@ -32,6 +32,17 @@ def test_weighted_reads_charge_large_fill_pages_before_next_request(monkeypatch)
     assert budget.report()['weight'] == 240
 
 
+def test_actual_ledger_request_type_also_reserves_response_weight():
+    from src.hl_budget import ReadBudget
+    clock = Clock()
+    budget = ReadBudget(seconds=60, clock=clock.now, sleep=clock.sleep)
+    body = {"type": "userNonFundingLedgerUpdates"}
+    assert budget.before(body)
+    budget.after(body, [{}] * 2000)
+    assert budget.before(body)
+    assert clock.now() >= 12
+
+
 def test_rate_limit_stops_the_read_batch_without_retry_storm(monkeypatch):
     from src.hl_budget import ReadBudget
     clock, calls = Clock(), []

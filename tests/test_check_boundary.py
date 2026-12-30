@@ -84,6 +84,17 @@ def test_his_account_withdrawing_to_a_new_address_reuses_the_foreign_destination
     assert sent["foreign"] and sent["foreign"][0][1] == "withdraw3" and sent["foreign"][0][2] == NEW
 
 
+def test_distinct_withdrawals_reusing_a_nonce_survive_rereads(sandbox):
+    tmp, _ = sandbox
+    history = {T: [fw(T, T, 1e6, 50, "0xfirst", nonce=7)],
+               TR: [fw(TR, TR, 2e6, 60, "0xsecond", nonce=7)]}
+    for _ in range(2):
+        cb.main([], readers=readers(user=history))
+        item = _state(tmp)["core_withdrawals"]["7"]
+        assert item.get("destination") is None
+        assert sorted(r["tx_hash"] for r in item["observations"]) == ["0xfirst", "0xsecond"]
+
+
 def test_a_wallet_ruled_his_brings_its_past_withdrawals_as_a_baseline(sandbox, monkeypatch):
     # Ruled his after these withdrawals (GCR's accounts, 2026-12-12): its past
     # is recorded, never paged; what it does after the ruling pages as before.
@@ -372,3 +383,23 @@ def test_a_retro_payout_carries_the_payouts_own_time(sandbox):
     cb.main([], readers=readers(head=500, payouts={S: [payout]}, tx_logs={"0xpay": [log]}))
     [f] = [f for f in _state(tmp)["findings"] if f["ref"] == "0xpay"]
     assert f["ts"] == 1_789_000_000
+
+
+def test_previously_failed_delivery_is_rejudged_after_a_label_changes(sandbox, monkeypatch):
+    tmp, sent = sandbox
+    cb.main([], readers=readers(head=500))
+    with monkeypatch.context() as m:
+        m.setattr("src.alerts.alert_boundary_finding", lambda row: False)
+        cb.main([], readers=readers(head=900, live=[fw(OUT, S, 5e5, 700, "0xc")]))
+    assert len(_state(tmp)["undelivered"]) == 1
+    path = tmp / "perimeter/latest.json"
+    data = json.loads(path.read_text())
+    path.write_text("{}")
+    cb.main([], readers=readers(head=925))
+    assert _state(tmp)["held"] and not sent["boundary"]
+    data["members"][S]["sources"] = ["gcr_labels"]
+    path.write_text(json.dumps(data))
+    cb.main([], readers=readers(head=950))
+    report = _state(tmp)
+    assert not report["undelivered"] and not sent["boundary"]
+    assert report["findings"][0]["vote"] is None and report["findings"][0]["research_only"]

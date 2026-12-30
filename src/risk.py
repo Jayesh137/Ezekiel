@@ -299,7 +299,9 @@ def _gather_signals() -> dict:
     corr_path = DATA_DIR / "correlations" / "latest.json"
     if corr_path.exists():
         try:
-            matches = json.load(open(corr_path)).get("matches", [])
+            with open(corr_path) as handle:
+                matches = [m for m in json.load(handle).get("matches", [])
+                           if not m.get("research_only") and not m.get("ambiguous") and not m.get("partial")]
             if matches:
                 signals["correlation_confidence"] = float(matches[0].get("confidence", 0))
         except Exception:

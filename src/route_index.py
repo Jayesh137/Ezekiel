@@ -1,7 +1,10 @@
 """Trace exact routes while keeping funder, protocol caller and recipient distinct."""
 
-from src import not_wallets
+from collections import Counter
+
+from src import circle_credits, not_wallets
 from src.candidate_registry import valid_wallet
+from src.chain.events import failed_or_removed
 from src.movements import event_identity
 from src.route_binding import bound_decode, transfer_binding
 
@@ -32,9 +35,10 @@ def decode_source_messages(payload, tx_hash, source_domain):
     import re
 
     from src.chain.bridges import _hook_account
-    from src.circle_flows import decode_burn_body
+    from src.circle_flows import body_digest, decode_burn_body, immutable_digest
 
-    if not isinstance(payload, dict) or str(payload.get("sourceTxHash", "")).lower() != tx_hash.lower():
+    if (not isinstance(payload, dict) or not isinstance(payload.get("messages"), list)
+            or str(payload.get("sourceTxHash", "")).lower() != tx_hash.lower()):
         return []
     out = []
     for index, row in enumerate(payload.get("messages") or []):
@@ -45,17 +49,30 @@ def decode_source_messages(payload, tx_hash, source_domain):
             continue
         if int(raw[:8], 16) != 1 or int(raw[8:16], 16) != source_domain or int(raw[24:88], 16) == 0:
             continue
+        if (str(row.get("cctpVersion", 2)) != "2"
+                or ("eventNonce" in row and str(row["eventNonce"]).lower() != "0x" + raw[24:88])):
+            continue
         body = decode_burn_body(raw[296:])
         if not body:
             continue
         out.append({"event_id": f"cctp-source:{source_domain}:{tx_hash}:{index}",
                     "source_tx_hash": tx_hash.lower(), "source_domain": source_domain,
                     "destination_domain": int(raw[16:24], 16),
+                    "destination_tx": str(row.get("destinationMintTxHash") or "").lower() or None,
+                    # Older completed responses sometimes supply only the
+                    # forwarder's transaction. It remains a separate claim
+                    # until an actual destination event agrees.
+                    "forward_tx": (str(row.get("forwardTxHash") or "").lower() or None)
+                    if row.get("forwardState") == "COMPLETE" else None,
+                    "message_body_sha256": body_digest(raw[296:]),
+                    "immutable_sha256": immutable_digest(raw),
+                    "protocol_sender_raw": "0x" + raw[88:152],
                     "protocol_message_id": f"{source_domain}:0x{raw[24:88]}",
                     "protocol_id_verified": True, "protocol": "cctp",
                     "message_sender": body["message_sender"],
                     "original_funder": None, "recipient": body["mint_recipient"],
                     "amount_usd": body["amount_usd"], "burn_token": body["burn_token"],
+                    "amount_units": body["amount_units"], "fee_units": body["fee_units"],
                     "hl_account": _hook_account(body["hook"]) if int(raw[16:24], 16) == 19 else None,
                     "credit_confirmed": False})
     return out
@@ -141,8 +158,31 @@ def _address(value):
         return None
 
 
-def index_routes(records, bridge_decodes, circle_events, cluster):
+def _contradiction(decoded, receipt):
+    """Older cached observations may omit metadata. Never ignore a disagreement."""
+    from src.circle_flows import HYPEREVM_DOMAIN
+
+    if (receipt.get("hl_account_basis") == "core_conflict"
+            or decoded.get("destination_domain", HYPEREVM_DOMAIN) != HYPEREVM_DOMAIN):
+        return True
+    return any(decoded.get(src) is not None and receipt.get(dst) is not None
+               and str(decoded[src]).lower() != str(receipt[dst]).lower()
+               for src, dst in (("message_body_sha256", "message_body_sha256"),
+                                ("protocol_sender_raw", "protocol_sender_raw"),
+                                 ("destination_tx", "tx_hash"), ("forward_tx", "tx_hash"),
+                                 ("source_domain", "domain")))
+
+
+def index_routes(records, bridge_decodes, circle_events, cluster, *, ledger_sends=None, now_ms=None,
+                 blocked=(), activity=None):
     cluster = {w.lower() for w in cluster}
+    proofs, coverage, linked = {}, {}, {}
+    if ledger_sends is not None:
+        if type(now_ms) is not int or now_ms <= 0:
+            raise ValueError("a credit review needs its observation time")
+        proofs, coverage = circle_credits.reconcile(circle_events, ledger_sends, now_ms)
+    # Reject competing source legs, including ones outside the watched set.
+    uses = Counter(bound_decode(r).get("protocol_message_id") for r in records if r.get("route_decode"))
     messages = {}
     for row in circle_events:
         if row.get("protocol_id_verified") and row.get("protocol_message_id"):
@@ -164,7 +204,8 @@ def index_routes(records, bridge_decodes, circle_events, cluster):
     for rec in records:
         source = _address(rec.get("src"))
         destination = _address(rec.get("dst"))
-        if (source not in cluster and destination not in cluster) or rec.get("spam") or rec.get("value_basis") == "impostor":
+        if ((source not in cluster and destination not in cluster) or rec.get("spam")
+                or rec.get("value_basis") == "impostor" or failed_or_removed(rec)):
             continue
         event_id = event_identity(rec)
         if event_id in seen:
@@ -193,6 +234,14 @@ def index_routes(records, bridge_decodes, circle_events, cluster):
                 "protocol": decoded.get("protocol"), "amount_usd": rec.get("amount_usd"),
                 "ts_ms": int((rec.get("ts") or 0) * 1000),
                 "parent_event_ids": [event_id], "confirms_owner": False}
+        if any(_contradiction(decoded, m) for m in matches):
+            unresolved.append({**base, "boundary": destination, "last_exact_event": event_id,
+                               "reason": "conflicting_message", "alternatives": sorted(endpoints),
+                               "parent_event_ids": sorted({event_id} | {m["event_id"] for m in matches
+                                                                        if m.get("event_id")}),
+                               "missing_evidence": "consistent source and execution fields",
+                               "next_query": "compare original burn, attested message and destination receipt"})
+            continue
         if len(endpoints) == 1:
             recipient = next(iter(endpoints))
             matching = [m for m in matches if _address(m.get("hl_account")) == recipient]
@@ -202,7 +251,14 @@ def index_routes(records, bridge_decodes, circle_events, cluster):
                      "parent_event_ids": sorted(set(parents)),
                      "assertion": "protocol_route" if matching else "funding_instruction",
                      "match_method": "protocol_message_id" if matching else "exact_source_decode",
-                     "credit_confirmed": any(m.get("credit_confirmed") is True for m in matching)}
+                     "credit_confirmed": False}
+            key = decoded.get("protocol_message_id")
+            if (key in proofs and uses[key] == 1 and matching
+                    and circle_credits.source_agrees(rec, decoded, matching[0])):
+                credit = {**proofs[key], "payer": source, "source_tx": tx,
+                          "parent_event_ids": [event_id, decoded["event_id"], *proofs[key]["parent_event_ids"]]}
+                linked[key] = credit
+                route.update(credit_confirmed=True, credit=credit, parent_event_ids=credit["parent_event_ids"])
             routes.append(route)
             discover(recipient, route)
         else:
@@ -230,10 +286,18 @@ def index_routes(records, bridge_decodes, circle_events, cluster):
                  "original_funder": row.get("original_funder"), "direction": row.get("direction"),
                  "amount_usd": row.get("amount_usd"), "parent_event_ids": [event_id],
                  "assertion": "protocol_route", "confirms_owner": False,
-                 "credit_confirmed": row.get("credit_confirmed") is True}
+                 "credit_confirmed": False}
+        proof = proofs.get(row.get("protocol_message_id"))
+        if proof and event_id in proof["parent_event_ids"]:
+            route.update(credit_confirmed=True, credit=proof, parent_event_ids=proof["parent_event_ids"])
         routes.append(route)
         if counterparty in cluster:
             discover(account, route)
-    return {"routes": routes, "unresolved": unresolved, "discoveries": list(discoveries.values()),
+    extra = {}
+    if ledger_sends is not None:
+        review = circle_credits.review(proofs, linked, cluster, blocked, activity or {}, now_ms)
+        extra["circle_review"] = {**review, "coverage": {**coverage, "source_links": len(linked)},
+                                  "source_credits": sorted(linked.values(), key=lambda r: -r["credit_ms"])[:100]}
+    return {**extra, "routes": routes, "unresolved": unresolved, "discoveries": list(discoveries.values()),
             "coverage": {"transfer_records": len(records), "circle_events": len(circle_events)},
             "counts": {"routes": len(routes), "unresolved": len(unresolved), "discoveries": len(discoveries)}}

@@ -119,6 +119,11 @@ def _finding(ev: dict, kind: str, severity, vote, member) -> dict:
     row = {**ev, "kind": kind, "severity": severity, "vote": vote,
            "role": (member or {}).get("role"), "member": (member or {}).get("address"),
            "member_why": (member or {}).get("why")}
+    # A saved finding can be replayed after either a promotion or a demotion.
+    row.pop("research_only", None)
+    row.pop("ownership", None)
+    if (member or {}).get("research_only"):
+        row.update(research_only=True, ownership="unverified", severity=None, vote=None)
     row["key"] = finding_key(row)
     return row
 
@@ -135,10 +140,13 @@ def classify(ev: dict, index) -> dict | None:
         return None     # an unpriced token sent INTO his world: anyone can airdrop one
     member = index.get(counterparty, raw)
     if account in index.core:
-        if ev.get("direction") == "out" and counterparty != account and member is None:
+        if (ev.get("direction") == "out" and counterparty != account
+                and (member is None or member.get("research_only"))):
             return _finding(ev, KIND_HIS_ACCOUNT_PAID_OUTSIDE, "CRITICAL", None, None)
         return None
     own = index.get(account)
+    if account != counterparty and own and own.get("research_only"):
+        own = None  # Keep independent evidence from an actual anchor.
     if account == counterparty or (own is not None and member is not None):
         # A member's own HL account moving money: to itself, or with his world.
         # A deposit address receiving his money is what makes it his.

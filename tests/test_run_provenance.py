@@ -68,6 +68,17 @@ def test_a_new_large_deposit_funded_by_his_wallet_pages_critical(sandbox):
     assert pool["deposits"][0]["wallet"] == NEW and pool["cursor"] == 1_000
 
 
+def test_a_fresh_pool_reports_a_failed_bridge_read_to_consumers(sandbox):
+    tmp, sent = sandbox
+    r = readers()
+    def unavailable():
+        raise RuntimeError("unavailable")
+    r["head"] = unavailable
+    rp.main([], readers=r, now="2026-10-06T00:00:00+00:00")
+    saved = json.loads((tmp / "provenance" / "bridge_deposits.json").read_text())
+    assert saved["read_error"] and saved["cursor"] is None
+
+
 def test_a_perimeter_member_depositing_into_hl_is_a_member_finding(sandbox):
     tmp, sent = sandbox
     rp.main([], readers=readers(deposits=[dep(SINK, 2e5, 800, "0xd2")]),
@@ -75,6 +86,28 @@ def test_a_perimeter_member_depositing_into_hl_is_a_member_finding(sandbox):
     st = json.loads((tmp / "provenance" / "latest.json").read_text())
     assert st["member_findings"][0]["kind"] == "perimeter_member_active_on_hl"
     assert sent["boundary"]
+
+
+def test_an_unavailable_perimeter_holds_old_notices_and_rechecks_their_role(sandbox, monkeypatch):
+    tmp, sent = sandbox
+    with monkeypatch.context() as m:
+        m.setattr("src.alerts.alert_boundary_finding", lambda row: False)
+        rp.main([], readers=readers(deposits=[dep(S, 2e5, 800, "0xlegacy")]),
+                now="2026-10-06T00:00:00+00:00")
+    saved, membership = tmp / "provenance/latest.json", tmp / "perimeter/latest.json"
+    assert len(json.loads(saved.read_text())["undelivered"]) == 1
+    doc = json.loads(membership.read_text())
+    membership.write_text("{}")
+    rp.main([], readers=readers(), now="2026-10-06T00:15:00+00:00")
+    waiting = json.loads(saved.read_text())
+    assert not sent["boundary"] and waiting["undelivered"] and not waiting["member_findings"]
+    doc["members"][S]["sources"] = ["gcr_labels"]
+    membership.write_text(json.dumps(doc))
+    rp.main([], readers=readers(), now="2026-10-06T00:30:00+00:00")
+    after = json.loads(saved.read_text())
+    assert not sent["boundary"] and not after["undelivered"]
+    row, = after["member_findings"]
+    assert row["research_only"] and not row["severity"] and row["ref"] == "0xlegacy"
 
 
 def test_a_queued_account_is_not_re_resolved_inside_its_ttl(sandbox):
@@ -185,6 +218,26 @@ def test_the_circle_reader_follows_an_extension_message_to_the_depositor():
     read = rp.circle_source_reader(Budget(10), source=down, extension=extension)
     with pytest.raises(ReadError):
         read({"usd": 5e5, "ts": 1_790_000_000}, NEW)
+
+
+def test_extension_payer_needs_a_matching_burn_and_recipient_in_that_transaction(monkeypatch):
+    from src import relay_watch as rw
+    from src.boundary import logs
+    from src.boundary.readers import Budget
+    from tests.test_core_routes import sample
+    doc = sample()
+    records = doc["arbitrum"]
+    entry = {"ts": 1796481579, "account": doc["meta"]["b"]}
+    monkeypatch.setattr(logs, "block_at", lambda *a, **k: 1)
+    monkeypatch.setattr(logs, "read_logs", lambda chain, contract, *a, **kw:
+                        [e for e in records if e["address"] == contract])
+    def lookup(e, amount):
+        return rp.extension_payer(e, amount, Budget(10))
+    assert lookup(entry, 300000)["address"] == doc["meta"]["b"]
+    assert lookup({**entry, "account": OTHER}, 300000) is None
+    assert lookup(entry, 300001) is None
+    records = [r for r in records if r["topics"][0] != rw.DEPOSIT_FOR_BURN_V2]
+    assert lookup(entry, 300000) is None
 
 
 def test_hyperevm_inbound_is_read_keyless_from_sqd_and_a_failed_read_is_retried():
@@ -321,3 +374,42 @@ def test_unit_is_never_asked_about_an_account_that_only_holds_usd_stables(sandbo
                          + [_send(t, 50_000, 1_790_000_950_000, OTHER) for t in ("USDC", "USDT0", "USDE")]})
     r["unit"] = lambda a: pytest.fail("Unit read for USD stables")
     assert rp.main([], readers=r, now="2026-10-06T00:00:00+00:00") == 0
+
+
+def test_legacy_cache_and_obsolete_pending_alerts_wait_for_new_evidence(sandbox):
+    from src.boundary import provenance
+    from src.trace import store
+    tmp, sent = sandbox
+    path = tmp / "provenance"
+    old = {"account": NEW, "resolver": rp.RESOLVER_VERSION - 1, "resolved_at": 1_791_200_000,
+           "verdict": "touches_his_world", "entries": [{"ref": "old", "route": "bridge2", "usd": 1e6}],
+           "sources": [{"hop": 1, "class": "perimeter", "role": "core", "weight": 1.0,
+                        "address": T, "entry": "old", "kind": "first_gas"}]}
+    store.save(path / "accounts", {NEW: old})
+    pending = provenance.findings(old)
+    (path / "latest.json").write_text(json.dumps({"undelivered": [
+        *pending, {"key": "other", "kind": "boundary", "severity": "HIGH"}]}))
+    rp.main([], readers=readers(), now="2026-10-06T01:00:00+00:00")
+    doc = json.loads((path / "latest.json").read_text())
+    assert sent["prov"] == [] and len(sent["boundary"]) == 1
+    assert doc["findings"] == doc["recent"] == []
+    assert doc["counts"]["accounts_cached"] == doc["counts"]["legacy_pending"] == 1
+    assert store.load(path / "accounts")[NEW] == old
+
+
+def test_retries_use_the_current_evidence_and_show_partial_scope(sandbox, monkeypatch):
+    tmp, sent = sandbox
+    r = readers(deposits=[dep(NEW, 2e6, 900, "0xd1")],
+                ledgers={NEW: _deposit_row(2e6, 1_790_000_900_000)}, inbound={NEW: [(T, 2e6)]})
+    with monkeypatch.context() as m:
+        m.setattr("src.alerts.alert_provenance_hit", lambda row: False)
+        rp.main([], readers=r, now="2026-10-06T00:00:00+00:00")
+    path = tmp / "provenance" / "latest.json"
+    assert len(json.loads(path.read_text())["undelivered"]) == 1
+    r = readers(deposits=[dep(NEW, 1e6, 1050, "0xd2")], head=1_100,
+                ledgers={NEW: _deposit_row(2e6, 1_790_000_900_000)}, inbound={NEW: [(T, 100)]})
+    rp.main([], readers=r, now="2026-10-06T01:00:00+00:00")
+    doc = json.loads(path.read_text())
+    assert doc["findings"] == sent["prov"] == []
+    assert doc["counts"]["partial"] == doc["counts"]["context_only"] == 1
+    assert doc["recent"][0]["hop1"][0]["context_only"] is True

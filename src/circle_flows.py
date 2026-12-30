@@ -38,6 +38,8 @@ forwarding event or HyperCore ledger observation. Historical indexing can lag.
 """
 
 import bisect
+import hashlib
+import re
 
 MESSAGE_TRANSMITTER_V2 = "0x81d40f21f12a8f0e3252bccb954d722d4c464b64"
 TOPIC_MESSAGE_RECEIVED = "0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c"
@@ -77,15 +79,33 @@ def _address(word: str) -> str | None:
     return _bytes32_to_address(word)
 
 
+def body_digest(body_hex):
+    """Local equality fingerprint of the exact bytes emitted at the destination."""
+    return hashlib.sha256(bytes.fromhex(body_hex)).hexdigest()
+
+
+def immutable_digest(message_hex):
+    """CCTP V2 fields unchanged by Iris. Excludes nonce, executed finality,
+    fee and expiration. Never use this as a globally unique message ID.
+    """
+    return body_digest(message_hex[:24] + message_hex[88:288]
+                       + message_hex[296:624] + message_hex[752:])
+
+
 def decode_burn_body(body: str) -> dict | None:
     """BurnMessageV2: version, burnToken, mintRecipient, amount, messageSender,
     maxFee, feeExecuted, expirationBlock, hookData. Hex without 0x."""
     b = _hex(body)
-    if len(b) < 8 + 64 * 7:
+    if (len(b) < 8 + 64 * 7 or len(b) % 2 or b[:8] != "00000001"
+            or not re.fullmatch(r"[0-9a-f]+", b)):
         return None
     words = b[8:]
     try:
-        amount = int(words[64 * 2:64 * 3], 16) / 10 ** USDC_DECIMALS
+        units = int(_word(words, 2), 16)
+        fee = int(_word(words, 5), 16)
+        if not units or fee >= units or fee > int(_word(words, 4), 16):
+            return None
+        amount = units / 10 ** USDC_DECIMALS
     except ValueError:
         return None
     return {
@@ -93,6 +113,7 @@ def decode_burn_body(body: str) -> dict | None:
         "mint_recipient_raw": "0x" + words[64:128],
         "mint_recipient": _address(words[64:128]),
         "amount_usd": round(amount, 6),
+        "amount_units": units, "fee_units": fee,
         "message_sender_raw": "0x" + words[64 * 3:64 * 4],
         "message_sender": _address(words[64 * 3:64 * 4]),
         "hook": words[64 * 7:],
@@ -104,7 +125,8 @@ def decode_received(log: dict) -> dict | None:
     from src.chain.bridges import CCTP_DOMAINS, _hook_account
 
     topics = log.get("topics") or []
-    if not topics or topics[0].lower() != TOPIC_MESSAGE_RECEIVED:
+    if (log.get("removed") or not topics or str(topics[0]).lower() != TOPIC_MESSAGE_RECEIVED
+            or (log.get("address") and str(log["address"]).lower() != MESSAGE_TRANSMITTER_V2)):
         return None
     h = _hex(log.get("data"))
     try:
@@ -113,14 +135,22 @@ def decode_received(log: dict) -> dict | None:
         length = int(h[offset:offset + 64], 16) * 2
     except ValueError:
         return None
-    body = decode_burn_body(h[offset + 64:offset + 64 + length])
+    if offset != 192 or offset + 64 + length > len(h) or domain >= 2 ** 32:
+        return None
+    raw = h[offset + 64:offset + 64 + length]
+    body = decode_burn_body(raw)
     if body is None:
         return None
+    nonce = str(topics[2]).lower() if len(topics) > 2 else ""
+    valid_nonce = bool(re.fullmatch(r"0x[0-9a-f]{64}", nonce) and int(nonce, 16))
     return {
         "direction": "in", "domain": domain,
+        "message_body_sha256": body_digest(raw),
         "event_id": f"hyperevm:{log.get('transactionHash')}:{log.get('logIndex', 'received')}",
-        "protocol_message_id": f"{domain}:{topics[2].lower()}" if len(topics) > 2 else None,
-        "protocol_id_verified": len(topics) > 2 and topics[2].lower() != "0x" + "0" * 64,
+        "protocol_message_id": f"{domain}:{nonce}" if valid_nonce else None,
+        "protocol_id_verified": valid_nonce,
+        "amount_units": body["amount_units"], "fee_units": body["fee_units"],
+        "fee_usd": body["fee_units"] / 1_000_000,
         "message_sender": body["message_sender"], "original_funder": None,
         "protocol_sender_raw": "0x" + _word(h, 1),
         "burn_token": body["burn_token"], "mint_recipient": body["mint_recipient"],
@@ -145,7 +175,8 @@ def decode_sent(log: dict) -> dict | None:
     from src.chain.bridges import CCTP_DOMAINS, _hook_account
 
     topics = log.get("topics") or []
-    if not topics or topics[0].lower() != TOPIC_MESSAGE_SENT:
+    if (log.get("removed") or not topics or str(topics[0]).lower() != TOPIC_MESSAGE_SENT
+            or (log.get("address") and str(log["address"]).lower() != MESSAGE_TRANSMITTER_V2)):
         return None
     h = _hex(log.get("data"))
     try:
@@ -157,7 +188,8 @@ def decode_sent(log: dict) -> dict | None:
     # Header: version(4) source(4) destination(4) nonce(32) sender(32)
     # recipient(32) destinationCaller(32) minFinality(4) finalityExecuted(4).
     header = 8 * 3 + 64 * 4 + 8 * 2
-    if len(message) < header:
+    if (offset != 64 or len(message) != length or len(message) < header
+            or message[:8] != "00000001" or not re.fullmatch(r"[0-9a-f]+", message)):
         return None
     try:
         source = int(message[8:16], 16)
@@ -169,8 +201,18 @@ def decode_sent(log: dict) -> dict | None:
     body = decode_burn_body(message[header:])
     if body is None:
         return None
+    hook = body["hook"]
+    # CrossChainWithdrawalHookData appends the *HyperCore* nonce to
+    # the debited address. This is distinct from Circle's message nonce.
+    hook_nonce = None
+    if (len(hook) >= 120 and hook[:48] in {"0" * 48, b"cctp-forward".hex().ljust(48, "0")}
+            and hook[48:56] == "00000000" and int(hook[56:64], 16) * 2 == len(hook) - 64):
+        hook_nonce = int(hook[104:120], 16)
     return {
         "direction": "out", "domain": destination,
+        "immutable_sha256": immutable_digest(message),
+        "amount_units": body["amount_units"], "hook_nonce": hook_nonce,
+        "protocol_sender_raw": "0x" + message[88:152],
         "event_id": f"hyperevm:{log.get('transactionHash')}:{log.get('logIndex', 'sent')}",
         "protocol_message_id": f"{source}:0x{message[24:88]}" if int(message[24:88], 16) else None,
         "protocol_id_verified": bool(int(message[24:88], 16)),

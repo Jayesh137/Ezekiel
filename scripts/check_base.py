@@ -269,7 +269,9 @@ def _judge_and_alert(burns, *, world, his, stored, state, other, send, hl, obser
     """Judge burns against every stored payment of his; page each finding once
     across both modes (`other` is the other mode's document)."""
     pays = bw.payments(stored, his)
-    judged = bw.judge(burns, pays, index=world, cluster=world.core, is_contract=is_contract)
+    allocations = rw.carry_allocations(pays, state, other)
+    judged = bw.judge(burns, pays, index=world, cluster=world.core, is_contract=is_contract,
+                      allocations=allocations)
     own_relays = set(state.get("relay_addresses") or [])
     known_relays = own_relays | set(other.get("relay_addresses") or [])
     alerted = list(state.get("alerted") or [])
@@ -297,7 +299,8 @@ def _judge_and_alert(burns, *, world, his, stored, state, other, send, hl, obser
             if row["kind"] in (rw.KIND_RELAY_OUTSIDE, rw.KIND_HIS_WALLET_OUTSIDE) and account and observe:
                 try:
                     observe(account, {"source": "relay", "positive": True, "status": "ok",
-                                      "event_id": f"relay:base:{row['tx_hash']}"})
+                                      "event_id": f"relay:base:{row['tx_hash']}:{row['log_index']}",
+                                      "detail": row, "parent_event_ids": row.get("funding_txs") or []})
                 except (ValueError, OSError) as exc:
                     print(f"[base {label}]   registry: {exc}")
         else:
@@ -306,7 +309,7 @@ def _judge_and_alert(burns, *, world, his, stored, state, other, send, hl, obser
             "evidence": _unique((state.get("evidence") or []) + evidence)[-KEEP_FINDINGS:],
             "relay_addresses": sorted(own_relays),
             "alerted": alerted[-KEEP_ALERTED:], "undelivered": undelivered,
-            "payments_stored": len(pays)}
+            "funding_allocations": allocations, "payments_stored": len(pays)}
 
 
 def _world(config, perimeter):

@@ -285,6 +285,22 @@ def test_a_mirrored_twap_is_an_item_in_the_handover_family():
     assert "twap_mirror" in model.STANDING_KINDS
 
 
+def test_mirror_outside_the_measured_population_remains_context_only():
+    from src.casebook import score
+
+    twap = {"key": "k", "wallet": SELF, "coin": "BTC", "usd": 5e6,
+            "asset": 0, "match_state": "closed"}
+    for attrs in [{"asset": 130004}, {"usd": None}, {"match_state": "provisional"},
+                  {"match_state": "competing"}, {"match_state": "left_censored"}]:
+        got = kinds({"wallet": A, "tier": "WATCH", "vectors": [],
+                     "evidence": {"twap_mirror": [{**twap, **attrs}]}})
+        assert "twap_mirror" not in got
+        assert score.item_values({**got["mirror_context"], "status": "current"}) == (0, 0, 0)
+    old = {"address": A, "evidence": {"twap_mirror": {
+        "kind": "twap_mirror", "status": "standing", "facts": {"twaps": [twap]}}}}
+    assert score.score_all({A: old}, {T})[A] == score.score_all({A: {"address": A}}, {T})[A]
+
+
 def test_a_twap_pair_is_a_tooling_item_beside_the_execution_program():
     from src.casebook import model
     pair = {"key": "p", "time": 86_400_000 * 3, "gap_s": 9.0,

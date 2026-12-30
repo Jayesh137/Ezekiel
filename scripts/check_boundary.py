@@ -144,6 +144,24 @@ def retro_circle(member: str, readers: dict, own: set, core: set, *, done=(),
     return out, max(0, len(todo) - RETRO_TX_PER_MEMBER)
 
 
+def _remember_payout(index, event):
+    """Preserve a collision without changing the common single-payout format."""
+    key = str(event["nonce"])
+    row = {k: event[k] for k in ("user", "destination", "usd", "ts", "tx_hash")}
+    old = index.get(key) or {}
+    if not old:
+        index[key] = row
+        return True
+    observations = old.get("observations", [old])
+    for previous in observations:
+        if all(previous.get(k) == row[k] for k in ("user", "tx_hash", "destination", "usd")):
+            if row.get("ts"):
+                previous.update(row)
+            return False
+    index[key] = {"observations": [*observations, row]}
+    return True
+
+
 def not_accounts(data: Path) -> set:
     """Hubs (token distributors, vaults) and services the trace engine measured.
 
@@ -220,15 +238,17 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
             continue
         for r in rows:
             own_txs.add(r["tx_hash"])
-            fresh = str(r["nonce"]) not in known
-            known[str(r["nonce"])] = {k: r[k] for k in ("user", "destination", "usd", "ts", "tx_hash")}
+            fresh = _remember_payout(known, r)
             events.append(at.from_bridge2_withdrawal(r, retro=first_run or not fresh))
 
     # 3. Unit operations of perimeter members, least recently checked first.
     unit_checked = dict(previous.get("unit_checked") or {})
     members = sorted(index.members.values(),
                      key=lambda m: (unit_checked.get(m["address"]) or "", m["address"]))
-    for m in [m for m in members if m["weight"] >= RETRO_MIN_WEIGHT][:UNIT_PER_RUN]:
+    def monitored(m):
+        return m["weight"] >= RETRO_MIN_WEIGHT or m.get("research_only")
+
+    for m in [m for m in members if monitored(m)][:UNIT_PER_RUN]:
         if left() < MIN_LEFT:
             deferred.append("unit")
             break
@@ -239,7 +259,8 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
             continue
         seen_before = m["address"] in unit_checked
         unit_checked[m["address"]] = now_iso
-        events += [{**e, "retro": not seen_before} for e in got]
+        events += [{**e, "retro": not seen_before} for e in got
+                   if str(e.get("state")).lower() == "done" and e.get("ref") and not e.get("ambiguous")]
 
     # 4. The core ledgers the trace engine walked (HL-native sends), judged only
     # with its hubs and services in hand; unreadable, they wait (cursor kept).
@@ -268,9 +289,10 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
     def wants(m, what):
         if (retro.get(m["address"]) or {}).get(what):
             return False
-        return core_read if what == "bridge2" else m["role"] in ("core", "deposit")
+        return core_read if what == "bridge2" else (
+            m["role"] in ("core", "deposit") or m.get("label_role") == "deposit")
     pending = [m for m in index.members.values()
-               if m["weight"] >= RETRO_MIN_WEIGHT and str(m["address"]).startswith("0x")
+               if monitored(m) and str(m["address"]).startswith("0x")
                and (wants(m, "bridge2") or wants(m, "circle"))]
     for m in sorted(pending, key=lambda m: m["address"])[:RETRO_MEMBERS_PER_RUN]:
         if left() < MIN_LEFT:
@@ -309,7 +331,9 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
     # Judge, merge, alert. Stored findings are judged again against today's
     # perimeter: one judged while a member was missing from it does not stand.
     found = at.classify_all(at.mark_baseline(events, utils.joined_his_set(config)), index)
-    by_key = {f["key"]: f for f in at.classify_all(previous.get("findings") or [], index)}
+    saved = (previous.get("findings") or []) + (previous.get("held_findings") or [])
+    held_findings = [r for r in saved if r.get("role") not in ("core", None)] if fallback else []
+    by_key = {f["key"]: f for f in at.classify_all(saved, index)}
     new = [f for f in found if f["key"] not in by_key]
     for f in found:
         by_key[f["key"]] = f
@@ -317,16 +341,19 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
     undelivered, held, queue, queued = [], [], [], set(alerted)
     # Held while the perimeter was missing: told now only if it still stands.
     held_before = previous.get("held") or []
+    retries = previous.get("undelivered") or []
     if not fallback:
+        # Re-check the decision on pending alerts too. An old identity
+        # label or a retracted relationship cannot authorize delivery.
         held_before = at.classify_all(held_before, index)
-    # `alerted` is the record of what he was told: a finding trimmed from the
-    # kept 500 and read again from history is never told twice.
-    for row in (previous.get("undelivered") or []) + held_before + [
+        retries = at.classify_all(retries, index)
+    # A finding read again from history is never told twice.
+    for row in retries + held_before + [
             f for f in new if f["severity"] in at.SEVERITIES]:
         if row.get("key") in queued or row.get("severity") not in at.SEVERITIES:
             continue
         queued.add(row.get("key"))
-        if fallback and row["kind"] in PERIMETER_DEPENDENT:
+        if fallback and (row["kind"] in PERIMETER_DEPENDENT or row.get("role") not in (None, "core")):
             held.append(row)        # without the perimeter an address of his looks outside
         else:
             queue.append(row)
@@ -357,7 +384,7 @@ def main(argv=None, *, readers=None, now=None, clock=time.monotonic) -> int:
              "withdrawals_read": len(live), "read_error": walk.get("error"),
              "core_withdrawals": known, "hl_edges_cursor": new_edge_cursor,
              "findings": findings, "alerted": sorted(set(alerted)), "undelivered": undelivered,
-             "held": held,
+             "held": held, "held_findings": held_findings[:KEEP_FINDINGS],
              "unit_checked": unit_checked, "retro": retro, "counts": counts,
              "errors": errors[:50], "deferred": sorted(set(deferred)),
              "elapsed_s": round(clock() - started, 1)}

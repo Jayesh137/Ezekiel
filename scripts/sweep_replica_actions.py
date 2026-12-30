@@ -32,13 +32,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from src import replica_authority  # noqa: E402
 from src import replica_cmds as rc  # noqa: E402
 from src import replica_sweep as rs  # noqa: E402
 from src.hl_actions import ACTIONS_DIR, own_actions, record  # noqa: E402
 from src.utils import (  # noqa: E402
     DATA_DIR,
     atomic_write_json,
-    load_all_records,
     load_config,
     save_latest,
 )
@@ -133,14 +133,40 @@ def store_rows(rows: list[dict], stem: str | None = None) -> dict[str, int]:
     return added
 
 
-def stored_history(wallet: str) -> list[dict]:
-    """Every stored non-trading action of a wallet, explorer and replica rows alike."""
-    rows = load_all_records(str(ACTIONS_DIR / wallet))
-    # Explorer rows were stored already parsed (own_actions shape); keep them.
-    parsed = [r for r in rows if "type" in r and "action" in r]
-    raw = [r for r in rows if "type" not in r and isinstance(r.get("action"), dict)]
-    if raw:
-        parsed.extend(own_actions(raw, wallet))
+def stored_history(wallet: str, *, authority_copies=None) -> list[dict]:
+    """Stream daily files. Keep conflicting authority copies before daily-key dedupe."""
+    seen, variants, parsed = set(), set(), []
+    for path in sorted((ACTIONS_DIR / wallet).glob("*.json")):
+        if path.name == "latest.json":
+            continue
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        for raw in rows if isinstance(rows, list) else []:
+            if not isinstance(raw, dict) or not isinstance(raw.get("action"), dict):
+                continue
+            if "type" in raw:
+                row = raw
+            else:
+                decoded = own_actions([raw], wallet)
+                if not decoded:
+                    continue
+                row = decoded[0]
+            if authority_copies is not None and row.get("type") in replica_authority.KINDS:
+                # Earlier normalizers omitted nullable nonce and the derived
+                # parties list. Neither difference creates a second witness.
+                fields = ("hash", "block", "time", "user", "type", "action", "destination",
+                          "nonce", "error", "replica_status", "vault_address", "vaultAddress")
+                key = json.dumps(["error" in raw, *[row.get(k) for k in fields]], sort_keys=True)
+                if key not in variants:
+                    variants.add(key)
+                    witness = dict(row)
+                    if "error" not in raw:
+                        witness.pop("error", None)
+                    authority_copies.append(witness)
+            key = raw.get("_key")
+            if key and key in seen:
+                continue
+            seen.add(key)
+            parsed.append(row)
     return parsed
 
 
@@ -649,9 +675,10 @@ def main() -> int:
         sweep = {"error": str(exc)}
         print(f"[replica] feed unavailable: {exc}")
 
-    reports = {}
+    reports, authority_histories = {}, {}
     for wallet in users:
-        history = stored_history(wallet)
+        authority_histories[wallet] = []
+        history = stored_history(wallet, authority_copies=authority_histories[wallet])
         if history:
             reports[wallet] = rs.wallet_report(wallet, history, members, cluster, ignore)
 
@@ -661,10 +688,18 @@ def main() -> int:
     if not args.no_agent_check:
         from src.alerts import alert_explicit_link
         from src.utils import hl_read
-        due = rs.agents_to_check({w: r for w, r in reports.items() if w in cluster}, readings, now_ms)
+        witnesses = replica_authority.agent_witnesses(authority_histories, cluster, now_ms)
+        eligible = {w: {"agents": []} for w in cluster}
+        for agent, witness in witnesses.items():
+            eligible[witness["account"]]["agents"].append({"address": agent})
+        due = rs.agents_to_check(eligible, readings, now_ms)
         readings, fresh = rs.check_agent_owners(due, cluster, hl_read, now_ms, readings, sleep=time.sleep)
         known = {(f["agent"], f["owner"]) for f in findings}
         for f in fresh:
+            grant = witnesses[f["agent"]]
+            f.update(approval_ref=grant["start_ref"], approval_ms=grant["start_ms"],
+                     checked_ms=now_ms, confirms_owner=False)
+            f["why"] += f". Approval record {grant['start_ref']} ({grant['source']})."
             if (f["agent"], f["owner"]) not in known:
                 findings.append({**f, "found_at": datetime.now(UTC).isoformat()})
             alert_explicit_link("agent_reused", f["owner"], f["approved_by"], f["why"])
@@ -688,6 +723,9 @@ def main() -> int:
                              backfill=load_backfill())
     report["sweep"] = sweep
     report["coverage"] = coverage_summary(state, load_backfill())
+    report["authority_review"] = replica_authority.review(
+        authority_histories, anchors=cluster, as_of_ms=now_ms, owner_readings=readings,
+        identities=_json(DATA_DIR / "identity" / "latest.json").get("identities"))
     save_latest(str(OUT_DIR), report)
     print(f"[replica] {len(reports)} wallet(s) with history, {report['agents_total']} agent(s), "
           f"{report['outside_total']} outside destination(s), {len(registered)} registered")

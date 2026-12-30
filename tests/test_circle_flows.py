@@ -309,6 +309,17 @@ def test_an_sqd_failure_stops_the_walk_without_moving_the_cursor():
     assert summary["error"] and len(rows) == 1
 
 
+def test_no_progress_or_malformed_sqd_pages_hold_the_entire_page_for_retry():
+    for tail in ([], [{}], [_sqd_block(999)], [_sqd_block(2001)], [None],
+                 [_sqd_block(1000, [RECEIVED]), _sqd_block(1000)],
+                 [_sqd_block(1000), {"header": {"number": 1500}}, _sqd_block(2000)],
+                 [_sqd_block(1000), {"header": {"number": 1500}, "logs": [None]}]):
+        get, post, _ = _sqd(2000, [_SqdResp(200, tail)])
+        rows, summary = script.walk_sqd({"last_block": 999}, get=get, post=post, sleep=lambda s: None)
+        assert not rows and summary["error"] and summary["last_block"] == 999
+        assert summary["blocks_read"] == 0
+
+
 def test_an_overloaded_sqd_portal_is_waited_on_never_skipped():
     waits = []
     get, post, asked = _sqd(1_200, [_SqdResp(529, headers={"retry-after": "3"}),

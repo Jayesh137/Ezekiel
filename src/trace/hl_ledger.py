@@ -20,6 +20,11 @@ Two rules this module exists to keep:
 
 from __future__ import annotations
 
+import json
+import math
+
+from src.cctp_feed import FORWARDER_FALLBACK, SYSTEM_USDC
+
 PAGE_ROWS = 2000
 CHAIN = "hyperliquid"
 SOURCE = "hl_ledger"
@@ -41,7 +46,7 @@ def _num(value) -> float | None:
         out = float(value)
     except (TypeError, ValueError):
         return None
-    return out if out == out else None  # NaN is not a number we can use
+    return out if math.isfinite(out) else None
 
 
 def _usd(delta: dict, amount: float | None, token: str) -> float | None:
@@ -105,9 +110,64 @@ def normalise(entries, wallet: str) -> list[dict]:
             "chain": CHAIN, "ts": ms // 1000, "time_ms": ms,
             "tx_hash": tx_hash, "src": src, "dst": dst, "kind": kind,
             "asset": token, "amount": amount, "amount_usd": usd,
+            **({"token_quantity": str(delta["amount"])}
+               if kind in ("send", "spotTransfer") and delta.get("amount") is not None else {}),
             "discovery_source": SOURCE,
         })
     return edges
+
+
+def bridge_deposits(rows):
+    """Bridge2 deposits include the Arbitrum transaction hash on the ledger."""
+    out = []
+    for row in rows:
+        d = row["delta"]
+        if d.get("type") != "deposit" or not row.get("hash"):
+            continue
+        amount = _num(d.get("usdc"))
+        if amount is not None and amount > 0:
+            out.append({"ts": row["time"] // 1000, "hash": row["hash"].lower(),
+                        "amount": round(amount, 6), "time_ms": row["time"]})
+    return out
+
+
+def circle_deposits(rows, owner):
+    """Only actual sends from the observed USDC forwarder to this account."""
+    for row in rows:
+        d = row["delta"]
+        if (d.get("type") != "send" or d.get("token") != "USDC"
+                or _low(d.get("user")) != FORWARDER_FALLBACK.lower()
+                or _low(d.get("destination")) != _low(owner) or not row.get("hash")):
+            continue
+        amount = _num(d.get("amount"))
+        value = _num(d.get("usdcValue", amount))
+        if amount and amount > 0 and value and round(amount, 8) == round(value, 8):
+            yield {"ts": row["time"] // 1000, "hash": row["hash"].lower(),
+                   "amount": round(amount, 8), "time_ms": row["time"]}
+
+
+def exits(rows, owner):
+    """Withdrawal observations, including those whose ultimate recipient is unknown.
+
+    A send to USDC's system address could also be a HyperEVM transfer. Do
+    not infer a CCTP destination, a fee, or a cross-chain transaction ID.
+    """
+    out = []
+    for row in rows:
+        d = row["delta"]
+        if d.get("type") == "withdraw":
+            amount, via = _num(d.get("usdc")), "withdraw"
+        elif (d.get("type") == "send" and d.get("token") == "USDC"
+              and _low(d.get("user")) == _low(owner)
+              and _low(d.get("destination")) == SYSTEM_USDC):
+            amount, via = _num(d.get("amount")), "system_send"
+        else:
+            continue
+        if amount is not None and amount > 0 and row.get("hash"):
+            out.append({"ts": int(row["time"]) // 1000, "time_ms": int(row["time"]),
+                        "hash": row["hash"], "via": via, "amount": round(amount, 6),
+                        **({"nonce": d["nonce"]} if type(d.get("nonce")) is int else {})})
+    return out
 
 
 def read(address: str, post, *, start_ms: int = 0, max_pages: int = 5):
@@ -115,9 +175,8 @@ def read(address: str, post, *, start_ms: int = 0, max_pages: int = 5):
 
     `post(body) -> list` must RAISE on failure (see `cctp_feed.strict_post`);
     anything else that is not a list is reported as an error, never as empty.
-    Rows come back oldest first; a full page continues from its last row's
-    millisecond (+1), and the row key dedupes a page boundary that splits a
-    millisecond.
+    A full page can split one millisecond. Return only its complete prefix,
+    including on a budget stop, and reopen that millisecond inclusively.
     """
     rows, seen, cursor, error = [], set(), int(start_ms), None
     for _ in range(max(1, max_pages)):
@@ -130,12 +189,22 @@ def read(address: str, post, *, start_ms: int = 0, max_pages: int = 5):
         if not isinstance(page, list):
             error = f"unexpected ledger answer: {type(page).__name__}"
             break
+        if any(not isinstance(r, dict) or not isinstance(r.get("delta"), dict)
+               or (r.get("hash") is not None and not isinstance(r["hash"], str))
+               or type(r.get("time")) is not int or r["time"] <= 0 or r["time"] < cursor
+               for r in page):
+            return rows, "malformed or out-of-range ledger row", False
+        full = len(page) >= PAGE_ROWS
+        if full:
+            cursor = max(r["time"] for r in page)
+            page = [r for r in page if r["time"] < cursor]
+            if not page:
+                return rows, f"ledger millisecond {cursor} saturated", False
         for row in page:
-            key = (row.get("time"), row.get("hash"), str(row.get("delta")))
+            key = (row["time"], row.get("hash"), json.dumps(row["delta"], sort_keys=True))
             if key not in seen:
                 seen.add(key)
                 rows.append(row)
-        if len(page) < PAGE_ROWS:
+        if not full:
             return rows, None, True
-        cursor = int(page[-1].get("time") or cursor) + 1
     return rows, error, False

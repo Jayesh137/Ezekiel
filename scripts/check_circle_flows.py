@@ -25,7 +25,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src import circle_flows as cf
-from src import utils
+from src import core_routes, utils
 from src.utils import load_config, save_latest
 
 RPC_URL = "https://rpc.hyperliquid.xyz/evm"
@@ -229,6 +229,7 @@ def resolve_forwarded(rows: list, held: list, *, his_accounts=(), pays_him=None,
     read from the oldest recent burn to the present; older burns go to
     `_resolve_old`. `pays_him(row)` says whether a row's recipient is his."""
     forwarded = [r for r in rows if r.get("direction") == "out"
+                 and r.get("hl_account_basis") not in ("core_event", "core_conflict")
                  and (r.get("message_sender") or "").lower() == cf.FORWARDER]
     if not forwarded and not held:
         return rows, []
@@ -428,12 +429,12 @@ def walk_sqd(previous: dict | None, *, get=None, post=None, sleep=time.sleep,
     rows, requests_made, overloads, error, narrow = [], 0, 0, None, None
     last = None
     while start <= head and requests_made < max_requests and clock() < deadline:
-        stop = head if narrow is None else min(head, start + narrow)
+        stop = head if narrow is None else min(head, start + narrow - 1)
         body = {"type": "evm", "fromBlock": start, "toBlock": stop,
                 "fields": {"block": {"number": True, "timestamp": True},
                            "log": {"address": True, "topics": True, "data": True,
                                    "transactionHash": True, "logIndex": True}},
-                "logs": [selector]}
+                "logs": [selector, *core_routes.SELECTORS]}
         try:
             r = post(f"{SQD_PORTAL}/stream", body)
         except Exception as exc:                      # noqa: BLE001 - stop, never skip
@@ -465,17 +466,25 @@ def walk_sqd(previous: dict | None, *, get=None, post=None, sleep=time.sleep,
                 if not line.strip():
                     continue
                 block = json.loads(line)
-                number = (block.get("header") or {}).get("number")
-                if not isinstance(number, int):
-                    continue
+                header = block["header"]
+                number = header["number"]
+                if (type(number) is not int or not start <= number <= stop
+                        or (page_last is not None and number <= page_last)
+                        or type(header.get("timestamp")) is not int):
+                    raise ValueError("malformed, unordered or out-of-range block")
                 page_last = number
-                page.extend(row for row in (decode_timed(_sqd_log(block, log))
-                                            for log in block.get("logs") or []) if row)
-        except (ValueError, TypeError, KeyError) as exc:
+                raw = block.get("logs", [])
+                if not isinstance(raw, list) or any(not isinstance(log, dict) for log in raw):
+                    raise ValueError("malformed logs")
+                logs = [_sqd_log(block, log) for log in raw]
+                messages = [row for row in (decode_timed(log) for log in logs) if row]
+                page.extend(core_routes.bind(messages, logs))
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
             error = f"sqd page unreadable: {type(exc).__name__}: {exc}"
             break
         if page_last is None:
-            break  # nothing more for this range
+            error = f"sqd made no progress at block {start}"
+            break
         rows.extend(page)
         last = page_last
         start = page_last + 1
@@ -485,6 +494,8 @@ def walk_sqd(previous: dict | None, *, get=None, post=None, sleep=time.sleep,
     return rows, {"head_block": head, "last_block": held, "windows_read": requests_made,
                   "blocks_read": (int(last) - first + 1) if last is not None else 0,
                   "lag_blocks": head - int(held if held is not None else head),
+                  "core_events": sum(bool(r.get("core_event_id")) for r in rows),
+                  "core_conflicts": sum(r.get("hl_account_basis") == "core_conflict" for r in rows),
                   "error": error, "source": "sqd"}
 
 

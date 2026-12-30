@@ -6,7 +6,7 @@
                                                      # go to DIR, no sweeps, no alerts
 
 Spec: docs/superpowers/specs/2026-10-04-trace-engine-design.md. The engine's own
-budgets bound it (DEFAULTS["seconds"] = 240 < the step's timeout-minutes: 8).
+budgets bound it (180 seconds after the initial read, 8 minutes for the step).
 """
 
 import argparse
@@ -48,17 +48,46 @@ def paced_post(read_budget):
     return post
 
 
-def services_and_hot(config: dict) -> tuple[set, set]:
+def services_and_hot(config: dict, data=None) -> tuple[set, set]:
     from src.chain.labels import SERVICE_CATEGORIES, load_registry
 
-    registry = load_registry(DATA_DIR / "labels" / "entities.json")
+    data = data or DATA_DIR
+    registry = load_registry(data / "labels" / "entities.json")
     services = {a for a, e in registry.items()
                 if e.get("category") in SERVICE_CATEGORIES - {"cex_deposit", "cex_deposit_sweep"}}
     services |= {(a or "").lower() for a in config.get("known_service_addresses") or []}
     services |= {(a or "").lower() for a in config.get("excluded_addresses") or []}
     services.add((config.get("hl_bridge_contract") or "").lower())
+    pool = _read(data / "correlations" / "cctp_pool.json")
+    services.add((pool.get("forwarder") or "").lower())
     hot = {a for a, e in registry.items() if e.get("category") == "cex_hot"}
     return services - {""}, hot
+
+
+def evidence_context(config: dict, cluster: set, data: Path) -> dict:
+    """Share the actual custody and token gates with the offline revision replay."""
+    from src.chain.assets import load_canonical_contracts
+
+    services, hot = services_and_hot(config, data)
+    inferred = set(_read(data / "labels" / "inferred_deposits.json").get("addresses") or {})
+    # What the project already measured: his deposit sentinels and the graph's
+    # conduits are deposit addresses; roster INFRASTRUCTURE is measured busy or
+    # contract. Re-deriving them would spend budget to learn known facts.
+    from src.deposit_sentinels import forwarding_candidates
+    inferred |= set(_read(data / "deposit_sentinels" / "latest.json").get("sentinels") or {})
+    inferred |= set(forwarding_candidates(
+        _read(data / "transfer_graph" / "latest.json").get("nodes") or [], None))
+    services |= {(w.get("wallet") or "").lower()
+                 for w in _read(data / "roster" / "latest.json").get("wallets") or []
+                 if w.get("tier") == "INFRASTRUCTURE"}
+    inferred -= cluster
+    services -= cluster
+    code = _read(data / "labels" / "code_cache.json")
+    tokens = load_canonical_contracts(config, data / "labels" / "token_contracts.json")
+    refused = {w.lower() for w, r in (config.get("casebook_rulings") or {}).items()
+               if r.get("verdict") == "not_him"}
+    return dict(services=services, inferred=inferred, cex_hot=hot, code=code,
+                review_tokens=tokens, review_excluded=refused)
 
 
 def make_sweep(config: dict):
@@ -98,10 +127,14 @@ class SubstrateIndex:
     """
 
     def __init__(self, cluster, cap: int, read=None):
+        from functools import partial
+
         from src.chain.collect import records_by_wallet_capped
+        from src.trace.substrate import AddressFiles
         # Capped INSIDE the walk: trimming a busy wallet after its full list
         # was built is what starved the runner (collect.records_by_wallet_capped).
-        self._read = read or records_by_wallet_capped
+        self.files = AddressFiles()
+        self._read = read or partial(records_by_wallet_capped, read_file=self.files)
         self.cluster = set(cluster)
         self.cap = cap
         self.rows: dict = {}
@@ -160,30 +193,18 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", metavar="DIR", help="read-only run writing only into DIR")
     parser.add_argument("--seconds", type=float, default=None)
+    parser.add_argument("--verify-payments", action="store_true",
+                        help="check up to four Ethereum payments in a single public RPC batch")
     args = parser.parse_args(argv)
 
     from src.chain.activity import ActivityCache
     from src.hl_budget import ReadBudget
-    from src.trace import engine, store
+    from src.trace import direct_payments, engine, store
 
     config = load_config()
     cluster = {(config.get("target_wallet") or "").lower()}
     cluster |= {(w or "").lower() for w in config.get("known_self_wallets") or []}
-    services, hot = services_and_hot(config)
-    inferred = set(_read(DATA_DIR / "labels" / "inferred_deposits.json").get("addresses") or {})
-    # What the project already measured: his deposit sentinels and the graph's
-    # conduits are deposit addresses; roster INFRASTRUCTURE is measured busy or
-    # contract. Re-deriving them would spend budget to learn known facts.
-    from src.deposit_sentinels import forwarding_candidates
-    inferred |= set(_read(DATA_DIR / "deposit_sentinels" / "latest.json").get("sentinels") or {})
-    inferred |= set(forwarding_candidates(
-        _read(DATA_DIR / "transfer_graph" / "latest.json").get("nodes") or [], None))
-    services |= {(w.get("wallet") or "").lower()
-                 for w in _read(DATA_DIR / "roster" / "latest.json").get("wallets") or []
-                 if w.get("tier") == "INFRASTRUCTURE"}
-    inferred -= cluster
-    services -= cluster
-    code = _read(DATA_DIR / "labels" / "code_cache.json")
+    context = evidence_context(config, cluster, DATA_DIR)
     from src.linkage import swept_wallets
     already_swept = swept_wallets(config)
 
@@ -205,17 +226,17 @@ def main(argv=None) -> int:
     if args.dry_run:
         budgets["l1_sweeps"] = 0
 
-    activity = ActivityCache(activity_path, max_lookups=budgets["classify_reads"],
-                             seconds=min(90.0, budgets["seconds"] / 2))
-    # Parse the substrate BEFORE the engine's clock starts: the first full read
-    # is the slow one (files are then cached in-process by collect._load_cached),
-    # and the engine's budget is for units, not for warming a cache.
+    # Pay for one full read before the engine's clock starts. Later sweeps
+    # use in-memory address hints to skip unrelated and unchanged files.
     t0 = time.monotonic()
     index = SubstrateIndex(cluster, engine.DEFAULTS["max_wallet_records"])
     index.load(cluster | {a for a, r in registry.items()
                           if (r.get("l1") or {}).get("swept_at")} | set(already_swept))
-    print(f"[trace] substrate indexed in {time.monotonic() - t0:.0f}s "
+    substrate_seconds = time.monotonic() - t0
+    print(f"[trace] substrate indexed in {substrate_seconds:.0f}s "
           f"({len(index.rows)} wallets)")
+    activity = ActivityCache(activity_path, max_lookups=budgets["classify_reads"],
+                             seconds=min(90.0, budgets["seconds"] / 2), start_on_lookup=True)
     sweeper = (lambda a: {}) if args.dry_run else make_sweep(config)
 
     def sweep_and_forget(address):
@@ -229,10 +250,22 @@ def main(argv=None) -> int:
             l1_records_for=index,
             hl_post=paced_post(hl_budget), activity=activity,
             sweep=sweep_and_forget,
-            services=services, inferred=inferred, cex_hot=hot, code=code,
+            **context,
+            research_ledgers=_read(DATA_DIR / "rotations" / "latest.json").get("ledger_queue") or [],
             already_swept=already_swept, budgets=budgets)
         report["hl_budget"] = hl_budget.report()
+    report["substrate_seconds"] = round(substrate_seconds, 2)
+    report["activity_budget"] = {"lookups": activity.lookups, "failed": activity.failed,
+                                 "out_of_time": activity.out_of_time}
+    if review := report.get("counterparty_review"):
+        report["payment_checks"] = direct_payments.attach(
+            review, (previous or {}).get("counterparty_review") or {}, int(time.time()),
+            fetch=direct_payments.read if args.verify_payments else None)
     report["substrate_scans"] = index.scans
+    report["substrate_files"] = files = index.files.report()
+    if files["unreadable"]:
+        report["errors"].append({"unit": "substrate", "error": "incomplete transfer history",
+                                 "files": files["unreadable"]})
 
     written = store.save(out_dir / "registry", registry)
     written += store.save(out_dir / "hl_edges", hl_store)

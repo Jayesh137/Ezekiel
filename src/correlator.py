@@ -113,6 +113,11 @@ def _rarity(amount: float, population: list[float], tol_pct: float) -> tuple[flo
     return round(1.0 / competitors, 4), competitors - 1
 
 
+def _alternative(row):
+    return {k: row.get(k) for k in ("wallet", "via", "confidence", "exit_id", "exit_ref",
+                                    "deposit_ref", "deposit_ts", "deposit_amount_usd")}
+
+
 def find_correlations(exits: list[dict], entries: list[dict],
                       tol_pct: float = 0.03, window_days: float = 14,
                       min_amount: float = 100_000, min_confidence: float = 0.55,
@@ -169,10 +174,14 @@ def find_correlations(exits: list[dict], entries: list[dict],
                 "wallet": entry.get("wallet", ""), "deposit_amount_usd": round(entry["amount"], 2),
                 "exit_amount_usd": round(ex["amount"], 2), "amount_diff_pct": round(ratio * 100, 3),
                 "gap_hours": round(elapsed / 3600, 1), "exit_source": ex.get("source", "unknown"),
-                "exit_gap": ex.get("gap"),
+                "exit_gap": ex.get("gap"), "exit_destination": ex.get("destination"),
+                "exit_ts": ex["ts"], "via": entry.get("via"), "ownership": "unverified",
+                "research_only": bool(ex.get("research_only") or ex.get("possible_return")),
+                "possible_return": ex.get("possible_return"),
                 "exit_ref": ex.get("ref", ""), "exit_id": ex.get("id"),
                 "event_ids": ex.get("event_ids", [ex.get("ref", "")]),
                 "deposit_ref": entry.get("ref") or entry.get("hash"),
+                "deposit_amount": entry["amount"],
                 "uniqueness": rarity, "competing_deposits": competitors,
                 "confidence": score, "score_kind": "heuristic", "deposit_ts": entry["ts"],
             }
@@ -192,15 +201,17 @@ def find_correlations(exits: list[dict], entries: list[dict],
         alternatives = sorted((hypotheses[p] for p in set(by_exit[i] + by_entry[j])
                                if p != (i, j)), key=lambda row: (-row["confidence"], row["id"]))
         finding.update(assignment_mode=mode, alternative_count=len(alternatives),
-                       alternatives=[{k: row[k] for k in ("wallet", "confidence", "exit_ref", "deposit_ts")}
-                                     for row in alternatives[:10]],
+                       alternatives=[_alternative(row) for row in alternatives[:10]],
                        ambiguous=bool(alternatives), detected_at=utc_now())
+        if alternatives:
+            finding["research_only"] = True
         findings.append(finding)
     return sorted(findings, key=lambda row: (-row["confidence"], row["id"]))
 
 
 def collect_target_movements(target: str, min_amount: float = 0, *,
-                             config: dict | None = None, data_dir: Path | None = None) -> dict:
+                             config: dict | None = None, data_dir: Path | None = None,
+                             by_wallet: dict | None = None) -> dict:
     """Read the trusted cluster and reconcile exact routes, without writing data."""
     import json
 
@@ -212,7 +223,8 @@ def collect_target_movements(target: str, min_amount: float = 0, *,
     # ONE walk of the substrate for the whole cluster: per-wallet `records_for`
     # re-parses a substrate that has outgrown its file cache (measured
     # 2026-10-27: the step timed out at 4 minutes on every trace run).
-    by_wallet = records_by_wallet(cluster)
+    if by_wallet is None:
+        by_wallet = records_by_wallet(cluster)
     records = [record for wallet in sorted(cluster) for record in by_wallet.get(wallet, [])]
     ledger = load_all_records(str(directory / "ledger"))
     try:
@@ -236,8 +248,9 @@ def collect_target_movements(target: str, min_amount: float = 0, *,
         boundary = {}
     exact = boundary.get("core_withdrawals") if isinstance(boundary, dict) else None
     result = reconcile_movements(records, ledger, cluster, decodes, min_amount,
-                                 withdrawal_destinations=exact if isinstance(exact, dict) else None)
-    circle = unpaired_cctp_exits(target, ledger, min_amount, config=config)
+                                 withdrawal_destinations=exact if isinstance(exact, dict) else None,
+                                 ledger_owner=target)
+    circle = unpaired_cctp_exits(target, ledger, min_amount, config=config, by_wallet=by_wallet)
     result["unresolved_exits"].extend({**row, "id": f"hl-cctp:{row['ref']}",
                                       "event_ids": [f"hl:{row['ref']}"],
                                       "resolution": "unresolved", "route_resolved": False}
@@ -278,10 +291,20 @@ def collect_target_exits(target: str, min_amount: float) -> list[dict]:
 
 
 def _destination_classifier(config: dict):
-    """contract / busy / eoa / unmeasured, from what the project already measured."""
+    """Combine measured activity with service boundaries from the trace."""
+    import json
+
     from src.boundary.measure import load_services, measured
+
     services, hot = load_services(config, DATA_DIR)
     contract, busy, known = measured(DATA_DIR)
+    try:
+        doc = json.loads((DATA_DIR / "trace/latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {}
+    boundaries = doc.get("boundaries") if isinstance(doc, dict) else None
+    conduits = {str(r.get("address")).lower() for r in boundaries or ()
+                if isinstance(r, dict) and r.get("class") in ("service", "hub", "hl_forwarder")}
 
     def classify(address: str, chain) -> str:
         a = (address or "").lower()
@@ -291,12 +314,14 @@ def _destination_classifier(config: dict):
             return "contract"
         if busy(a):
             return "busy"
+        if a in conduits:
+            return "service"
         return "eoa" if known(a) else "unmeasured"
     return classify
 
 
 def unpaired_cctp_exits(target: str, ledger: list[dict], min_amount: float, *,
-                        config: dict | None = None) -> list[dict]:
+                        config: dict | None = None, by_wallet: dict | None = None) -> list[dict]:
     """Circle withdrawals that did NOT land at a cluster address.
 
     A spot send to the USDC system address mints at some recipient minutes
@@ -312,7 +337,8 @@ def unpaired_cctp_exits(target: str, ledger: list[dict], min_amount: float, *,
     if not circle:
         return []
     inbound = []
-    by_wallet = records_by_wallet(cluster)
+    if by_wallet is None:
+        by_wallet = records_by_wallet(cluster)
     for w in sorted(cluster):
         inbound.extend(cctp_inbound(by_wallet.get(w, []), {w}))
     inbound.sort(key=lambda r: r["ts"])
@@ -333,6 +359,8 @@ def bridge_pool_from_file(window_days: float, min_amount: float) -> tuple[list[d
         pool = json.loads((DATA_DIR / "provenance" / "bridge_deposits.json").read_text())
     except (OSError, ValueError):
         return [], "bridge deposit pool not built yet"
+    if not isinstance(pool, dict) or not isinstance(pool.get("deposits"), list):
+        return [], "malformed bridge deposit pool"
     try:
         updated = datetime.fromisoformat(str(pool.get("updated_at")))
         age_h = (datetime.now(UTC) - updated).total_seconds() / 3600
@@ -340,10 +368,27 @@ def bridge_pool_from_file(window_days: float, min_amount: float) -> tuple[list[d
         return [], "bridge deposit pool has no timestamp"
     if age_h > 12:
         return [], f"bridge deposit pool is {age_h:.0f}h old"
-    horizon = time.time() - window_days * 86400
-    return ([d for d in pool.get("deposits") or []
-             if float(d.get("amount") or 0) >= min_amount and int(d.get("ts") or 0) >= horizon],
-            None)
+    if age_h < 0:
+        return [], "bridge deposit pool is from the future"
+    from src.movements import positive_number
+    now = time.time()
+    horizon = now - window_days * 86400
+    entries, bad = [], 0
+    for d in pool["deposits"]:
+        if not isinstance(d, dict) or not d.get("wallet"):
+            bad += 1
+            continue
+        usd, ts = positive_number(d.get("amount")), positive_number(d.get("ts"))
+        if usd is None or ts is None or ts > now:
+            bad += 1
+        elif usd >= min_amount and ts >= horizon:
+            entries.append(d)
+    problems = [str(pool["read_error"])] if pool.get("read_error") else []
+    if pool.get("cursor") is None:
+        problems.append("missing bridge cursor")
+    if bad:
+        problems.append(f"{bad} invalid deposits")
+    return entries, ", ".join(problems) or None
 
 
 def get_recent_bridge_deposits(window_days: float, min_amount: float,
@@ -497,6 +542,29 @@ def _stored_pools() -> dict:
         return {}
 
 
+def _merge_pools(blocks, pools, blocked):
+    """Resolve a conflict with an unread pool without overwriting its snapshot."""
+    rows = [{**m, "via": name} for name, block in blocks.items()
+            for m in block.get("matches") or [] if isinstance(m, dict)
+            and m.get("wallet") and str(m["wallet"]).lower() not in blocked]
+    rows.sort(key=lambda m: (m["via"] not in pools, -m.get("confidence", 0), m["wallet"]))
+    by_exit, merged = {}, []
+    for row in rows:
+        key = row.get("exit_id") or row.get("exit_ref")
+        if key and key in by_exit:
+            kept = by_exit[key]
+            kept.update(ambiguous=True, research_only=True,
+                        alternative_count=1 + (kept.get("alternative_count") or 0),
+                        alternatives=[_alternative(row), *(kept.get("alternatives") or [])][:10])
+            continue
+        if key:
+            by_exit[key] = row
+        if row.get("ambiguous") or blocks[row["via"]].get("candidate_pool_error"):
+            row["research_only"] = True
+        merged.append(row)
+    return sorted(merged, key=lambda f: -f.get("confidence", 0))
+
+
 def run_correlation(pools=POOLS, *, etherscan_bridge: bool = True) -> dict:
     """Gather exits and the requested candidate pools, assign hypotheses,
     persist per pool, alert.
@@ -526,6 +594,12 @@ def run_correlation(pools=POOLS, *, etherscan_bridge: bool = True) -> dict:
     records = _provenance_records()
     stored = _stored_pools()
     blocks: dict[str, dict] = {}
+    candidates = []
+    blocked = {str(target).lower()}
+    for field in ("known_self_wallets", "known_service_addresses", "excluded_addresses"):
+        blocked.update(str(w).lower() for w in config.get(field) or [])
+    blocked.update(w.lower() for w, decision in (config.get("casebook_rulings") or {}).items()
+                   if isinstance(decision, dict) and decision.get("verdict") in ("him", "not_him"))
     for name in POOLS:
         if name not in pools:
             if name in stored:
@@ -539,22 +613,23 @@ def run_correlation(pools=POOLS, *, etherscan_bridge: bool = True) -> dict:
             # not cleared the target — it has not looked. Saying so is the
             # difference between "no match" and "no idea".
             print(f"[correlator] {name}: INCOMPLETE candidate pool: {entries_error}")
-        # Route physics (src/boundary/gaps.py): money that went into an exchange
-        # can only come back out as an exchange withdrawal. A pair whose fully
-        # read funding never touched one is not a hypothesis; an unread one is.
-        findings = find_correlations(exits, entries, tol_pct, window_days, min_amount, min_conf,
-                                     route_records=records)
-        for f in findings:
-            f["via"] = name
-        blocks[name] = {
-            "computed_at": utc_now(),
-            "candidate_pool_error": entries_error,
-            "candidates_considered": len(entries),
-            "matches": findings[:50],
-        }
+        # All fresh credits compete for an exit in a single assignment.
+        eligible = [{**r, "via": name} for r in entries if isinstance(r, dict)
+                    and r.get("wallet") and str(r["wallet"]).lower() not in blocked]
+        candidates.extend(eligible)
+        blocks[name] = {"computed_at": utc_now(), "candidate_pool_error": entries_error,
+                        "candidates_considered": len(eligible), "matches": []}
 
-    merged = sorted((m for b in blocks.values() for m in b.get("matches") or []),
-                    key=lambda f: f.get("confidence", 0), reverse=True)
+    incomplete = any(blocks[name].get("candidate_pool_error") for name in pools)
+    findings = find_correlations(exits, candidates, tol_pct, window_days, min_amount,
+                                 min_conf, route_records=records)
+    for f in findings:
+        if incomplete:
+            f.update(research_only=True, partial=True)
+        bucket = blocks[f["via"]]["matches"]
+        if len(bucket) < 50:
+            bucket.append(f)
+    merged = _merge_pools(blocks, pools, blocked)
     errors = [f"{n}: {b['candidate_pool_error']}" for n, b in blocks.items()
               if b.get("candidate_pool_error")]
     result = {
@@ -564,6 +639,7 @@ def run_correlation(pools=POOLS, *, etherscan_bridge: bool = True) -> dict:
                    "tolerance_pct": tol_pct, "min_confidence": min_conf},
         "pools_read": list(pools),
         "match_count": len(merged),
+        "review_only_count": sum(bool(m.get("research_only")) for m in merged),
         # Absent or empty means every pool was whole. Present means a zero
         # match count is not evidence of absence.
         "candidate_pool_error": "; ".join(errors) or None,
@@ -573,13 +649,13 @@ def run_correlation(pools=POOLS, *, etherscan_bridge: bool = True) -> dict:
     }
     save_latest(str(DATA_DIR / "correlations"), result)
 
-    for name in pools:
-        for f in blocks[name]["matches"]:
-            if f["confidence"] >= cfg.get("alert_confidence", 0.7):
-                alert_deposit_correlation(
-                    f["wallet"], f["confidence"], f["deposit_amount_usd"],
-                    f["exit_amount_usd"], f["gap_hours"], f["exit_source"], via=name,
-                )
+    for f in merged:
+        if (f["via"] in pools and not f.get("research_only")
+                and f["confidence"] >= cfg.get("alert_confidence", 0.7)):
+            alert_deposit_correlation(
+                f["wallet"], f["confidence"], f["deposit_amount_usd"],
+                f["exit_amount_usd"], f["gap_hours"], f["exit_source"], via=f["via"],
+            )
     if merged:
         print(f"[correlator] {len(merged)} correlation match(es); top confidence {merged[0]['confidence']}")
     return result

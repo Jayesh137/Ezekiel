@@ -47,6 +47,7 @@ OTHER_FEEDS = {
     "successor investigations": ("investigations/latest.json", "computed_at_ms", 720),
     "his perimeter": ("perimeter/latest.json", "computed_at", 720),
     "funding provenance": ("provenance/latest.json", "computed_at", 720),
+    "split funding": ("rotations/latest.json", "computed_at", 720),
     "casebook": ("casebook/latest.json", "computed_at", 720),
     "transfer graph": ("transfer_graph/latest.json", "computed_at", 720),
     "bridge destinations": ("bridge_destinations/latest.json", "computed_at", 720),
@@ -286,6 +287,14 @@ def _graph(doc: dict):
     # taken whether or not the walk runs, so this is asked first.
     activity = expansion.get("activity_readings") or {}
     lookups, failed = activity.get("lookups"), activity.get("failed")
+    partial = activity.get("partial", 0)
+    if (isinstance(lookups, int) and lookups >= ACTIVITY_MIN_LOOKUPS
+            and isinstance(failed, int) and isinstance(partial, int) and partial > 0
+            and (failed + partial) * 2 >= lookups):
+        sample = [str(k) for k in activity.get("partial_sample") or []][:3]
+        return (f"{failed + partial} of {lookups} whole-chain activity readings incomplete "
+                f"({failed} failed, {partial} inconclusive without full counters)"
+                + (f" (e.g. {', '.join(sample)})" if sample else ""))
     if (isinstance(lookups, int) and lookups >= ACTIVITY_MIN_LOOKUPS
             and isinstance(failed, int) and failed * 2 >= lookups):
         sample = [str(k) for k in activity.get("failed_sample") or []][:3]
@@ -386,6 +395,8 @@ BLIND_CHECKS = {
     "boundary attribution": _boundary,
     "his perimeter": _perimeter,
     "funding provenance": _provenance,
+    "split funding": lambda d: None if d.get("status") == "ok" else (
+        "split funding incomplete, " + ", ".join((d.get("coverage") or {}).get("issues", [])[:2])),
     "transfer graph": _graph,
     "bridge destinations": _bridges,
     "hedge match": _hedge,

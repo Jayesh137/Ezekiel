@@ -1,5 +1,5 @@
 # src/boundary/perimeter.py
-"""His world as one lookup table: every address whose payment means him.
+"""A single lookup table of configured addresses and related observations.
 
 Built every trace run from what other detectors already MEASURED, never
 inferred here, so a member's evidence is always another file's reading. Joining
@@ -130,9 +130,9 @@ def build(*, config: dict, sentinels: dict, trace_report: dict, trace_registry: 
                       "hl": prior.get("hl"), **extra}
 
     for a in sorted(core):
-        add(a, "core", "configured (ground truth)", "config")
+        add(a, "core", "configured search anchor", "config")
     for a, s in sorted((sentinels or {}).items()):
-        add(a, "deposit", "his private exchange deposit address: "
+        add(a, "deposit", "observed exchange destination, "
             + str((s or {}).get("reason") or "deposit sentinel"), "deposit_sentinels")
     for row in (trace_report or {}).get("deposit_addresses") or []:
         add(row.get("address"), "deposit", f"{row.get('kind')} the cluster paid "
@@ -140,7 +140,12 @@ def build(*, config: dict, sentinels: dict, trace_report: dict, trace_registry: 
             hl_native=row.get("kind") == "hl_deposit")
     for addr, row in sorted((gcr or {}).items()):
         extra = {"hl_native": True} if row.get("hl_native") else {}
-        add(addr, row["role"], row["why"], "gcr_labels", **extra)
+        if row.get("research_only"):
+            add(addr, "associate", row["why"], "gcr_labels", research_only=True,
+                label_role=row["role"], **extra)
+        else:
+            add(addr, row["role"], row["why"], "gcr_labels",
+                individually_ruled=bool(row.get("individually_ruled")), **extra)
     for addr, info in sorted((solana or {}).items()):
         if (info or {}).get("role") == "cluster":
             add(addr, "identity", "Solana address his CCTP burns minted to",
@@ -174,11 +179,50 @@ def core_only(config: dict, now_iso: str) -> dict:
                  now_iso=now_iso)
 
 
+def review_only_members(data_dir, config: dict) -> set[str]:
+    """Check old witnesses even between a label change and a perimeter rebuild."""
+    import json
+
+    from src import gcr_wallets
+
+    try:
+        raw = json.loads((data_dir / "perimeter/latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    rows = raw.get("members") if isinstance(raw, dict) else None
+    members = {low(a): m for a, m in rows.items() if isinstance(m, dict)} if isinstance(rows, dict) else {}
+    labels = gcr_wallets.load_addresses(data_dir / "labels/gcr_addresses.json")
+    labels = labels.get("addresses") if isinstance(labels, dict) else None
+    unapproved = {low(a) for a, rec in labels.items() if isinstance(rec, dict)
+                  and rec.get("tier") in gcr_wallets.ACTIONABLE_TIERS} if isinstance(labels, dict) else set()
+    for address, member in Index({"members": members}).members.items():
+        sources = set(member.get("sources") or [])
+        if member.get("research_only") or "gcr_labels" in sources:
+            unapproved.add(address)
+        if member.get("role") == "deposit" and sources & {"deposit_sentinels", "trace_engine"}:
+            unapproved.discard(address)
+    approved = {low(config.get("target_wallet"))} | {low(a) for a in config.get("known_self_wallets") or []}
+    approved.update(low(a) for a, r in (config.get("casebook_rulings") or {}).items()
+                    if isinstance(r, dict) and r.get("verdict") == "him")
+    return unapproved - approved
+
+
 class Index:
     """O(1) membership by address or by raw (bytes32) form."""
 
     def __init__(self, perimeter: dict | None):
-        self.members = dict((perimeter or {}).get("members") or {})
+        self.members = {}
+        for address, member in ((perimeter or {}).get("members") or {}).items():
+            # Old reports gave every linked address the authority of
+            # a configured anchor after just one operator decision.
+            sources = set(member.get("sources") or [])
+            role = member.get("role")
+            if ("gcr_labels" in sources and role in ("identity", "deposit")
+                    and not member.get("individually_ruled")
+                    and not (role == "deposit" and sources & {"deposit_sentinels", "trace_engine"})):
+                member = {**member, "role": "associate", "label_role": role, "research_only": True,
+                          "weight": ROLE_WEIGHTS["associate"], "why": "GCR watchlist. Ownership unverified."}
+            self.members[address] = member
         self._by: dict[str, dict] = {}
         from src.circle_flows import base58_to_hex
         for a, m in self.members.items():

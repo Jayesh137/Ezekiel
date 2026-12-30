@@ -14,10 +14,10 @@ const RAW_BASE = (import.meta.env && import.meta.env.VITE_RAW_BASE)
  * @param {string} path - Path relative to repo root (e.g., "data/fills/2026-02-19.json")
  * @returns {Promise<any>}
  */
-export async function fetchJSON(path) {
+export async function fetchJSON(path, options) {
 	const url = `${RAW_BASE}/${path}`;
 	try {
-		const resp = await fetch(url);
+		const resp = await fetch(url, options);
 		if (!resp.ok) return null;
 		return await resp.json();
 	} catch {
@@ -25,12 +25,33 @@ export async function fetchJSON(path) {
 	}
 }
 
+// Revalidate the live snapshots when a phone resumes. Historical downloads
+// keep their normal caching and have no phone-sized time limit.
+export async function currentSnapshot(path) {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 20000);
+	try {
+		return await fetchJSON(path, { cache: 'no-cache', signal: controller.signal });
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+export async function fetchReviewSignals() {
+	const [queue, watch, other] = await Promise.all([
+		currentSnapshot('data/identity/review.json'),
+		currentSnapshot('data/feed_health/watch.json'),
+		currentSnapshot('data/feed_health/other.json')
+	]);
+	return { queue, watch, other };
+}
+
 /**
  * Fetch the data index which lists all available data files.
  * @returns {Promise<object|null>}
  */
 export async function fetchIndex() {
-	return fetchJSON('data/index.json');
+	return currentSnapshot('data/index.json');
 }
 
 /**
@@ -44,9 +65,11 @@ export async function fetchLatest(dataType) {
 /** Small optional reports; no per-wallet or raw-history downloads. */
 export async function fetchDiscovery() {
 	const keys = ['discovery', 'routes', 'investigations', 'quality', 'accounting'];
-	const reports = await Promise.all(keys.map(fetchLatest));
+	const [reports, signals, state] = await Promise.all([
+		Promise.all(keys.map(fetchLatest)), fetchReviewSignals(), fetchJSON('data/discovery/state.json')
+	]);
 	return { ...Object.fromEntries(keys.map((key, i) => [key, reports[i]])),
-		state: await fetchJSON('data/discovery/state.json') };
+		state, signals };
 }
 
 /**
@@ -367,7 +390,7 @@ export function isRecentSignal(when, days = RECENT_SIGNAL_DAYS) {
  * signal that makes that state legible.
  */
 export async function fetchAlertHealth() {
-	return fetchJSON('data/alerts/latest.json');
+	return currentSnapshot('data/alerts/latest.json');
 }
 
 /**
@@ -601,6 +624,7 @@ export function explorerTx(hop, chain) {
 	const on = (typeof hop === 'string' ? chain : hop?.chain) || '';
 	if (!ref || !/^0x[0-9a-fA-F]{6,}$/.test(String(ref).trim())) return null;
 	const hash = encodeURIComponent(String(ref).trim());
+	if (on === 'hyperevm') return 'https://hyperevmscan.io/tx/' + hash;
 	return on === 'arbitrum'
 		? `https://arbiscan.io/tx/${hash}`
 		: `${HYPURRSCAN}/tx/${hash}`;
@@ -627,7 +651,9 @@ export function formatTime(ms) {
  */
 export function getDataFreshnessMinutes(index) {
 	if (!index?.last_updated) return null;
-	return Math.max(0, Math.round((Date.now() - new Date(index.last_updated).getTime()) / 60000));
+	const stamp = new Date(index.last_updated).getTime();
+	if (!Number.isFinite(stamp) || stamp > Date.now() + 60000) return null;
+	return Math.max(0, Math.round((Date.now() - stamp) / 60000));
 }
 
 /**
@@ -701,6 +727,8 @@ export const DETECTOR_FEEDS = [
 	{ name: 'Boundary attribution', path: 'data/boundary/latest.json', key: 'computed_at', limitMin: 360 },
 	{ name: 'His perimeter', path: 'data/perimeter/latest.json', key: 'computed_at', limitMin: 720 },
 	{ name: 'Funding provenance', path: 'data/provenance/latest.json', key: 'computed_at', limitMin: 720 },
+	{ name: 'Split funding', path: 'data/rotations/latest.json', key: 'computed_at', limitMin: 720, checkPartial: true },
+	{ name: 'TWAP mirror', path: 'data/twap_mirror/latest.json', key: 'computed_at', limitMin: 720, checkPartial: true },
 	{ name: 'Casebook', path: 'data/casebook/latest.json', key: 'computed_at', limitMin: 720 },
 	{ name: 'Transfer graph', path: 'data/transfer_graph/latest.json', key: 'computed_at', limitMin: 720 },
 	{ name: 'Live tape', path: 'data/tape/latest.json', key: 'computed_at', limitMin: 360 },
@@ -748,7 +776,8 @@ export function blindSince(...groups) {
 export function feedStatus(doc, feed, blind = {}, nowMs = Date.now()) {
 	const fresh = feedFreshness(doc, feed.key, feed.limitMin, nowMs);
 	const since = blind[feed.name.toLowerCase()];
-	if (fresh.status !== 'fresh' || !since) return fresh;
+	if (fresh.status !== 'fresh') return fresh;
+	if (!since) return feed.checkPartial && doc.status !== 'ok' ? { ...fresh, status: 'partial' } : fresh;
 	const t = Date.parse(since);
 	const blindMin = Number.isNaN(t) ? null : Math.max(0, Math.round((nowMs - t) / 60000));
 	return { ...fresh, status: 'blind', blindMin };
@@ -835,15 +864,16 @@ export function executionGate(census, tapeCensus) {
 
 // --- trace (src/boundary, docs/superpowers/specs/2026-10-06-boundary-trace-design.md) ---
 
-/** Everything the Trace page reads: four small reports, no per-wallet files. */
+/** Read summary reports only, with no per-wallet requests. */
 export async function fetchTrace() {
-	const [perimeter, boundary, provenance, engine] = await Promise.all([
+	const [perimeter, boundary, provenance, engine, rotations] = await Promise.all([
 		fetchJSON('data/perimeter/latest.json'),
 		fetchJSON('data/boundary/latest.json'),
 		fetchJSON('data/provenance/latest.json'),
-		fetchJSON('data/trace/latest.json')
+		fetchJSON('data/trace/latest.json'),
+		fetchJSON('data/rotations/latest.json')
 	]);
-	return { perimeter, boundary, provenance, engine };
+	return { perimeter, boundary, provenance, engine, rotations };
 }
 
 export const TRACE_KIND_LABEL = {
@@ -851,15 +881,15 @@ export const TRACE_KIND_LABEL = {
 	his_world_funded_outside_account: 'His address funded an outside account',
 	his_account_paid_outside_address: 'His account sent money to a new address',
 	perimeter_member_active_on_hl: 'An address holding his money is active on Hyperliquid',
-	provenance_touches_his_world: "A Hyperliquid account's money came from his world"
+	provenance_touches_his_world: 'Tracked address in the funding history'
 };
 
 export const VERDICT_LABEL = {
-	touches_his_world: 'Touches his world',
-	same_exchange: 'Funded by his exchange',
-	exchange: 'Funded by an exchange',
+	touches_his_world: 'Tracked address observed',
+	same_exchange: 'Shared exchange contact',
+	exchange: 'Exchange or busy service',
 	unresolved: 'Could not be fully read',
-	unrelated: 'Unrelated'
+	unrelated: 'No link observed'
 };
 
 export const ROLE_ORDER = ['core', 'deposit', 'identity', 'sink', 'funder', 'associate'];
@@ -870,16 +900,22 @@ export const ROLE_ORDER = ['core', 'deposit', 'identity', 'sink', 'funder', 'ass
  */
 export function traceFindings(boundary, provenance) {
 	const rows = [];
+	const boundarySent = new Set(Array.isArray(boundary?.alerted) ? boundary.alerted : []);
+	const provenanceSent = new Set(Array.isArray(provenance?.alerted) ? provenance.alerted : []);
 	for (const f of boundary?.findings || []) {
 		rows.push({ origin: 'boundary', kind: f.kind, label: TRACE_KIND_LABEL[f.kind] || f.kind,
 			severity: f.severity || null, account: f.hl_account, other: f.counterparty || f.counterparty_raw,
 			role: f.role, usd: f.amount_usd ?? null, ts: f.ts || 0, route: f.source, hop: null,
-			retro: !!f.retro });
+			retro: !!f.retro, alerted: !!f.key && boundarySent.has(f.key) });
 	}
 	for (const f of [...(provenance?.findings || []), ...(provenance?.member_findings || [])]) {
 		rows.push({ origin: 'provenance', kind: f.kind, label: TRACE_KIND_LABEL[f.kind] || f.kind,
 			severity: f.severity || null, account: f.account || f.hl_account,
 			other: f.member || f.counterparty, role: f.role, usd: f.usd ?? f.amount_usd ?? null,
+			sourceUsd: f.source_usd ?? null, sourceChain: f.source_chain, sourceTs: f.source_ts,
+			refChain: f.source_ref_chain || f.source_chain,
+			sourceRefs: Array.isArray(f.source_refs) ? f.source_refs : [], entryRef: f.entry_ref,
+			partial: !!f.partial, alerted: !!f.key && provenanceSent.has(f.key),
 			ts: f.ts || 0, route: f.route || f.source, hop: f.hop ?? null, retro: !!f.retro });
 	}
 	return rows.sort((a, b) => b.ts - a.ts);
@@ -898,7 +934,8 @@ export function perimeterRows(perimeter) {
 export function provenanceRows(provenance) {
 	return (provenance?.recent || []).map((r) => ({ account: r.account, verdict: r.verdict,
 		verdictLabel: VERDICT_LABEL[r.verdict] || r.verdict, reason: r.reason, routes: r.routes || [],
-		usd: r.usd, hop1: r.hop1 || [], when: r.resolved_at ? new Date(r.resolved_at * 1000) : null }));
+		usd: r.usd, hop1: r.hop1 || [], partial: r.complete === false,
+		when: r.resolved_at ? new Date(r.resolved_at * 1000) : null }));
 }
 
 /** The candidate study's summary (data/study/latest.json), or null. */
@@ -915,7 +952,7 @@ export async function fetchStudyDossier(wallet) {
 
 /** The casebook's ranked index (data/casebook/latest.json), or null. */
 export async function fetchCasebook() {
-	return fetchJSON('data/casebook/latest.json');
+	return currentSnapshot('data/casebook/latest.json');
 }
 
 /** One case file, or null for anything that is not an address. */
@@ -931,5 +968,5 @@ export async function fetchCase(address) {
  * the Connected page and the phone's Linked tab say so rather than look empty.
  */
 export async function fetchConnected() {
-	return fetchJSON('data/connected/latest.json');
+	return currentSnapshot('data/connected/latest.json');
 }

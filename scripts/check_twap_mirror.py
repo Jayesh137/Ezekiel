@@ -12,6 +12,11 @@ placed within a minute.
   paged.
 - **The detector's first reading**, and any TWAP placed before its wallet was
   ruled his, is registered but never paged.
+- **Retrospective search** keeps mutually unique matches with both time
+  windows closed. Adding an anchor replays this bounded index without
+  requesting another historical sweep, repricing old orders or paging.
+- **--backfill FROM_BLOCK TO_BLOCK** scans a bounded historical window for
+  closed pairs only. It never moves the live cursor or delivers alerts.
 
 The cursor never passes an unread segment. One writer: `data/twap_mirror/`
 (tape.yml).
@@ -20,6 +25,7 @@ The cursor never passes an unread segment. One writer: `data/twap_mirror/`
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from datetime import UTC, datetime
@@ -29,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scripts.check_handover import his_set, load_previous  # noqa: E402
 from src import replica_cmds as rc  # noqa: E402
+from src import twap_history  # noqa: E402
 from src import twap_mirror as tm  # noqa: E402
 from src.utils import DATA_DIR, joined_his_set, load_config, save_latest  # noqa: E402
 
@@ -78,7 +85,87 @@ class Prices:
             px = float(mid) if mid is not None else None
         except (TypeError, ValueError):
             px = None
-        return name, (px if px and px > 0 else None)
+        return name, (px if px and math.isfinite(px) and px > 0 else None)
+
+
+def _search(previous, rows, rows_new, his, prices, min_usd, run, *, active=(), directory=None):
+    """Offer live observations immediately. Close the historical index only
+    when the last possible competitor has passed on the contiguous stream.
+    """
+    prior_ts = previous.get("cursor_ts") or 0
+    watermark = max([prior_ts, *(r["time"] for r in rows_new)])
+    start_ts = previous.get("observed_from_ms") or min((r["time"] for r in rows), default=None)
+    fresh = {tm.row_key(r) for r in rows_new}
+    added = his - set(previous.get("anchors") or [])
+    unique, stats = tm.unique_mirrors(rows)
+    run.update(stats)
+    keys = {p["key"] for p in unique}
+    for row in active:
+        if row.get("match_state") == "provisional":
+            row["match_state"] = (tm.match_state(row, start_ts, watermark)
+                                  if row["key"] in keys else "competing")
+    closed, offers = [], {}
+    for item in unique:
+        a, b, key = item["a"], item["b"], item["key"]
+        live = tm.row_key(a) in fresh or tm.row_key(b) in fresh
+        # Avoid re-finalising a cropped tail without all its competitors.
+        close_at = b["time"] + tm.WINDOW_MS
+        due = prior_ts <= close_at < watermark and a["time"] - tm.WINDOW_MS >= start_ts
+        pair = tm.orient(a, b, his)
+        if not due and not (pair and live):
+            continue
+        coin, px = prices.lookup(a["asset"])
+        if pair and live:
+            offers[key] = pair, coin, px, False
+        if due:
+            usd = tm.estimate(max(a["size"], b["size"]), px)
+            if usd is None or usd >= min_usd:
+                closed.append({**item, "coin": coin, "px": px if usd is not None else None})
+    archive, evicted = tm.retain(previous.get("archive") or [], closed, watermark)
+    closing = {item["key"] for item in closed}
+    days, extra, journaled = {}, [], 0
+    if directory is not None:
+        if evicted:
+            kept = {p["key"] for p in archive}
+            journaled = twap_history.write(directory, (p for p in [*(previous.get("archive") or []), *closed]
+                                             if p["key"] not in kept and p["b"]["time"] >= watermark - tm.ARCHIVE_MS))
+        days, extra = twap_history.for_anchors(directory, watermark or int(time.time() * 1000), his, previous)
+        closing.update(p["key"] for p in extra)
+    for item in twap_history.merge([*archive, *extra]):
+        a, b, key = item["a"], item["b"], item["key"]
+        if key not in closing and not added.intersection((a["user"], b["user"])):
+            continue
+        pair = tm.orient(a, b, his)
+        if pair:
+            offers.setdefault(key, (pair, item.get("coin"), item.get("px"), True))
+    run.update(archived=len(closed), archive_evicted=evicted, retrospective=0, journaled=journaled)
+    return offers.values(), {
+        "history_days": days,
+        "archive": archive, "anchors": sorted(his), "observed_from_ms": start_ts,
+        "cursor_ts": watermark or None,
+        "archive_evictions": (previous.get("archive_evictions") or 0) + evicted,
+    }
+
+
+def backfill(start, stop, directory, *, sweep):
+    """A retrospective venue query cannot move the live cursor or use current prices."""
+    if not (start > 0 and 0 < stop - start + 1 <= rc.blocks_for_minutes(MAX_MINUTES_PER_RUN)):
+        raise ValueError("expected a positive, inclusive window of at most 100800 blocks")
+    capture = sweep(start, stop, segment_blocks=SEGMENT_BLOCKS, workers=WORKERS,
+                    action_types=["twapOrder"], max_requests_per_segment=40)
+    if (capture.get("incomplete") != [] or tm.contiguous_end(start, capture.get("done"), []) != stop
+            or sum(b - a + 1 for a, b in capture["done"]) != stop - start + 1):
+        raise ValueError("incomplete historical TWAP window")
+    rows = twap_history.checked_orders(capture["actions"], start, stop)
+    if not rows:
+        raise ValueError("no usable venue orders")
+    first, last = min(r["time"] for r in rows), max(r["time"] for r in rows)
+    pairs, stats = tm.unique_mirrors(rows)
+    closed = [{**p, "coin": None, "px": None} for p in pairs
+              if first <= p["a"]["time"] - tm.WINDOW_MS and p["b"]["time"] + tm.WINDOW_MS < last]
+    return {**stats, "orders": len(rows), "closed": len(closed),
+            "journaled": twap_history.write(directory / "history", closed),
+            **{k: capture.get(k, 0) for k in ("requests", "overloads", "bytes")}}
 
 
 def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=None,
@@ -87,8 +174,13 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
     parser.add_argument("--max-minutes", type=float, default=MAX_MINUTES_PER_RUN)
     parser.add_argument("--min-usd", type=float, default=tm.MIN_USD)
     parser.add_argument("--page-usd", type=float, default=tm.PAGE_USD)
+    parser.add_argument("--backfill", nargs=2, type=int, metavar=("FROM_BLOCK", "TO_BLOCK"))
     args = parser.parse_args(argv)
 
+    if args.backfill:
+        print("[twap-mirror] history", backfill(*args.backfill, Path(out_dir or OUT_DIR),
+                                                sweep=sweep or rc.sweep_parallel))
+        return 0
     if prices is None:
         from src.cctp_feed import strict_post
         prices = Prices(strict_post)
@@ -128,16 +220,26 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
     run["his_twaps"] = sum(1 for r in rows_new if r["user"] in his)
     rows = tm.dedupe(list(previous.get("tail") or []) + rows_new)
 
-    known = {f.get("key") for f in previous.get("findings") or []}
+    # Existing evidence is directional. Withdraw it from the active view if
+    # its anchor is no longer trusted. Preserve the original event in archive.
+    active = [{**f, "internal": f.get("counterparty") in his}
+              for f in previous.get("findings") or [] if f.get("wallet") in his]
+    offers, history = _search(previous, rows, rows_new, his, prices, args.min_usd, run, active=active,
+                              directory=out_dir / "history")
+    known = {f.get("key") for f in active}
     found = []
-    for pair in tm.mirrors(rows, his):
+    for pair, coin, px, historical in offers:
         if pair["key"] in known:
             continue
         run["mirrors"] += 1
         h = pair["his"]
-        coin, px = prices.lookup(h["asset"])
-        baseline = first or h["time"] < int(joined.get(h["user"], 0)) * 1000
+        baseline = historical or first or h["time"] < int(joined.get(h["user"], 0)) * 1000
         row = tm.finding(pair, coin=coin, px=px, baseline=baseline)
+        row["retrospective"] = historical
+        row["match_state"] = ("closed" if historical else
+                              tm.match_state(row, history["observed_from_ms"], history["cursor_ts"]))
+        if historical:
+            run["retrospective"] += 1
         if pair["internal"]:
             run["internal"] += 1
             found.append(row)
@@ -147,7 +249,10 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
             continue
         run["strangers"] += 1
         found.append(row)
+        if (config.get("casebook_rulings", {}).get(row["counterparty"]) or {}).get("verdict") == "not_him":
+            continue
         observe(row["counterparty"], {"source": "twap_mirror", "positive": True,
+                                      "parent_event_ids": row["refs"],
                                       "event_id": f"twapmirror:{row['key']}", "detail": row})
         if not baseline and (row["usd"] is None or row["usd"] >= args.page_usd):
             alert(row)
@@ -174,16 +279,19 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
         print(f"[twap-pair] {pair['wallet']} placed a BTC/ETH TWAP pair {pair['gap_s']:.1f}s apart "
               f"(${pair['legs'][0]['usd']:,.0f} / ${pair['legs'][1]['usd']:,.0f})")
 
-    new_ts = [r["time"] for r in rows_new]
     blocks_read = (read_to - start + 1) if read_to is not None else 0
     blind = blocks_read >= rc.blocks_for_minutes(BLIND_MINUTES) and not rows_new
+    if blind:
+        # The feed has already been observed failing silently. Retry the
+        # range instead of losing orders and closing windows across a gap.
+        read_to = None
     report = {
         "computed_at": datetime.now(UTC).isoformat(),
         "cursor_block": read_to if read_to is not None else previous.get("cursor_block"),
-        "cursor_ts": max(new_ts) if new_ts else previous.get("cursor_ts"),
+        **history,
         "behind_blocks": top - (read_to if read_to is not None else start - 1),
-        "tail": tm.tail(rows, max(new_ts) if new_ts else None) or list(previous.get("tail") or []),
-        "findings": tm.merge_findings(previous.get("findings"), found),
+        "tail": tm.tail(rows, history["cursor_ts"]),
+        "findings": tm.merge_findings(active, found),
         "pairs": tm.merge_findings(previous.get("pairs"), new_pairs),
         "rule": {"window_ms": tm.WINDOW_MS, "size_tol": tm.SIZE_TOL, "min_usd": args.min_usd,
                  "page_usd": args.page_usd},

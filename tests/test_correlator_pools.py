@@ -119,7 +119,8 @@ def test_a_full_run_reads_both_pools_and_reports_each_pools_error(tmp_path, monk
     assert [m["via"] for m in result["matches"]] == ["bridge"]
     assert "bridge: read 5 rows" in result["candidate_pool_error"]
     assert "cctp: call budget" in result["candidate_pool_error"]
-    assert alerts and alerts[0][1] == {"via": "bridge"}
+    assert result["matches"][0]["research_only"] and result["matches"][0]["partial"]
+    assert not alerts, "an incomplete search can hide competing deposits"
 
 
 def test_a_whole_pool_reports_no_error(tmp_path, monkeypatch):
