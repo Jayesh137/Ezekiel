@@ -1,18 +1,23 @@
 {
-  "computed_at": "2026-12-30T06:13:21.617479+00:00",
+  "computed_at": "2026-12-30T07:33:56.833084+00:00",
   "units": {
-    "hl": 55,
-    "classify": 25,
-    "l1": 0
+    "hl": 30,
+    "classify": 16,
+    "l1": 3
   },
-  "research_ledgers": [],
-  "counterparty_refresh": [],
+  "research_ledgers": [
+    "0xaeaab54bbf65bfd6efed7d2eb68372298e3c2416"
+  ],
+  "counterparty_refresh": [
+    "0xc3e99fca7010a2e248d7c82c732ff6e519109554",
+    "ethereum"
+  ],
   "counterparty_review": {
     "coverage": {
-      "payments": 413,
+      "payments": 412,
       "multi_leg_excluded": 250,
       "native_payments": 9,
-      "unmeasured_or_busy": 90,
+      "unmeasured_or_busy": 89,
       "reciprocal_peers": 0,
       "high_degree": 1,
       "candidates": 0,
@@ -72,12 +77,12 @@
         "receipts": [
           {
             "status": "unavailable",
-            "checked_at": 1798611336,
+            "checked_at": 1798616210,
             "tx_hash": "0x2dbed55ec9b58dc922245effd1f7ea722bfaea99745723664cf3c1a2dd83fde0"
           },
           {
             "status": "unavailable",
-            "checked_at": 1798611336,
+            "checked_at": 1798616210,
             "tx_hash": "0x23d7072089760a1abb0615ea5f1099604754a62eb68371a4666ecdb458b5a3f4"
           }
         ],
@@ -91,8 +96,14 @@
     "l1_sweeps": 6,
     "seconds": 180
   },
-  "elapsed_seconds": 135.3,
+  "elapsed_seconds": 173.8,
   "errors": [
+    {
+      "unit": "classify",
+      "address": "0xc3e99fca7010a2e248d7c82c732ff6e519109554",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
     {
       "unit": "classify",
       "address": "0xa02b4f0ce7a1329f5c730d0a56ee932432a5c66b",
@@ -128,10 +139,63 @@
       "address": "0xffd62ae3f497135f3d04e6c94c78d391f9391636",
       "chain": "ethereum",
       "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0xffd62ae3f497135f3d04e6c94c78d391f9391636",
+      "chain": "optimism",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0xf1fc99c8c9ea0d3329126867f6f3a6e8ff094362",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0xf1fc99c8c9ea0d3329126867f6f3a6e8ff094362",
+      "chain": "optimism",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0x68797748dd0151819841df908adb93891997b711",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0xb6d06ae05e7d51018865b18a7c0bcfbcf6c8c44f",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0x10caa84eb189d14965d57c90313c9558af9ab4bd",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "classify",
+      "address": "0x3f0b80130c2e9398c90de4971997b5b3fbe2ff6b",
+      "chain": "ethereum",
+      "error": "unmeasured: no reading"
+    },
+    {
+      "unit": "l1",
+      "address": "0xea396eea989d901446974f589a4db0a1f95ac485",
+      "error": "could not read ethereum, polygon, monad"
+    },
+    {
+      "unit": "classify",
+      "address": "0x000000209e0a892842bc06c354e7d097392cbbbb",
+      "chain": "monad",
+      "error": "unmeasured: out of time"
     }
   ],
-  "addresses_known": 2584,
-  "edges": 27063,
+  "addresses_known": 2585,
+  "edges": 27125,
   "flow_model": "time_ordered_proportional_v1",
   "flow_coverage": {
     "conflicts": 59,
@@ -161,7 +225,7 @@
       "ordered_logs": 130,
       "ordered_transactions": 0
     },
-    "unmeasured_stops": 3011,
+    "unmeasured_stops": 3010,
     "unsupported_unpriced": 1511
   },
   "upstream_paths": [],
@@ -982,6 +1046,11 @@
       "in_usd": 2398750.2
     },
     {
+      "address": "0xea396eea989d901446974f589a4db0a1f95ac485",
+      "class": "busy",
+      "in_usd": 2367884.63
+    },
+    {
       "address": "0xd6a1147666f6e4d7161caf436d9923d44d901112",
       "class": "service",
       "in_usd": 2303188.18
@@ -1000,28 +1069,23 @@
       "address": "0x22f9dcf4647084d6c31b2765f6910cd85c178c18",
       "class": "service",
       "in_usd": 1920000.0
-    },
-    {
-      "address": "0x3154cf16ccdb4c6d922629664174b904d80f2c35",
-      "class": "service",
-      "in_usd": 1700292.65
     }
   ],
   "hl_budget": {
-    "calls": 55,
-    "weight": 1160,
+    "calls": 30,
+    "weight": 604,
     "failed_reads": 0,
     "incomplete_histories": 0,
-    "elapsed_seconds": 135.27,
+    "elapsed_seconds": 173.78,
     "stopped_reason": null,
     "phases": {},
     "status": "ok"
   },
-  "substrate_seconds": 116.95,
+  "substrate_seconds": 164.53,
   "activity_budget": {
-    "lookups": 25,
+    "lookups": 16,
     "failed": 0,
-    "out_of_time": false
+    "out_of_time": true
   },
   "payment_checks": {
     "requested": 2,
@@ -1029,13 +1093,13 @@
     "high_nonce_senders": 0,
     "unavailable": 2
   },
-  "substrate_scans": 1,
+  "substrate_scans": 3,
   "substrate_files": {
-    "read": 934,
-    "skipped": 0,
-    "index_bytes": 7900092,
+    "read": 953,
+    "skipped": 1852,
+    "index_bytes": 7962004,
     "unreadable": []
   },
-  "shards_written": 246,
+  "shards_written": 75,
   "alerts_sent": 0
 }
