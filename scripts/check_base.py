@@ -123,7 +123,8 @@ def _burns_of(block: dict) -> list[dict]:
             if [str(t).lower() for t in log.get("topics") or []][:1] == [rw.DEPOSIT_FOR_BURN_V2]]
 
 
-def _reread_burns(lo: int, hi: int, addresses, *, post) -> list[dict]:
+def _reread_burns(lo: int, hi: int, addresses, *, post, usage, deadline, clock, sleep,
+                  max_requests=MAX_REQUESTS, max_overloads=MAX_OVERLOADS) -> list[dict]:
     """The burns of newly paid addresses over a range already read: one page of
     the main walk can hold his payment AND the payee's burn a minute later."""
     out, start = [], lo
@@ -133,12 +134,31 @@ def _reread_burns(lo: int, hi: int, addresses, *, post) -> list[dict]:
                            "log": {"address": True, "topics": True, "data": True,
                                    "transactionHash": True, "logIndex": True}},
                 "logs": [_burn_selector(addresses)]}
-        r = post(f"{SQD_PORTAL}/stream", body)
+        # The provider can refuse a single continuation after the transfer
+        # query worked. Retry only that range, inside the original walk budget.
+        streak = 0
+        while True:
+            if clock() >= deadline or usage["requests"] >= max_requests:
+                raise ReadError("burn re-read budget exhausted")
+            usage["requests"] += 1
+            r = post(f"{SQD_PORTAL}/stream", body)
+            if getattr(r, "status_code", None) != 529:
+                break
+            usage["overloads"] += 1
+            streak += 1
+            delay = min(10, 2 ** min(streak - 1, 4))
+            hint = str((getattr(r, "headers", None) or {}).get("retry-after", ""))
+            if hint.isdecimal():
+                delay = max(delay, int(hint))
+            if (streak > max_overloads or clock() + delay >= deadline
+                    or usage["requests"] >= max_requests):
+                raise ReadError("burn re-read overloaded (529), cursor held")
+            sleep(delay)
         if getattr(r, "status_code", None) != 200:
             raise ReadError(f"burn re-read answered {getattr(r, 'status_code', '?')}")
         blocks = _blocks(r)
-        if not blocks:
-            raise ReadError("burn re-read returned no blocks")
+        if not blocks or not start <= blocks[-1]["header"]["number"] <= hi:
+            raise ReadError("burn re-read returned no progress in range")
         for b in blocks:
             out.extend(_burns_of(b))
         last = blocks[-1]["header"]["number"]
@@ -156,20 +176,21 @@ def walk(start: int, head: int, his: set, windows: dict, *, post, stables: dict,
     windows = dict(windows or {})
     records, burns = [], []
     cursor, last_ts = start - 1, None
-    streak, overloads, requests, error = 0, 0, 0, None
+    streak, error = 0, None
+    usage = {"overloads": 0, "requests": 0}
     lo = start
-    while lo <= head and requests < max_requests and clock() < deadline:
+    while lo <= head and usage["requests"] < max_requests and clock() < deadline:
         burners = set(windows)
         try:
+            usage["requests"] += 1
             r = post(f"{SQD_PORTAL}/stream", query(lo, head, his, burners))
         except Exception as exc:                          # noqa: BLE001 - stop, never skip
             error = f"{type(exc).__name__}: {exc}"[:300]
             break
-        requests += 1
         status = getattr(r, "status_code", None)
         if status == 529:
             streak += 1
-            overloads += 1
+            usage["overloads"] += 1
             if streak > max_overloads:
                 error = f"sqd overloaded {streak} times in a row; cursor held"
                 break
@@ -198,7 +219,9 @@ def walk(start: int, head: int, his: set, windows: dict, *, post, stables: dict,
                 fresh[p["to"]] = min(fresh.get(p["to"], p["block"]), p["block"])
         if fresh:
             try:
-                page_burns += _reread_burns(min(fresh.values()), page_last, sorted(fresh), post=post)
+                page_burns += _reread_burns(min(fresh.values()), page_last, sorted(fresh),
+                                             post=post, usage=usage, deadline=deadline, clock=clock,
+                                             sleep=sleep, max_requests=max_requests, max_overloads=max_overloads)
             except Exception as exc:                      # noqa: BLE001 - the page is not kept
                 error = f"{type(exc).__name__}: {exc}"[:300]
                 break
@@ -208,7 +231,7 @@ def walk(start: int, head: int, his: set, windows: dict, *, post, stables: dict,
         windows = bw.open_windows(windows, pays, his=his, now_ts=page_ts)
         lo = page_last + 1
     return {"records": records, "burns": burns, "last_block": cursor, "last_ts": last_ts,
-            "blocks_read": max(0, cursor - start + 1), "requests": requests, "overloads": overloads,
+            "blocks_read": max(0, cursor - start + 1), **usage,
             "error": error, "windows": windows}
 
 
@@ -439,7 +462,8 @@ def run_history(data_dir: Path, *, config: dict, perimeter: dict | None, stables
         hi = min(head_block, until + BOUNDARY_BLOCKS)
         if payees and until < hi:
             try:
-                boundary += _reread_burns(until + 1, hi, payees, post=post)
+                boundary += _reread_burns(until + 1, hi, payees, post=post, usage=rd,
+                                           deadline=deadline, clock=clock, sleep=sleep)
             except Exception as exc:                      # noqa: BLE001 - the segment is read again
                 errors.append(f"boundary re-read: {exc}"[:300])
                 remaining.append({**seg, "last_block": until - 1})

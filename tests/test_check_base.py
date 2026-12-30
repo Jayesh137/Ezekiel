@@ -159,6 +159,28 @@ def test_a_lasting_overload_backs_off_then_holds_the_cursor():
     assert waits == [1, 1, 1, 1, 1, 2, 4, 8]
 
 
+@pytest.mark.parametrize("deadline,cap,complete", [(40, 4, True), (5, 4, False), (40, 3, False)])
+def test_overloaded_burn_continuation_shares_page_deadline_and_request_budget(deadline, cap, complete):
+    first = [blk(110, 1000, [usdc(HIS, X, 5_000_000_000, tx="0x0a")]), blk(300, 1300)]
+    seq = [Resp(200, first), Resp(200, [blk(150, 1120)]), Resp(529, headers={"retry-after": "10"}),
+           Resp(200, [blk(190, 1140, [burn(X, 4_990_000_000, Y, tx="0x0b")]), blk(300, 1300)])]
+    calls, waits = [], []
+
+    def post(url, body):
+        calls.append(body["fromBlock"])
+        return seq.pop(0)
+
+    got = cb.walk(100, 300, {HIS}, {}, post=post, stables=STABLES, sleep=waits.append,
+                  clock=lambda: 0.0, deadline=deadline, max_requests=cap)
+    assert got["overloads"] == 1 and got["requests"] == len(calls) <= cap
+    if complete:
+        assert calls == [100, 110, 151, 151] and waits == [10]
+        assert got["last_block"] == 300 and len(got["burns"]) == 1 and not got["error"]
+    else:
+        assert not waits and "529" in got["error"]
+        assert got["last_block"] == 99 and not got["burns"] and not got["records"]
+
+
 def _tip(tmp_path, post, *, config=None, sent=None, head=400):
     sent = [] if sent is None else sent
     return cb.run_tip(tmp_path, config=config or {"target_wallet": HIS}, perimeter=None,
@@ -311,6 +333,25 @@ def test_a_burn_the_tip_passed_before_the_history_found_the_payment_is_re_read(t
     doc = _history(tmp_path, _serve(pages), sent=sent)
     assert sent == [(rw.KIND_RELAY_OUTSIDE, "CRITICAL")]
     assert doc["burns_read"] == 1 and doc["complete"] is True and doc["read_ok"] is True
+
+
+def test_history_retries_only_the_failed_boundary_and_counts_each_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(cb, "FIRST_RUN_BLOCKS", 50)
+    read = _serve({340: blk(340, 1000, [usdc(HIS, X, 5_000_000_000, tx="0x0a")]),
+                   360: blk(360, 1030, [burn(X, 4_990_000_000, Y, tx="0x0b")])})
+    _tip(tmp_path, read)
+    posts, sent = [], []
+
+    def post(url, body):
+        posts.append(body["fromBlock"])
+        if posts[-1] == 350 and posts.count(350) == 1:
+            return Resp(529)
+        return read(url, body)
+
+    result = _history(tmp_path, post, sent=sent)
+    assert result["complete"] and result["read_ok"] and result["overloads"] == 1
+    assert result["requests"] == len(posts) and posts[-2:] == [350, 350]
+    assert sent == [(rw.KIND_RELAY_OUTSIDE, "CRITICAL")]
 
 
 def test_the_history_does_not_page_what_the_tip_already_paged(tmp_path, monkeypatch):
