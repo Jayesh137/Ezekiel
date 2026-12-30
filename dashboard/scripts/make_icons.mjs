@@ -97,6 +97,8 @@ function draw(size) {
 	});
 }
 
+writeFileSync(new URL('../static/favicon.png', import.meta.url), draw(48));
+console.log('static/favicon.png');
 for (const size of [180, 192, 512]) {
 	writeFileSync(new URL(`../static/icon-${size}.png`, import.meta.url), draw(size));
 	console.log(`static/icon-${size}.png`);

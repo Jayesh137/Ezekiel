@@ -5,9 +5,20 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const problems = [];
-const need = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'service-worker.js'];
+const sizes = { 'favicon.png': 48, 'icon-180.png': 180, 'icon-192.png': 192, 'icon-512.png': 512 };
+const need = ['manifest.webmanifest', ...Object.keys(sizes), 'service-worker.js'];
 for (const f of need) {
-	if (!existsSync(`build/${f}`)) problems.push(`missing build/${f}`);
+	if (!existsSync(`build/${f}`)) {
+		problems.push(`missing build/${f}`);
+		continue;
+	}
+	const bytes = readFileSync(`build/${f}`);
+	if (!bytes.length) problems.push(`empty build/${f}`);
+	if (sizes[f] && (bytes.length < 33 || bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a'
+		|| bytes.toString('ascii', 12, 16) !== 'IHDR'
+		|| bytes.readUInt32BE(16) !== sizes[f] || bytes.readUInt32BE(20) !== sizes[f])) {
+		problems.push(`invalid PNG or wrong dimensions for ${f}`);
+	}
 }
 
 if (existsSync('build/manifest.webmanifest')) {
@@ -22,10 +33,10 @@ if (existsSync('build/manifest.webmanifest')) {
 
 const pages = readdirSync('build').filter((f) => f.endsWith('.html'));
 if (!pages.includes('review.html')) problems.push('build/review.html was not prerendered');
-for (const page of ['index.html', 'review.html']) {
+for (const page of pages) {
 	if (!existsSync(`build/${page}`)) continue;
 	const html = readFileSync(`build/${page}`, 'utf8');
-	for (const tag of ['rel="manifest"', 'apple-touch-icon', 'viewport-fit=cover', 'apple-mobile-web-app-capable']) {
+	for (const tag of ['rel="manifest"', 'favicon.png', 'apple-touch-icon', 'viewport-fit=cover', 'apple-mobile-web-app-capable']) {
 		if (!html.includes(tag)) problems.push(`${page} lacks ${tag}`);
 	}
 }
