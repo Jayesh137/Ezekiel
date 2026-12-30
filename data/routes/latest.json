@@ -3,18 +3,32 @@
     "leads": [],
     "omitted": 0,
     "coverage": {
-      "missing_ledger_fields": 3348,
+      "missing_ledger_fields": 2792,
       "missing_nonce": 6,
-      "incomplete_execution": 11580,
-      "no_matching_send": 815,
-      "incoming_messages": 14128,
-      "credited": 1733,
-      "ledger_rows": 5411,
+      "incomplete_execution": 9017,
+      "no_matching_send": 978,
+      "incoming_messages": 12138,
+      "credited": 2143,
+      "ledger_rows": 5333,
       "source_links": 0
     },
     "source_credits": []
   },
   "routes": [
+    {
+      "id": "polygon:0x7a53418943ec7517b58328cb3207c98ed1c2178be41b8cfc03f3ccc07a82e918:erc20:u-cb267074b2848def16521ea3f04aafe8",
+      "original_funder": "0x93e67ea459907560b5449ce1d75f1416881a3d66",
+      "recipient": "0xf078969e55cabf9ae3f26afeb5ec627b4430f19e",
+      "source_chain": "polygon",
+      "source_tx": "0x7a53418943ec7517b58328cb3207c98ed1c2178be41b8cfc03f3ccc07a82e918",
+      "amount_usd": null,
+      "ts_ms": 1798655242000,
+      "assertion": "observed_transfer",
+      "parent_event_ids": [
+        "polygon:0x7a53418943ec7517b58328cb3207c98ed1c2178be41b8cfc03f3ccc07a82e918:erc20:u-cb267074b2848def16521ea3f04aafe8"
+      ],
+      "confirms_owner": false
+    },
     {
       "id": "ethereum:0x81f4c6bf649d6c9fcec0f995c9e1f973e7e7a6a9b2bc26330347545963896a8d:erc20:u-bacede360e60240d0a29655c53e75a7c",
       "original_funder": "0x330eefa8a787552dc5cad3c3ca644844b1e61ddb",
@@ -14597,20 +14611,6 @@
       "confirms_owner": false,
       "recipient": "0x45d26f28196d226497130c4bac709d808fed4029",
       "assertion": "internal_route"
-    },
-    {
-      "id": "ethereum:0xc88bf11f3e4696442fe0431d81468b90d039db21e3f8e5c34953cd50a8eaad45:erc20:0",
-      "original_funder": "0x3ef3d8ba38ebe18db133cec108f4d14ce00dd9ae",
-      "recipient": "0xf078969e55cabf9ae3f26afeb5ec627b4430f19e",
-      "source_chain": "ethereum",
-      "source_tx": "0xc88bf11f3e4696442fe0431d81468b90d039db21e3f8e5c34953cd50a8eaad45",
-      "amount_usd": null,
-      "ts_ms": 1769970563000,
-      "assertion": "observed_transfer",
-      "parent_event_ids": [
-        "ethereum:0xc88bf11f3e4696442fe0431d81468b90d039db21e3f8e5c34953cd50a8eaad45:erc20:0"
-      ],
-      "confirms_owner": false
     }
   ],
   "unresolved": [
@@ -34617,6 +34617,17 @@
   ],
   "discoveries": [
     {
+      "wallet": "0x93e67ea459907560b5449ce1d75f1416881a3d66",
+      "source": "funding_route",
+      "positive": true,
+      "event_id": "polygon:0x7a53418943ec7517b58328cb3207c98ed1c2178be41b8cfc03f3ccc07a82e918:erc20:u-cb267074b2848def16521ea3f04aafe8",
+      "parent_event_ids": [
+        "polygon:0x7a53418943ec7517b58328cb3207c98ed1c2178be41b8cfc03f3ccc07a82e918:erc20:u-cb267074b2848def16521ea3f04aafe8"
+      ],
+      "assertion": "observed_transfer",
+      "confirms_owner": false
+    },
+    {
       "wallet": "0x330eefa8a787552dc5cad3c3ca644844b1e61ddb",
       "source": "funding_route",
       "positive": true,
@@ -45604,29 +45615,18 @@
       ],
       "assertion": "observed_transfer",
       "confirms_owner": false
-    },
-    {
-      "wallet": "0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97",
-      "source": "funding_route",
-      "positive": true,
-      "event_id": "ethereum:0xe76e3ab901f54658d6ad2a1ca8ce17f53c767325556ff673498f839e11571721:native:0",
-      "parent_event_ids": [
-        "ethereum:0xe76e3ab901f54658d6ad2a1ca8ce17f53c767325556ff673498f839e11571721:native:0"
-      ],
-      "assertion": "observed_transfer",
-      "confirms_owner": false
     }
   ],
   "coverage": {
-    "transfer_records": 10182,
-    "circle_events": 28292
+    "transfer_records": 10183,
+    "circle_events": 25055
   },
   "counts": {
-    "routes": 6266,
+    "routes": 6267,
     "unresolved": 3907,
-    "discoveries": 4627
+    "discoveries": 4628
   },
-  "computed_at_ms": 1798649386340,
+  "computed_at_ms": 1798658292061,
   "authority": {
     "intervals": [
       {
@@ -57721,6 +57721,26 @@
     "queries": 20,
     "errors": [
       {
+        "tx": "0x447cb9738a600d7b919de22512277363fd620f03363b453a016dd42f7bb41931",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0xf0767047d9f2a817a7256679326a1ce94e3b9c0c7188d23c9aecb7d61c2bcb3b",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0xa66961f98c5b4bccd753630122dde13cefd44a86ecd5792e7b9a59fd2614a07a",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0xcf95ed986af9cc9baf4500627206fd5c751bb41b58706556e95ada3623aebad9",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0x1b9e849f15d9265b687b4eace5b900dd4575e6f3d6a8e06dbe0889e5c41d147d",
+        "reason": "no validated complete V2 message"
+      },
+      {
         "tx": "0xee184adc97c3e6a1ce645917dd5cb1390b3cd9d85609592d4859e21be41bb56c",
         "reason": "no validated complete V2 message"
       },
@@ -57767,44 +57787,12 @@
       {
         "tx": "0x72c576e0ad1417c14df82547fe394406cc567614684d296b9d85ab76ce5dabb0",
         "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xc1761c622e97f2fc8eea666db6ca2833275d6e448548004404ff5b500059856e",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xbc41d53727899836795be485a93a31e2ce15d9370afce13f0dac61eacda291ab",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x6986bacad8b6f1df78c16accdd3f3ff6b87bfc571ea1b9e025828dda37115e21",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x3b539971680d0243fdc4f226b0d82e63e7c1d67756ebc1b84e8c0a7cb32eb0e2",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xd85c1caef6bcedd1665907607d6fd3b6c84bea4c5b7b374089a17cbcd1e74831",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x81a455df5de2916f5a84a61d79868010d0712def995b3f26f78191c5662feec5",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x048a25e0eeb8c06d624bde76079c2eea5997b068944bdef4bc1fc126459d9826",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x5c335965b1f4fdb83e969e339b8bec1a9811774ac53979783eda4f267b9e9b43",
-        "reason": "no validated complete V2 message"
       }
     ]
   },
   "retention": {
-    "circle_rows_read": 28292,
-    "ledger_rows_read": 5411,
+    "circle_rows_read": 25055,
+    "ledger_rows_read": 5333,
     "possibly_truncated": false,
     "store_read_limit": 100000
   }
