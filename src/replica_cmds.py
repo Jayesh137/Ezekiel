@@ -75,11 +75,11 @@ class FeedError(RuntimeError):
     """The portal did not answer. Never an empty answer (rule 5)."""
 
 
-def _post():
+def _post(timeout=REQUEST_TIMEOUT):
     import requests
 
     def post(url, body):
-        return requests.post(url, json=body, timeout=REQUEST_TIMEOUT)
+        return requests.post(url, json=body, timeout=timeout)
     return post
 
 
@@ -223,18 +223,20 @@ def selector(users=None, action_types=None, status=None) -> dict:
 
 def stream(from_block: int, to_block: int, *, users=None, action_types=None, status=None,
            post=None, sleep=time.sleep, max_requests: int = 400, max_bytes: int = 200_000_000,
-           max_overloads: int = MAX_OVERLOADS) -> dict:
+           max_overloads: int = MAX_OVERLOADS, deadline: float | None = None) -> dict:
     """Every matching action from `from_block` to `to_block` inclusive, bounded.
 
     Returns {"actions", "last_block" (the last block read in full, or None when
     nothing was read), "last_ts", "requests", "overloads", "bytes", "complete",
     "stopped"}. `complete` is False when the walk stopped short of `to_block`;
     `stopped` says why: "bound" (this call's request/byte budget - the caller may
-    go on) or "overloaded" (consecutive refusals - it should not). The caller
+    go on), "deadline" (monotonic time budget), or "overloaded". The caller
     resumes from `last_block + 1`. Raises `FeedError` on any answer that is not
     actions.
     """
-    post = post or _post()
+    # A deadline stops new work. Also limit the final socket's inactivity
+    # timeout so a hung request is less likely to consume checkpoint time.
+    post = post or _post((10, 20) if deadline is not None else REQUEST_TIMEOUT)
     body_base = {"type": "hyperliquidReplicaCmds",
                  "fields": {"action": ACTION_FIELDS, "block": BLOCK_FIELDS},
                  "actions": [selector(users, action_types, status)]}
@@ -246,6 +248,9 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
     stopped = None
     consecutive = 0
     while cursor <= to_block:
+        if deadline is not None and time.monotonic() >= deadline:
+            stopped = "deadline"
+            break
         if requests_made >= max_requests or total_bytes >= max_bytes:
             stopped = "bound"
             break
@@ -263,14 +268,18 @@ def stream(from_block: int, to_block: int, *, users=None, action_types=None, sta
                 stopped = "overloaded"
                 break
             if status == OVERLOAD_STATUS and consecutive <= CALM_RETRIES:
-                sleep(1)                       # momentary: a quick retry is served
-                continue
-            default = RATE_LIMIT_WAIT if status == RATE_LIMIT_STATUS else OVERLOAD_WAIT
-            try:
-                wait = int((getattr(r, "headers", {}) or {}).get("retry-after", default))
-            except (TypeError, ValueError):
-                wait = default
-            sleep(max(1, min(60, wait)))
+                wait = 1
+            else:
+                default = RATE_LIMIT_WAIT if status == RATE_LIMIT_STATUS else OVERLOAD_WAIT
+                try:
+                    wait = int((getattr(r, "headers", {}) or {}).get("retry-after", default))
+                except (TypeError, ValueError):
+                    wait = default
+            wait = max(1, min(60, wait))
+            if deadline is not None and time.monotonic() + wait >= deadline:
+                stopped = "deadline"
+                break
+            sleep(wait)
             continue
         if status != 200:
             raise FeedError(f"stream answered {status}: {str(getattr(r, 'text', ''))[:160]}")
@@ -315,7 +324,8 @@ def segments(from_block: int, to_block: int, size: int) -> list[tuple[int, int]]
 def sweep_parallel(from_block: int, to_block: int, *, segment_blocks: int, workers: int = 6,
                    users=None, action_types=None, status=None, post=None, sleep=time.sleep,
                    max_requests_per_segment: int = 100_000, max_overloads: int = MAX_OVERLOADS,
-                   skip: set | None = None, on_segment=None, newest_first: bool = False) -> dict:
+                   skip: set | None = None, on_segment=None, newest_first: bool = False,
+                   deadline: float | None = None) -> dict:
     """Read fixed segments concurrently; each segment is a serial `stream`.
 
     Returns {"actions", "done": [(a, b)...], "incomplete": [(a, b)...], "requests",
@@ -323,7 +333,6 @@ def sweep_parallel(from_block: int, to_block: int, *, segment_blocks: int, worke
     caller may persist `done` and resume with the rest — nothing read short is
     ever marked read. `on_segment(seg, result)` is called as each finishes.
     """
-    post = post or _post()
     todo = [s for s in segments(from_block, to_block, segment_blocks) if s not in (skip or set())]
     if newest_first:
         todo.reverse()
@@ -336,7 +345,7 @@ def sweep_parallel(from_block: int, to_block: int, *, segment_blocks: int, worke
         try:
             res = stream(seg[0], seg[1], users=users, action_types=action_types, status=status,
                          post=post, sleep=sleep, max_requests=max_requests_per_segment,
-                         max_overloads=max_overloads)
+                         max_overloads=max_overloads, deadline=deadline)
         except FeedError as exc:
             res = {"actions": [], "complete": False, "requests": 0, "overloads": 0, "bytes": 0,
                    "error": str(exc)}

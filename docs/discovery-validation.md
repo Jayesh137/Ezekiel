@@ -64,6 +64,14 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 & $py -m pytest -q tests/test_counterparty_review.py tests/test_direct_payments.py tests/test_trace_read_priorities.py tests/test_adaptive_tape.py tests/test_role_discovery.py tests/test_fills_feed.py
 ```
 
+## December 30 live TWAP recovery check
+
+Six of the 15 published replica scans ending at 04:58 UTC reported partial coverage. Two advanced zero blocks. The last one received 92 overloads in 106 requests. A refusal near the end of a 10,000-block segment could discard pages that had already passed validation.
+
+The live reader now saves the verified pages at the first gap if they include usable orders. Malformed segments and empty partial segments stay due. It retries from the next unread block and ignores later segments until then. Workers share a 165-second request and retry budget inside the four-minute workflow step. A final request may still be in flight at that cutoff. The report counts recovered blocks and segments stopped by the deadline. Retrospective backfills still require a complete window.
+
+An isolated replay of SQD blocks 1,276,219,898 through 1,276,229,897 used 13 requests, including nine overloads. There were 170 actions and 169 usable orders. A simulated stop at block 1,276,224,860 retained 86 orders. The resumed pass processed the remaining 83 with the same cursor, tail, pairs and findings as the uninterrupted read. No target order occurred in this sample. This checks recovery, not match accuracy. Run `python -m pytest tests/test_twap_history.py tests/test_twap_mirror.py tests/test_replica_cmds.py` for offline checks including refused requests, invalid pages and gaps.
+
 ## Priorities for the next release
 
 The quick wins implemented here were the order identity fix, bounded measurement retries, role rotation and the high-volume veto. The larger changes were the second payment search, adaptive monitoring and cross-check queue. Further work is ranked by likely information gained per review. All proposed lifts below remain hypotheses.

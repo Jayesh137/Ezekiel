@@ -44,6 +44,9 @@ FIRST_LOOKBACK_MINUTES = 120
 MAX_MINUTES_PER_RUN = 120
 SEGMENT_BLOCKS = 10_000
 WORKERS = 3
+# Leave room in tape.yml's four-minute step for a pending request, pricing
+# and the checkpoint. Queued segments share this cutoff with running ones.
+READ_SECONDS = 165
 # Measured 2026-12-05 14:00-16:00: 1,895 twapOrders venue-wide in two hours.
 # Half an hour of chain that answers none is a feed that has gone blind.
 BLIND_MINUTES = 30
@@ -207,12 +210,34 @@ def main(argv=None, *, head=None, sweep=None, prices=None, observe=None, alert=N
            "his_pairs": 0, "stranger_pairs": 0,
            "incomplete_segments": 0, "requests": 0, "overloads": 0, "first_reading": first}
     read_to, rows_new = None, []
+    run.update(recovered_blocks=0, deadline_segments=0)
+    prefixes = {}
+
+    def checkpoint(segment, result):
+        # stream validates each TWAP page before moving last_block. A malformed
+        # response invalidates its whole segment. Empty prefixes do not advance
+        # on their own, in case the replica silently drops every order.
+        if result.get("stopped") == "deadline":
+            run["deadline_segments"] += 1
+        if result.get("stopped") not in ("bound", "deadline", "overloaded"):
+            return
+        lo, hi = segment
+        last = result.get("last_block")
+        if type(last) is int and lo <= last < hi and tm.twap_rows(result.get("actions")):
+            prefixes[lo] = last
+
     if end >= start:
         res = sweep(start, end, segment_blocks=SEGMENT_BLOCKS, workers=WORKERS,
-                    action_types=["twapOrder"])
+                    action_types=["twapOrder"], on_segment=checkpoint, deadline=started + READ_SECONDS)
         run["incomplete_segments"] = len(res.get("incomplete") or [])
         run["requests"], run["overloads"] = int(res.get("requests") or 0), int(res.get("overloads") or 0)
         read_to = tm.contiguous_end(start, res.get("done"), res.get("incomplete"))
+        # Salvage only pages touching the contiguous frontier. The first
+        # missing page and everything beyond it remain due on the next run.
+        gap = start if read_to is None else read_to + 1
+        if gap in prefixes:
+            read_to = prefixes[gap]
+            run["recovered_blocks"] = read_to - gap + 1
         if read_to is not None:
             rows_new = [r for r in tm.twap_rows(res.get("actions"))
                         if r.get("block") is None or int(r["block"]) <= read_to]
