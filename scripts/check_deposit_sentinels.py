@@ -173,6 +173,7 @@ def main() -> int:
     from scripts.check_watchlist import sweep
     from src.alerts import alert_deposit_address_shared
     from src.chain.collect import records_by_wallet
+    from src.trace.substrate import AddressFiles
 
     config = load_config()
     members = cluster(config)
@@ -187,7 +188,12 @@ def main() -> int:
     kept = set((previous or {}).get("sentinels") or {})
     configured = [(a or "").lower() for a in config.get("sentinel_addresses") or []]
 
-    cluster_rows = records_by_wallet(sorted(members))
+    # The sweep can rewrite old files and add shards. Skip only unchanged
+    # files that cannot contain a selected deposit address.
+    files = AddressFiles()
+    scan_start = time.monotonic()
+    cluster_rows = records_by_wallet(sorted(members), read_file=files)
+    cluster_seconds = time.monotonic() - scan_start
     paid = ds.cluster_payments([r for rows in cluster_rows.values() for r in rows], members)
     classes = {}
     for addr in set(candidates) | kept | set(configured):
@@ -209,7 +215,9 @@ def main() -> int:
         print(f"[sentinels] sweep budget spent: {len(sweeps['deferred'])} sentinel(s) left for "
               f"the next run, least recently swept first: {sweeps['deferred']}")
 
-    rows = records_by_wallet(sorted(sentinels))
+    scan_start = time.monotonic()
+    rows = records_by_wallet(sorted(sentinels), read_file=files)
+    sender_seconds = time.monotonic() - scan_start
     found, unvalued = {}, {}
     for addr in sentinels:
         found[addr], unvalued[addr] = ds.senders(rows.get(addr) or [], addr, members)
@@ -219,16 +227,9 @@ def main() -> int:
                                           sender=True)
     sharers = ds.sharers(found, classes)
 
-    live_keys = {ds.sharer_key(r) for r in sharers}
-    retry = [r for r in (previous or {}).get("undelivered_alerts") or []
-             if ds.sharer_key(r) in live_keys]
-    pending_alerts, seen = [], set()
-    for row in retry + ds.news(previous, sharers):
-        key = ds.sharer_key(row)
-        if key in seen:
-            continue
-        seen.add(key)
-        current = next((r for r in sharers if ds.sharer_key(r) == key), row)
+    pending_alerts = []
+    eligible = ds.news(previous, sharers)
+    for current in eligible:
         state = hl_state(current["address"])
         print(f"[sentinels] NEW SENDER {current['address']} -> {current['sentinel'][:12]}... "
               f"${current['usd']:,.0f} ({current['class']}); HL {state}")
@@ -247,11 +248,14 @@ def main() -> int:
         "undelivered_alerts": pending_alerts,
         "readings": readings.own,
         "live_readings_taken": readings.live,
+        "substrate_files": {**files.report(), "cluster_seconds": round(cluster_seconds, 2),
+                            "sender_seconds": round(sender_seconds, 2)},
+        "sweeps": {"attempted": len(sweeps["swept"]), "deferred": len(sweeps["deferred"])},
     }
     ds.save(report)
     print(f"[sentinels] {len(sentinels)} sentinel(s), {len(pending)} awaiting a reading, "
           f"{len(excluded)} excluded as shared; {len(sharers)} outside sender(s) on record, "
-          f"{len(seen)} alerted this run, {len(pending_alerts)} undelivered")
+          f"{len(eligible)} alerted this run, {len(pending_alerts)} undelivered")
     for row in sharers:
         print(f"[sentinels]   {row['address']} paid {row['sentinel'][:12]}... "
               f"${row['usd']:,.0f} ({row['class']})")

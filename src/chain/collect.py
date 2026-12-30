@@ -530,7 +530,7 @@ def records_for(wallet: str, *, include_spam: bool = False,
     return events.prefer_indexed(out)
 
 
-def records_by_wallet(wallets, *, include_spam: bool = False) -> dict[str, list[dict]]:
+def records_by_wallet(wallets, *, include_spam: bool = False, read_file=None) -> dict[str, list[dict]]:
     """`records_for` for many wallets at once, in ONE walk of the substrate.
 
     Same reader, same spam rule, same per-wallet dedupe by `id` — deliberately
@@ -555,6 +555,8 @@ def records_by_wallet(wallets, *, include_spam: bool = False) -> dict[str, list[
     objects (394 MB of JSON measured at 575 MB of heap). One walk removes the
     wallet term instead: measured 5.5s for all 208 wallets.
 
+    As in records_by_wallet_capped, a caller may supply a version-aware
+    read_file(path, wanted) to skip unchanged files between scans.
     Returns a bucket for every requested wallet, empty ones included: an
     address with no records must read as "nothing stored for it", never as
     absent (rule 5 — a missing answer must not look like a clean one).
@@ -571,7 +573,7 @@ def records_by_wallet(wallets, *, include_spam: bool = False) -> dict[str, list[
     seen: dict[str, set[str]] = {w: set() for w in wanted}
     for chain_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for path in substrate_files(chain_dir):
-            for rec in _load_cached(path):
+            for rec in (read_file(path, wanted) if read_file else _load_cached(path)):
                 if not isinstance(rec, dict):
                     continue
                 if rec.get("spam") and not include_spam:

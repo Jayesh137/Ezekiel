@@ -73,13 +73,15 @@ def classify(readings, *, sender: bool = False) -> str:
     from src.chain.activity import is_busy
 
     readings = [r for r in (readings or []) if isinstance(r, dict)]
+    # Contracts can have a zero signing nonce. Keep the code veto even
+    # when no counter was available on the chain that supplied it.
+    if any(r.get("is_contract") for r in readings):
+        return CLASS_CONTRACT
     if sender:
         readings = [r for r in readings
                     if int(r.get("txs") or 0) + int(r.get("token_transfers") or 0) > 0]
     if not readings:
         return CLASS_UNMEASURED
-    if any(r.get("is_contract") for r in readings):
-        return CLASS_CONTRACT
     if any(is_busy(r) for r in readings):
         return CLASS_BUSY
     return CLASS_QUIET
@@ -270,10 +272,13 @@ def news(previous: dict | None, current_sharers: list[dict]) -> list[dict]:
     previous = previous or {}
     known = {s: {_low(a) for a in (addrs or [])}
              for s, addrs in (previous.get("known_senders") or {}).items()}
+    # Retry delivery only for still-eligible observations. A later reading
+    # can identify the sender as a service even after the first alert failed.
+    retry = {sharer_key(r) for r in previous.get("undelivered_alerts") or []}
     out = []
     for row in current_sharers:
         seen = known.get(row["sentinel"])
-        if seen is None or row["address"] in seen:
+        if (seen is None or row["address"] in seen) and sharer_key(row) not in retry:
             continue
         if row["class"] in (CLASS_QUIET, CLASS_UNMEASURED):
             out.append(row)

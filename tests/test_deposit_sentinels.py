@@ -376,3 +376,76 @@ def test_a_mint_is_not_a_sender():
     valued, unvalued = ds.senders([rec(zero, DEPOSIT, 22_063_050.91), rec(zero, DEPOSIT, None)],
                                   DEPOSIT, CLUSTER)
     assert valued == {} and unvalued == set()
+
+
+def test_observed_contract_code_overrides_zero_transaction_counts_for_sender():
+    code = {"is_contract": True, "txs": 0, "token_transfers": 0}
+    assert ds.classify([code], sender=True) == ds.CLASS_CONTRACT
+    assert ds.classify([QUIET, code], sender=True) == ds.CLASS_CONTRACT
+
+
+def test_pending_sender_retry_uses_the_current_finding_and_activity_class():
+    _, old = _rows(ds.CLASS_UNMEASURED)
+    previous = {"undelivered_alerts": old, "known_senders": {DEPOSIT: [STRANGER]}}
+    _, current = _rows(ds.CLASS_QUIET)
+    assert ds.news(previous, current) == current
+    for cls in (ds.CLASS_CONTRACT, ds.CLASS_BUSY):
+        assert not ds.news(previous, _rows(cls)[1])
+    assert not ds.news(previous, [])
+
+
+def test_sentinel_refresh_skips_unchanged_files_and_rechecks_sweep_writes(tmp_path, monkeypatch):
+    from src.chain import collect
+    from src.trace.substrate import AddressFiles
+    monkeypatch.setattr(collect, "TRANSFERS_DIR", tmp_path)
+    folder = tmp_path / "arbitrum"
+    folder.mkdir()
+    other = folder / "2026-11-28.json"
+    changed = folder / "2026-11-29.json"
+    collect.write_records(other, [rec(T, TREASURY, 1800)])
+    collect.write_records(changed, [rec(T, TREASURY, 1900)])
+    files = AddressFiles()
+    assert collect.records_by_wallet([T], read_file=files) == collect.records_by_wallet([T])
+    collect.write_records(changed, [rec(STRANGER, DEPOSIT.upper(), 2000)])
+    collect.write_records(folder / "2026-11-30.json", [rec(T, DEPOSIT, 3000), rec(HOT, DEPOSIT, 22, spam=True)])
+    rows = collect.records_by_wallet([DEPOSIT], read_file=files)
+    assert rows == collect.records_by_wallet([DEPOSIT])
+    assert len(rows[DEPOSIT]) == 2 and files.report()["skipped"] == 1
+    assert not files.report()["unreadable"]
+
+
+def test_unreadable_sentinel_files_report_degraded_coverage():
+    from src import feed_health
+    check = feed_health.BLIND_CHECKS["deposit-address sentinels"]
+    assert not check({})
+    assert not check({"substrate_files": {"unreadable": []}})
+    assert "1 unreadable" in check({"substrate_files": {"unreadable": ["base/x.json"]}})
+
+
+def test_live_sentinel_rechecks_new_transfer_but_never_retries_a_contract_alert(monkeypatch, tmp_path):
+    from scripts import check_deposit_sentinels as script
+    from scripts import check_watchlist
+    from src import alerts, utils
+    from src.chain import collect
+    monkeypatch.setattr(utils, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(collect, "TRANSFERS_DIR", tmp_path / "transfers")
+    folder = collect.TRANSFERS_DIR / "arbitrum"
+    folder.mkdir(parents=True)
+    day = folder / "2026-11-29.json"
+    collect.write_records(day, [rec(T, TREASURY, 3000)])
+    _, pending = _rows(ds.CLASS_UNMEASURED)
+    ds.save({"undelivered_alerts": pending, "known_senders": {DEPOSIT: []}})
+    monkeypatch.setattr(script, "load_config", lambda: {"target_wallet": T, "sentinel_addresses": [DEPOSIT]})
+    monkeypatch.setattr(script.Readings, "for_address", lambda *a: [{"is_contract": True, "txs": 0}])
+    monkeypatch.setattr(check_watchlist, "sweep", lambda *a, **kw:
+                        collect.write_records(day, [rec(STRANGER, DEPOSIT, 150000)]))
+    calls = []
+    monkeypatch.setattr(script, "hl_state", lambda addr: calls.append(addr))
+    monkeypatch.setattr(alerts, "alert_deposit_address_shared", lambda *a: calls.append(a))
+    assert script.main() == 0
+    report = json.loads((ds.sentinel_dir() / "latest.json").read_text())
+    assert not calls and not report["undelivered_alerts"]
+    assert report["sharers"][0]["class"] == ds.CLASS_CONTRACT
+    assert report["sweeps"] == {"attempted": 1, "deferred": 0}
+    assert report["substrate_files"]["read"] == 2
+    assert not ds.roster_sharers(report)

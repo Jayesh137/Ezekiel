@@ -376,8 +376,14 @@ def _twap_mirror(doc: dict):
     return None
 
 
+def _sentinels(doc: dict):
+    missing = (doc.get("substrate_files") or {}).get("unreadable") or []
+    return f"{len(missing)} unreadable transfer files in deposit watch" if missing else None
+
+
 # feed name -> a function answering "is this fresh reading blind?" with a reason.
 BLIND_CHECKS = {
+    "deposit-address sentinels": _sentinels,
     "casebook": _casebook,
     "close watch": _watch,
     "X profiles": _x_profiles,

@@ -72,6 +72,14 @@ The live reader now saves the verified pages at the first gap if they include us
 
 An isolated replay of SQD blocks 1,276,219,898 through 1,276,229,897 used 13 requests, including nine overloads. There were 170 actions and 169 usable orders. A simulated stop at block 1,276,224,860 retained 86 orders. The resumed pass processed the remaining 83 with the same cursor, tail, pairs and findings as the uninterrupted read. No target order occurred in this sample. This checks recovery, not match accuracy. Run `python -m pytest tests/test_twap_history.py tests/test_twap_mirror.py tests/test_replica_cmds.py` for offline checks including refused requests, invalid pages and gaps.
 
+## December 30 deposit watch check
+
+[One watch](https://github.com/Jayesh137/Ezekiel/actions/runs/52657315359) hit its five-minute deposit step limit. The next successful reports showed the rotation was still advancing. The watcher read the entire transfer archive for cluster payments and again for outside senders after the sweep. It now uses the trace engine's in-memory file index on both passes. New and changed files are read again. A possible address match still requires a full address check. The report records scan times, skipped and unreadable files, and how many sweeps were attempted or deferred. Unreadable transfer files enter feed health.
+
+A local comparison used the December 9 archive and the December 30 watch lists, with 17 cluster and 21 deposit addresses. The two ordinary reads took 110.7 and 97.9 seconds. Indexed reads took 101.1 and 31.4 seconds, skipping 253 of 671 files on the second pass. The returned lists matched exactly for every wallet, including 7,867 cluster and 1,621 deposit-address records. Lists can contain the same transfer under two addresses. This single before-and-after comparison includes filesystem cache effects. Production time also depends on the remote reads and host.
+
+A zero transaction counter no longer discards an observed contract flag. Retries check the current sender class before alerting. Tests in `tests/test_deposit_sentinels.py` include a previously undelivered alert, a changed file and a sender subsequently identified as a contract. No alert or roster vote is due in that case.
+
 ## Priorities for the next release
 
 The quick wins implemented here were the order identity fix, bounded measurement retries, role rotation and the high-volume veto. The larger changes were the second payment search, adaptive monitoring and cross-check queue. Further work is ranked by likely information gained per review. All proposed lifts below remain hypotheses.
