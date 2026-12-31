@@ -3,24 +3,24 @@
     "invalid": 0,
     "conflicts": 0,
     "duplicates": 0,
-    "deposit_windows": 5908,
+    "deposit_windows": 5921,
     "amount_comparisons": 932,
     "matching_windows": 2,
     "deposit_overlap": {
       "routes": {
         "bridge": {
-          "events": 3254,
+          "events": 3257,
           "first_s": 1796021211,
-          "last_s": 1798712775
+          "last_s": 1798718816
         },
         "cctp": {
-          "events": 3100,
+          "events": 3110,
           "first_s": 1796020125,
-          "last_s": 1798715343
+          "last_s": 1798719037
         }
       },
       "start_s": 1796021211,
-      "end_s": 1798712775,
+      "end_s": 1798718816,
       "exits": 216,
       "inside": 9,
       "full_hour": 9,
@@ -28,33 +28,33 @@
       "material_full_hour": 8
     },
     "anchors": 10,
-    "recipients": 2150,
+    "recipients": 2157,
     "exit_windows": 262,
     "episodes": 0,
     "directed_pairs": 0,
     "sources": {
       "bridge": {
-        "updated_at": "2026-12-31T11:04:30.388997+00:00",
-        "events": 3114,
-        "cursor": 538336828
+        "updated_at": "2026-12-31T12:09:50.144351+00:00",
+        "events": 3107,
+        "cursor": 538350331
       },
       "cctp": {
-        "updated_at": "2026-12-31T11:09:32.659111+00:00",
-        "events": 2960,
-        "cursor": 1798715371958,
+        "updated_at": "2026-12-31T12:14:52.199150+00:00",
+        "events": 2967,
+        "cursor": 1798719291058,
         "forwarder": "0x6b9e773128f453f5c2c60935ee2de2cbc5390a24"
       }
     },
     "indexed": 17,
     "configured": 17,
-    "deposits": 6354,
+    "deposits": 6367,
     "replay_days": 180,
     "first_deposit_ts": 1796020125,
-    "last_deposit_ts": 1798715343,
+    "last_deposit_ts": 1798719037,
     "research_ledgers": 0,
     "research_pending": 0,
     "mirror_status": "partial",
-    "mirror_at": "2026-12-31T10:23:07.180430+00:00",
+    "mirror_at": "2026-12-31T11:26:08.467317+00:00",
     "verification": {
       "eligible": 0,
       "attempted": 0,
@@ -67,23 +67,23 @@
     },
     "bridge_history": {
       "attempted": 1,
-      "requests": 9,
+      "requests": 7,
       "already_matched": 0,
       "reused": 0,
-      "response_bytes": 4312,
-      "last_status": "unavailable",
+      "response_bytes": 5295,
+      "last_status": "complete",
       "circle_exits": 27,
       "eligible": 212,
-      "complete": 3,
+      "complete": 4,
       "unresolved": 0,
       "unavailable": 21,
-      "pending": 188
+      "pending": 187
     },
     "venue_relays": {
-      "accounts": 1725,
+      "accounts": 1727,
       "contested": 20,
-      "multiple_payments": 15,
-      "single_payment": 66,
+      "multiple_payments": 14,
+      "single_payment": 69,
       "truncated": 0,
       "status": "ok",
       "checks": {
@@ -99,11 +99,13 @@
       }
     },
     "retained": 0,
-    "issues": []
+    "issues": [
+      "cctp feed stale or incomplete"
+    ]
   },
   "findings": [],
   "schema": "rotations/1",
-  "computed_at": "2026-12-31T11:09:33+00:00",
+  "computed_at": "2026-12-31T12:14:52+00:00",
   "venue_relays": [
     {
       "payment_count": 2,
@@ -129,7 +131,10 @@
       "payment_count": 2,
       "first_ts": 1784808660,
       "last_ts": 1784808751,
-      "payment_refs": [],
+      "payment_refs": [
+        "0xe44a458587e985269cb065702fcbaef57e93235a1ecb91cc16eba3f2719c3dd6",
+        "0xef8f6c313769e98988223fae52f36b722863d214707f6b0389c1e6cf5df8f16c"
+      ],
       "reported_usd": 9771000.0,
       "payer": "0x3e7a0eca8b624b75034ad820fa291425f21f1589",
       "wallet": "0xaeaab54bbf65bfd6efed7d2eb68372298e3c2416",
@@ -138,29 +143,9 @@
       "credit_usd": 9770377.33,
       "via": "circle",
       "payer_enrolled": false,
-      "legacy": true,
-      "partial": false,
-      "available_ts": 1798223012,
-      "research_only": true,
-      "ownership": "unverified",
-      "status": "no_matching_exit"
-    },
-    {
-      "payment_count": 2,
-      "first_ts": 1789368843,
-      "last_ts": 1789368938,
-      "payment_refs": [],
-      "reported_usd": 8284394.77,
-      "payer": "0x3ed4033676d0bdb3938728ca4ac673d00e74bd06",
-      "wallet": "0xaeaab54bbf65bfd6efed7d2eb68372298e3c2416",
-      "credit_ref": "0xc3e064b17963deadc55a04445e144600001b7c971466fd7f67a910043867b898",
-      "credit_ts": 1789369350,
-      "credit_usd": 8284394.57,
-      "via": "circle",
-      "payer_enrolled": false,
-      "legacy": true,
-      "partial": false,
-      "available_ts": 1798223012,
+      "legacy": false,
+      "partial": true,
+      "available_ts": 1798718990,
       "research_only": true,
       "ownership": "unverified",
       "status": "no_matching_exit"
@@ -475,9 +460,9 @@
   "research_pairs": [],
   "ledger_queue": [],
   "bridge_routes": [],
-  "status": "ok",
+  "status": "partial",
   "registered": 0,
   "suppressed": 0,
-  "seconds": 53.838,
+  "seconds": 32.662,
   "limitation": "Amount and time alone cannot trace custody. Another explanation is unrelated deposits or an intermediary."
 }
