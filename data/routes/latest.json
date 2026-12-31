@@ -3,13 +3,15 @@
     "leads": [],
     "omitted": 0,
     "coverage": {
-      "missing_ledger_fields": 511,
+      "missing_ledger_fields": 150,
       "missing_nonce": 6,
-      "incomplete_execution": 4936,
-      "no_matching_send": 1500,
-      "incoming_messages": 10443,
-      "credited": 4007,
-      "ledger_rows": 5237,
+      "incomplete_execution": 5017,
+      "no_matching_send": 1647,
+      "ambiguous_sends": 1,
+      "reused_evidence": 1,
+      "incoming_messages": 10989,
+      "credited": 4323,
+      "ledger_rows": 5272,
       "source_links": 0
     },
     "source_credits": []
@@ -45617,14 +45619,14 @@
   ],
   "coverage": {
     "transfer_records": 10189,
-    "circle_events": 21445
+    "circle_events": 22611
   },
   "counts": {
     "routes": 6274,
     "unresolved": 3907,
     "discoveries": 4635
   },
-  "computed_at_ms": 1798695573612,
+  "computed_at_ms": 1798704719812,
   "authority": {
     "intervals": [
       {
@@ -51522,7 +51524,8 @@
         "valid_from_ms": 1796868435693,
         "valid_to_ms": 1798599540014,
         "parent_event_ids": [
-          "agents:0x707f7da69820dab3ae70601fdc7bd24f817e9a60:1796868435693:0xd19cd024222e7473ef689f6bed9dbeff6c1ca02a"
+          "agents:0x707f7da69820dab3ae70601fdc7bd24f817e9a60:1796868435693:0xd19cd024222e7473ef689f6bed9dbeff6c1ca02a",
+          "agents:0x707f7da69820dab3ae70601fdc7bd24f817e9a60:1798699470524:0xd19cd024222e7473ef689f6bed9dbeff6c1ca02a"
         ],
         "confirms_owner": false
       },
@@ -57720,6 +57723,26 @@
     "queries": 20,
     "errors": [
       {
+        "tx": "0x81a455df5de2916f5a84a61d79868010d0712def995b3f26f78191c5662feec5",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0x048a25e0eeb8c06d624bde76079c2eea5997b068944bdef4bc1fc126459d9826",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0x5c335965b1f4fdb83e969e339b8bec1a9811774ac53979783eda4f267b9e9b43",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0x447cb9738a600d7b919de22512277363fd620f03363b453a016dd42f7bb41931",
+        "reason": "no validated complete V2 message"
+      },
+      {
+        "tx": "0xf0767047d9f2a817a7256679326a1ce94e3b9c0c7188d23c9aecb7d61c2bcb3b",
+        "reason": "no validated complete V2 message"
+      },
+      {
         "tx": "0xa66961f98c5b4bccd753630122dde13cefd44a86ecd5792e7b9a59fd2614a07a",
         "reason": "no validated complete V2 message"
       },
@@ -57778,32 +57801,12 @@
       {
         "tx": "0x72c576e0ad1417c14df82547fe394406cc567614684d296b9d85ab76ce5dabb0",
         "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xc1761c622e97f2fc8eea666db6ca2833275d6e448548004404ff5b500059856e",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xbc41d53727899836795be485a93a31e2ce15d9370afce13f0dac61eacda291ab",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x6986bacad8b6f1df78c16accdd3f3ff6b87bfc571ea1b9e025828dda37115e21",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0x3b539971680d0243fdc4f226b0d82e63e7c1d67756ebc1b84e8c0a7cb32eb0e2",
-        "reason": "no validated complete V2 message"
-      },
-      {
-        "tx": "0xd85c1caef6bcedd1665907607d6fd3b6c84bea4c5b7b374089a17cbcd1e74831",
-        "reason": "no validated complete V2 message"
       }
     ]
   },
   "retention": {
-    "circle_rows_read": 21445,
-    "ledger_rows_read": 5237,
+    "circle_rows_read": 22611,
+    "ledger_rows_read": 5272,
     "possibly_truncated": false,
     "store_read_limit": 100000
   }
